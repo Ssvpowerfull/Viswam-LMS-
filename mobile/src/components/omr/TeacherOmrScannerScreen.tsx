@@ -409,31 +409,38 @@ export function TeacherOmrScannerScreen() {
     };
   }, [step, productCode, classNumber, section]);
 
-  useEffect(() => {
+  const refreshExistingScannedRolls = useCallback(async () => {
     if (!assessmentId || assessmentId === 'demo') {
       setExistingScannedRolls([]);
-      return;
+      return [];
     }
-    let cancelled = false;
-    void teacherListOmrResults(assessmentId)
-      .then((rows) => {
-        if (cancelled) return;
-        const rolls = [
-          ...new Set(
-            rows
-              .map((r) => String(r.rollNumber || '').trim().toUpperCase())
-              .filter(Boolean),
-          ),
-        ];
-        setExistingScannedRolls(rolls);
-      })
-      .catch(() => {
-        if (!cancelled) setExistingScannedRolls([]);
-      });
-    return () => {
-      cancelled = true;
-    };
+    try {
+      const rows = await teacherListOmrResults(assessmentId);
+      const rolls = [
+        ...new Set(
+          rows
+            .map((r) => String(r.rollNumber || '').trim().toUpperCase())
+            .filter(Boolean),
+        ),
+      ];
+      setExistingScannedRolls(rolls);
+      return rolls;
+    } catch {
+      // Do not retain stale duplicate locks when the refresh fails. The
+      // submit endpoint still performs the authoritative duplicate check.
+      setExistingScannedRolls([]);
+      return [];
+    }
   }, [assessmentId]);
+
+  useEffect(() => {
+    void refreshExistingScannedRolls();
+  }, [refreshExistingScannedRolls]);
+
+  const openCamera = async () => {
+    await refreshExistingScannedRolls();
+    setCameraOpen(true);
+  };
 
   const styles = useMemo(
     () =>
@@ -822,6 +829,7 @@ export function TeacherOmrScannerScreen() {
   const uploadFromGallery = async () => {
     if (uploading) return;
     try {
+      await refreshExistingScannedRolls();
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
         Alert.alert('Permission needed', 'Allow photo library access to upload OMR sheets.');
@@ -1451,7 +1459,7 @@ export function TeacherOmrScannerScreen() {
                   Use the camera for live capture, or upload a clear photo from your gallery
                   (full resolution works best). Then check roll / answers and submit to grade.
                 </Text>
-                <Pressable style={styles.primaryBtn} onPress={() => setCameraOpen(true)}>
+                <Pressable style={styles.primaryBtn} onPress={() => void openCamera()}>
                   <Ionicons name="camera" size={20} color="#0B1220" />
                   <Text style={styles.primaryBtnText}>
                     {sheets.length ? 'Capture next sheet' : 'Start camera scan'}
@@ -1689,7 +1697,7 @@ export function TeacherOmrScannerScreen() {
               )}
 
               <View style={styles.actions}>
-                <Pressable style={[styles.secondaryBtn, { flex: 1 }]} onPress={() => setCameraOpen(true)}>
+                <Pressable style={[styles.secondaryBtn, { flex: 1 }]} onPress={() => void openCamera()}>
                   <Text style={styles.secondaryBtnText}>Camera</Text>
                 </Pressable>
                 <Pressable

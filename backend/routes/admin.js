@@ -492,7 +492,7 @@ router.get('/teacher-work-diary', async (req, res) => {
 });
 
 router.get('/omr/assessments', listAdminOmrAssessments);
-router.get('/omr/assessments/:id/results', listAdminOmrResults);
+router.get('/omr/assessments/:id/results', noStoreJson, listAdminOmrResults);
 router.delete('/omr/assessments/:id/results', clearAdminOmrResults);
 router.get('/omr/assessments/:id/leaderboard', getAdminOmrLeaderboard);
 router.get('/omr/school-summary', getAdminOmrSchoolSummary);

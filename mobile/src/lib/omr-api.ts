@@ -779,6 +779,7 @@ export async function teacherListOmrResults(
   const qs = q.toString();
   const res = await apiFetch(
     `/api/teacher/omr/assessments/${assessmentId}/results${qs ? `?${qs}` : ''}`,
+    { cache: 'no-store' },
   );
   if (!res.ok) throw new Error(res.message || 'Failed to load results');
   return unwrapApiRows<OmrSheetResult>(res.data);
@@ -799,7 +800,9 @@ export async function adminListOmrAssessments(): Promise<OmrAssessment[]> {
 }
 
 export async function adminListOmrResults(assessmentId: string): Promise<OmrSheetResult[]> {
-  const res = await apiFetch(`/api/admin/omr/assessments/${assessmentId}/results`);
+  const res = await apiFetch(`/api/admin/omr/assessments/${assessmentId}/results`, {
+    cache: 'no-store',
+  });
   if (!res.ok) throw new Error(res.message || 'Failed to load results');
   return unwrapApiRows<OmrSheetResult>(res.data);
 }

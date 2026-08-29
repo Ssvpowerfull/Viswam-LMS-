@@ -2140,7 +2140,7 @@ const omrSheetUploadTeacher = multer({
 });
 
 router.get('/omr/assessments', listTeacherOmrAssessments);
-router.get('/omr/assessments/:id/results', listTeacherOmrResults);
+router.get('/omr/assessments/:id/results', noStoreJson, listTeacherOmrResults);
 router.delete('/omr/assessments/:id/results', clearTeacherOmrResults);
 router.get('/omr/assessments/:id/leaderboard', getTeacherOmrLeaderboard);
 router.get('/omr/test-reports', listTeacherOmrTestReports);

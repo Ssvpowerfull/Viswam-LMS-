@@ -6,7 +6,9 @@ import OttDailyActivity from '../models/OttDailyActivity.js';
 import Content from '../models/Content.js';
 import User from '../models/User.js';
 import Teacher from '../models/Teacher.js';
+import Product from '../models/Product.js';
 import { currentMonthKey } from './ottDownloadService.js';
+import { resolveCatalogDisplayName } from '../utils/productCatalogMatch.js';
 
 /** Same threshold as school-level engagement reports (OttDailyActivity). */
 const ACTIVE_DAY_SECONDS = 10 * 60;
@@ -156,22 +158,68 @@ function formatClassAndSection(cls) {
   return num || sec || '';
 }
 
+function productCodesFromAccess(row) {
+  return [
+    ...(Array.isArray(row?.productCodes) ? row.productCodes : []),
+    ...(Array.isArray(row?.productAssignments)
+      ? row.productAssignments.map((assignment) => assignment?.productCode)
+      : []),
+    row?.licensedProductCode,
+    row?.primaryProductCode,
+  ]
+    .map((code) => String(code || '').trim().toUpperCase())
+    .filter(Boolean);
+}
+
+function productLabelsForAccess(row, nameByCode, fallbackCodes = []) {
+  const ownCodes = productCodesFromAccess(row);
+  const codes = ownCodes.length ? ownCodes : fallbackCodes;
+  return [...new Set(codes)].map((code) =>
+    resolveCatalogDisplayName(code, nameByCode.get(code) || code),
+  );
+}
+
 /** All-time video-start/completion counts stay all-time (not flagged as
  * broken); watch minutes and "last watched" are scoped to the report month
  * separately, since they come from different sources below. */
-function watchFieldsFromAgg(watch, lastWatched, monthWatch, daysActiveOver10Min = 0) {
-  const videosStarted = Number(watch?.videosStarted) || 0;
+function watchFieldsFromAgg(
+  watch,
+  lastWatched,
+  monthWatch,
+  daysActiveOver10Min = 0,
+  legacyMonthWatch = null,
+  legacyDaysActiveOver10Min = 0,
+  monthStreams = null,
+  lastStreamed = null,
+) {
+  const startedIds = new Set([
+    ...(Array.isArray(watch?.startedContentIds) ? watch.startedContentIds : []),
+    ...(Array.isArray(monthStreams?.startedContentIds) ? monthStreams.startedContentIds : []),
+  ].map(String));
+  const videosStarted = startedIds.size || Number(watch?.videosStarted) || 0;
   const videosCompleted = Number(watch?.videosCompleted) || 0;
-  const monthWatchSeconds = Number(monthWatch?.watchSeconds) || 0;
+  const recordedMonthSeconds = Number(monthWatch?.watchSeconds) || 0;
+  const legacyMonthSeconds = Number(legacyMonthWatch?.watchSeconds) || 0;
+  // OttDailyActivity is authoritative for newer playback. Older progress
+  // rows predate that ledger, so fall back to their watch total when the
+  // selected month has no daily entries for this user.
+  const monthWatchSeconds = recordedMonthSeconds > 0 ? recordedMonthSeconds : legacyMonthSeconds;
+  const activeDays =
+    Number(daysActiveOver10Min) > 0
+      ? Number(daysActiveOver10Min)
+      : Number(legacyDaysActiveOver10Min) || 0;
+  const progressAt = lastWatched?.lastWatchedAt ? new Date(lastWatched.lastWatchedAt).getTime() : 0;
+  const streamAt = lastStreamed?.lastWatchedAt ? new Date(lastStreamed.lastWatchedAt).getTime() : 0;
+  const latest = streamAt > progressAt ? lastStreamed : lastWatched;
   return {
     lastLoginAt: null,
     totalWatchMinutes: Math.round(monthWatchSeconds / 60),
     videosStarted,
     videosCompleted,
     completionRate: videosStarted > 0 ? Math.round((videosCompleted / videosStarted) * 100) : 0,
-    lastWatchedTitle: lastWatched?.lastWatchedTitle || '',
-    lastWatchedAt: lastWatched?.lastWatchedAt || null,
-    daysActiveOver10Min: Number(daysActiveOver10Min) || 0,
+    lastWatchedTitle: latest?.lastWatchedTitle || '',
+    lastWatchedAt: latest?.lastWatchedAt || null,
+    daysActiveOver10Min: activeDays,
   };
 }
 
@@ -187,14 +235,14 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
   const sid = new mongoose.Types.ObjectId(String(schoolId));
   const { start: monthStart, end: monthEnd } = monthKeyDateRange(monthKey);
 
-  const [students, teachers, downloadAgg, streamAgg, monthDownloadAgg] = await Promise.all([
+  const [students, teachers, downloadAgg, streamAgg, monthDownloadAgg, adminAccess, products] = await Promise.all([
     User.find({ schoolId: sid, role: 'student', isActive: { $ne: false } })
-      .select('fullName username email lastLogin assignedClass')
+      .select('fullName username email lastLogin assignedClass productCodes productAssignments licensedProductCode primaryProductCode')
       .populate('assignedClass', 'classNumber section name')
       .lean(),
     adminId
       ? Teacher.find({ adminId, isActive: { $ne: false } })
-          .select('fullName username email lastLogin subjects')
+          .select('fullName username email lastLogin subjects productAssignments')
           .populate('subjects', 'name')
           .lean()
       : Promise.resolve([]),
@@ -233,7 +281,18 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
         },
       },
     ]),
+    adminId
+      ? User.findById(adminId)
+          .select('productCodes productAssignments primaryProductCode')
+          .lean()
+      : Promise.resolve(null),
+    Product.find({ isActive: { $ne: false } }).select('code name').lean(),
   ]);
+
+  const nameByCode = new Map(
+    products.map((product) => [String(product.code || '').toUpperCase(), product.name || product.code]),
+  );
+  const schoolProductCodes = [...new Set(productCodesFromAccess(adminAccess))];
 
   const allUserObjectIds = [
     ...students.map((s) => s._id),
@@ -244,15 +303,34 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
   let lastWatchedAgg = [];
   let monthWatchAgg = [];
   let daysActiveAgg = [];
+  let legacyMonthWatchAgg = [];
+  let legacyDaysActiveAgg = [];
+  let monthStreamStartAgg = [];
+  let lastStreamedAgg = [];
   if (allUserObjectIds.length) {
-    [watchAgg, lastWatchedAgg, monthWatchAgg, daysActiveAgg] = await Promise.all([
-      // All-time video-start/completion counts — not report-month scoped.
+    [
+      watchAgg,
+      lastWatchedAgg,
+      monthWatchAgg,
+      daysActiveAgg,
+      legacyMonthWatchAgg,
+      legacyDaysActiveAgg,
+      monthStreamStartAgg,
+      lastStreamedAgg,
+    ] = await Promise.all([
+      // Videos started/completed in the selected report month.
       OttWatchProgress.aggregate([
-        { $match: { userId: { $in: allUserObjectIds } } },
+        {
+          $match: {
+            userId: { $in: allUserObjectIds },
+            lastWatchedAt: { $gte: monthStart, $lt: monthEnd },
+          },
+        },
         {
           $group: {
             _id: '$userId',
             videosStarted: { $sum: 1 },
+            startedContentIds: { $addToSet: '$contentId' },
             videosCompleted: {
               $sum: { $cond: [{ $eq: ['$completed', true] }, 1, 0] },
             },
@@ -307,17 +385,88 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
           },
         },
       ]),
+      // Legacy fallback for progress created before OttDailyActivity was
+      // introduced. It is used only when the daily ledger has no value.
+      OttWatchProgress.aggregate([
+        {
+          $match: {
+            userId: { $in: allUserObjectIds },
+            lastWatchedAt: { $gte: monthStart, $lt: monthEnd },
+          },
+        },
+        {
+          $group: {
+            _id: '$userId',
+            watchSeconds: { $sum: '$watchTimeSeconds' },
+          },
+        },
+      ]),
+      OttWatchProgress.aggregate([
+        {
+          $match: {
+            userId: { $in: allUserObjectIds },
+            lastWatchedAt: { $gte: monthStart, $lt: monthEnd },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              userId: '$userId',
+              dayKey: { $dateToString: { format: '%Y-%m-%d', date: '$lastWatchedAt' } },
+            },
+            watchSeconds: { $sum: '$watchTimeSeconds' },
+          },
+        },
+        { $match: { watchSeconds: { $gte: ACTIVE_DAY_SECONDS } } },
+        {
+          $group: {
+            _id: '$_id.userId',
+            daysActiveOver10Min: { $sum: 1 },
+          },
+        },
+      ]),
+      OttVideoView.aggregate([
+        {
+          $match: {
+            schoolId: sid,
+            userId: { $in: allUserObjectIds },
+            lastViewedAt: { $gte: monthStart, $lt: monthEnd },
+          },
+        },
+        {
+          $group: {
+            _id: '$userId',
+            startedContentIds: { $addToSet: '$contentId' },
+          },
+        },
+      ]),
+      OttVideoView.aggregate([
+        {
+          $match: {
+            schoolId: sid,
+            userId: { $in: allUserObjectIds },
+            lastViewedAt: { $gte: monthStart, $lt: monthEnd },
+          },
+        },
+        { $sort: { lastViewedAt: -1 } },
+        {
+          $group: {
+            _id: '$userId',
+            lastWatchedAt: { $first: '$lastViewedAt' },
+            lastWatchedContentId: { $first: '$contentId' },
+          },
+        },
+      ]),
     ]);
 
-    const missingTitleIds = lastWatchedAgg
-      .filter((r) => !String(r.lastWatchedTitle || '').trim() && r.lastWatchedContentId)
-      .map((r) => r.lastWatchedContentId);
+    const rowsNeedingTitles = [...lastWatchedAgg, ...lastStreamedAgg].filter(
+      (r) => !String(r.lastWatchedTitle || '').trim() && r.lastWatchedContentId,
+    );
+    const missingTitleIds = rowsNeedingTitles.map((r) => r.lastWatchedContentId);
     if (missingTitleIds.length) {
       const titles = await titleMapForContentIds(missingTitleIds);
-      for (const row of lastWatchedAgg) {
-        if (!String(row.lastWatchedTitle || '').trim() && row.lastWatchedContentId) {
-          row.lastWatchedTitle = titles.get(String(row.lastWatchedContentId)) || '';
-        }
+      for (const row of rowsNeedingTitles) {
+        row.lastWatchedTitle = titles.get(String(row.lastWatchedContentId)) || '';
       }
     }
   }
@@ -331,6 +480,16 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
   const daysActiveByUser = new Map(
     daysActiveAgg.map((r) => [String(r._id), Number(r.daysActiveOver10Min) || 0]),
   );
+  const legacyMonthWatchByUser = new Map(
+    legacyMonthWatchAgg.map((r) => [String(r._id), r]),
+  );
+  const legacyDaysActiveByUser = new Map(
+    legacyDaysActiveAgg.map((r) => [String(r._id), Number(r.daysActiveOver10Min) || 0]),
+  );
+  const monthStreamStartByUser = new Map(
+    monthStreamStartAgg.map((r) => [String(r._id), r]),
+  );
+  const lastStreamedByUser = new Map(lastStreamedAgg.map((r) => [String(r._id), r]));
 
   const users = [];
 
@@ -344,6 +503,10 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
       lastWatchedByUser.get(id),
       monthWatchByUser.get(id),
       daysActiveByUser.get(id) || 0,
+      legacyMonthWatchByUser.get(id),
+      legacyDaysActiveByUser.get(id) || 0,
+      monthStreamStartByUser.get(id),
+      lastStreamedByUser.get(id),
     );
     const cls = s.assignedClass;
     users.push({
@@ -369,6 +532,7 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
         : null,
       classAndSection: formatClassAndSection(cls),
       subjects: [],
+      products: productLabelsForAccess(s, nameByCode, schoolProductCodes),
     });
   }
 
@@ -382,6 +546,10 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
       lastWatchedByUser.get(id),
       monthWatchByUser.get(id),
       daysActiveByUser.get(id) || 0,
+      legacyMonthWatchByUser.get(id),
+      legacyDaysActiveByUser.get(id) || 0,
+      monthStreamStartByUser.get(id),
+      lastStreamedByUser.get(id),
     );
     const subjectNames = (t.subjects || [])
       .map((sub) => (typeof sub === 'object' ? sub?.name : null))
@@ -403,6 +571,7 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
       assignedClass: null,
       classAndSection: '',
       subjects: subjectNames,
+      products: productLabelsForAccess(t, nameByCode, schoolProductCodes),
     });
   }
 

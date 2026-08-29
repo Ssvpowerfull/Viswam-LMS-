@@ -9,6 +9,7 @@ export type OttLastVideoRef = {
 export type SchoolOttUsageRow = {
   schoolId: string;
   schoolName: string;
+  products?: string[];
   monthKey: string;
   monthBytes: number;
   monthGB: number;
@@ -105,6 +106,7 @@ export type SchoolOttUserUsageRow = {
   } | null;
   classAndSection?: string;
   subjects?: string[];
+  products?: string[];
 };
 
 export type SchoolOttWatchLogRow = {

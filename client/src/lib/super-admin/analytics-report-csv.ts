@@ -61,6 +61,7 @@ function userUsageSectionLines(
     "Name",
     "Username/Email",
     identityHeader,
+    "Products Access",
     "Last Login",
     "No. of days active (≥10 min)",
     "Total Watch Time (min)",
@@ -86,6 +87,7 @@ function userUsageSectionLines(
             u.assignedClass?.name ||
             [u.assignedClass?.classNumber, u.assignedClass?.section].filter(Boolean).join("-") ||
             "",
+        (u.products || []).join(", "),
         formatWhen(u.lastLoginAt),
         u.daysActiveOver10Min ?? 0,
         u.totalWatchMinutes ?? 0,
@@ -129,6 +131,7 @@ function watchLogSectionLines(rows: SchoolOttWatchLogRow[]): string[] {
 /** Column order matches the super-admin OTT report format. */
 const SCHOOL_BREAKDOWN_HEADERS = [
   "School",
+  "Products Access",
   "Month",
   "Downloaded GB",
   "No. of days active (≥10 min)",
@@ -160,6 +163,7 @@ export function buildSchoolsBreakdownCsv(
     lines.push(
       csvRow([
         row.schoolName,
+        (row.products || []).join(", "),
         monthLabel,
         row.monthGB ?? Number((row.monthBytes / 1024 ** 3).toFixed(2)),
         row.daysActiveOver10Min ?? 0,
@@ -183,6 +187,7 @@ export function buildSchoolsBreakdownCsv(
     lines.push(
       csvRow([
         "All schools",
+        "",
         monthLabel,
         platform.monthGB,
         platform.daysActiveOver10Min ?? 0,
@@ -237,7 +242,6 @@ export function buildSchoolDetailReportCsv(
     csvRow(["Downloaded videos"]),
     csvRow([
       "Video title",
-      "Content ID",
       "Month downloads",
       "Month data",
       "All-time downloads",
@@ -252,7 +256,6 @@ export function buildSchoolDetailReportCsv(
     lines.push(
       csvRow([
         v.title,
-        v.contentId,
         v.monthDownloadCount,
         formatDataSize(v.monthBytes),
         v.downloadCount,
@@ -267,14 +270,13 @@ export function buildSchoolDetailReportCsv(
   lines.push("");
   lines.push(csvRow(["Streamed videos"]));
   lines.push(
-    csvRow(["Video title", "Content ID", "Stream views", "Last streamed", "Avg % watched", "Viewers"]),
+    csvRow(["Video title", "Stream views", "Last streamed", "Avg % watched", "Viewers"]),
   );
 
   for (const v of detail.streamedVideos) {
     lines.push(
       csvRow([
         v.title,
-        v.contentId,
         v.streamViews,
         formatWhen(v.lastStreamedAt),
         v.avgPercentWatched ?? 0,

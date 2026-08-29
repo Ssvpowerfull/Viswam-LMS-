@@ -39,6 +39,7 @@ function buildUserUsageSheetRows(
       "Name",
       "Username/Email",
       identityHeader,
+      "Products Access",
       "Last Login",
       "No. of days active (≥10 min)",
       "Total Watch Time (min)",
@@ -61,6 +62,7 @@ function buildUserUsageSheetRows(
           u.assignedClass?.name ||
           [u.assignedClass?.classNumber, u.assignedClass?.section].filter(Boolean).join("-") ||
           "",
+      (u.products || []).join(", "),
       formatWhen(u.lastLoginAt),
       u.daysActiveOver10Min ?? 0,
       u.totalWatchMinutes ?? 0,
@@ -77,9 +79,16 @@ function buildUserUsageSheetRows(
   ];
 }
 
+function buildUserUsageSheet(users: SchoolOttUserUsageRow[], identityHeader: string): XLSX.WorkSheet {
+  const sheet = XLSX.utils.aoa_to_sheet(buildUserUsageSheetRows(users, identityHeader));
+  sheet["!autofilter"] = { ref: `A1:P${Math.max(1, users.length + 1)}` };
+  return sheet;
+}
+
 /** Column order matches the super-admin OTT report format (same as the CSV export). */
 const SCHOOL_BREAKDOWN_HEADERS = [
   "School",
+  "Products Access",
   "Month",
   "Downloaded GB",
   "No. of days active (≥10 min)",
@@ -110,6 +119,7 @@ export function buildSchoolsBreakdownWorkbook(
   for (const row of schools) {
     rows.push([
       row.schoolName,
+      (row.products || []).join(", "),
       monthLabel,
       row.monthGB ?? Number((row.monthBytes / 1024 ** 3).toFixed(2)),
       row.daysActiveOver10Min ?? 0,
@@ -131,6 +141,7 @@ export function buildSchoolsBreakdownWorkbook(
     rows.push(["Platform totals"]);
     rows.push([
       "All schools",
+      "",
       monthLabel,
       platform.monthGB,
       platform.daysActiveOver10Min ?? 0,
@@ -147,6 +158,7 @@ export function buildSchoolsBreakdownWorkbook(
   }
 
   const sheet = XLSX.utils.aoa_to_sheet(rows);
+  sheet["!autofilter"] = { ref: `A5:N${Math.max(5, schools.length + 5)}` };
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, sheet, "Schools");
   return wb;
@@ -188,7 +200,6 @@ export function buildSchoolDetailReportWorkbook(
   const downloadedRows: (string | number)[][] = [
     [
       "Video title",
-      "Content ID",
       "Month downloads",
       "Month data",
       "All-time downloads",
@@ -199,7 +210,6 @@ export function buildSchoolDetailReportWorkbook(
     ],
     ...detail.downloadedVideos.map((v) => [
       v.title,
-      v.contentId,
       v.monthDownloadCount,
       formatDataSize(v.monthBytes),
       v.downloadCount,
@@ -211,10 +221,9 @@ export function buildSchoolDetailReportWorkbook(
   ];
 
   const streamedRows: (string | number)[][] = [
-    ["Video title", "Content ID", "Stream views", "Last streamed", "Avg % watched", "Viewers"],
+    ["Video title", "Stream views", "Last streamed", "Avg % watched", "Viewers"],
     ...detail.streamedVideos.map((v) => [
       v.title,
-      v.contentId,
       v.streamViews,
       formatWhen(v.lastStreamedAt),
       v.avgPercentWatched ?? 0,
@@ -235,12 +244,12 @@ export function buildSchoolDetailReportWorkbook(
 
     XLSX.utils.book_append_sheet(
       wb,
-      XLSX.utils.aoa_to_sheet(buildUserUsageSheetRows(students, "Class & Section")),
+      buildUserUsageSheet(students, "Class & Section"),
       "Students",
     );
     XLSX.utils.book_append_sheet(
       wb,
-      XLSX.utils.aoa_to_sheet(buildUserUsageSheetRows(teachers, "Subjects Taught")),
+      buildUserUsageSheet(teachers, "Subjects Taught"),
       "Teachers",
     );
     XLSX.utils.book_append_sheet(

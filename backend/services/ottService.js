@@ -6,6 +6,7 @@ import User from '../models/User.js';
 import Teacher from '../models/Teacher.js';
 import { awardXp, VIDEO_COMPLETE_XP } from './gamificationService.js';
 import { currentMonthKey } from './ottDownloadService.js';
+import { resolveCatalogDisplayName } from '../utils/productCatalogMatch.js';
 
 const COMPLETE_THRESHOLD = 92;
 const ACTIVE_DAY_SECONDS = 10 * 60;
@@ -707,6 +708,16 @@ function bytesToGb(bytes) {
   return Number((Number(bytes || 0) / 1024 ** 3).toFixed(2));
 }
 
+function analyticsProductCodes(row) {
+  return [...new Set([
+    ...(Array.isArray(row?.productCodes) ? row.productCodes : []),
+    ...(Array.isArray(row?.productAssignments)
+      ? row.productAssignments.map((assignment) => assignment?.productCode)
+      : []),
+    row?.primaryProductCode,
+  ].map((code) => String(code || '').trim().toUpperCase()).filter(Boolean))];
+}
+
 /** Per-school OTT download, stream, and watch-time rollup for super-admin analytics. */
 export async function getSchoolsOttUsageAnalytics(opts = {}) {
   const { currentMonthKey, getQuotaLimits, getDeliveryPolicy } = await import('./ottDownloadService.js');
@@ -714,13 +725,14 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
   const OttDownload = (await import('../models/OttDownload.js')).default;
   const OttVideoView = (await import('../models/OttVideoView.js')).default;
   const School = (await import('../models/School.js')).default;
+  const Product = (await import('../models/Product.js')).default;
 
   const monthKey = String(opts.monthKey || currentMonthKey()).trim();
 
-  const [schools, monthDownloadAgg, totalDownloadAgg, streamAgg, watchAgg, uniqueDlAgg, uniqueStreamAgg, userPeakAgg] =
+  const [schools, monthDownloadAgg, totalDownloadAgg, streamAgg, watchAgg, uniqueDlAgg, uniqueStreamAgg, userPeakAgg, products] =
     await Promise.all([
     School.find({ isActive: { $ne: false } })
-      .select('name ottRestrictions')
+      .select('name ottRestrictions productCodes productAssignments primaryProductCode')
       .lean(),
     OttDownload.aggregate([
       { $match: { monthKey } },
@@ -779,7 +791,12 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
         },
       },
     ]),
+    Product.find({ isActive: { $ne: false } }).select('code name').lean(),
   ]);
+
+  const productNameByCode = new Map(
+    products.map((product) => [String(product.code || '').toUpperCase(), product.name || product.code]),
+  );
 
   // Engagement is best-effort — never block the school download/stream report.
   const engagementBundle = await getEngagementMetricsBundle(monthKey);
@@ -823,6 +840,9 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
     return {
       schoolId: id,
       schoolName: school.name || 'School',
+      products: analyticsProductCodes(school).map((code) =>
+        resolveCatalogDisplayName(code, productNameByCode.get(code) || code),
+      ),
       monthKey,
       monthBytes,
       monthGB: bytesToGb(monthBytes),

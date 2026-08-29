@@ -94,7 +94,7 @@ export function buildSchoolsBreakdownPdfHtml(
 
   lines.push('<h2>Schools</h2>');
   lines.push(
-    '<table><thead><tr><th>School</th><th>Month</th><th>Downloaded this month</th><th>Month downloads</th><th>Download quota</th><th>Quota cap (GB)</th><th>Streams</th><th>Watch time</th><th>All-time downloads</th><th>All-time count</th></tr></thead><tbody>',
+    '<table><thead><tr><th>School</th><th>Products Access</th><th>Month</th><th>Downloaded this month</th><th>Month downloads</th><th>Download quota</th><th>Quota cap (GB)</th><th>Streams</th><th>Watch time</th><th>All-time downloads</th><th>All-time count</th></tr></thead><tbody>',
   );
 
   for (const row of schools) {
@@ -106,7 +106,7 @@ export function buildSchoolsBreakdownPdfHtml(
           }).label
         : '';
     lines.push(
-      `<tr><td>${esc(row.schoolName)}</td><td>${esc(monthLabel)}</td><td>${esc(formatDataSize(row.monthBytes))}</td><td>${row.monthDownloads}</td><td>${esc(quotaLabel)}</td><td>${row.downloadQuotaGB && row.downloadQuotaGB > 0 ? row.downloadQuotaGB : ''}</td><td>${row.totalStreams}</td><td>${row.watchMinutes}</td><td>${esc(formatDataSize(row.totalBytes))}</td><td>${row.totalDownloads}</td></tr>`,
+      `<tr><td>${esc(row.schoolName)}</td><td>${esc((row.products || []).join(', '))}</td><td>${esc(monthLabel)}</td><td>${esc(formatDataSize(row.monthBytes))}</td><td>${row.monthDownloads}</td><td>${esc(quotaLabel)}</td><td>${row.downloadQuotaGB && row.downloadQuotaGB > 0 ? row.downloadQuotaGB : ''}</td><td>${row.totalStreams}</td><td>${row.watchMinutes}</td><td>${esc(formatDataSize(row.totalBytes))}</td><td>${row.totalDownloads}</td></tr>`,
     );
   }
 
@@ -125,7 +125,7 @@ function userUsageSectionHtml(
 ): string[] {
   const lines: string[] = [`<h2>${esc(title)}</h2>`];
   lines.push(
-    `<table><thead><tr><th>Name</th><th>Username/Email</th><th>${esc(identityHeader)}</th><th>Last Login</th><th>Days active (≥10 min)</th><th>Watch Time (min)</th><th>Started</th><th>Completed</th><th>Completion %</th><th>Last Watched Video</th><th>Last Watched At</th><th>Streams</th><th>Downloads</th><th>Month (GB)</th><th>All-time (GB)</th></tr></thead><tbody>`,
+    `<table><thead><tr><th>Name</th><th>Username/Email</th><th>${esc(identityHeader)}</th><th>Products Access</th><th>Last Login</th><th>Days active (≥10 min)</th><th>Watch Time (min)</th><th>Started</th><th>Completed</th><th>Completion %</th><th>Last Watched Video</th><th>Last Watched At</th><th>Streams</th><th>Downloads</th><th>Month (GB)</th><th>All-time (GB)</th></tr></thead><tbody>`,
   );
   for (const u of users) {
     const identity =
@@ -136,7 +136,7 @@ function userUsageSectionHtml(
           [u.assignedClass?.classNumber, u.assignedClass?.section].filter(Boolean).join('-') ||
           '';
     lines.push(
-      `<tr><td>${esc(u.name)}</td><td>${esc(userIdentity(u))}</td><td>${esc(identity)}</td><td>${esc(formatWhen(u.lastLoginAt))}</td><td>${u.daysActiveOver10Min ?? 0}</td><td>${u.totalWatchMinutes ?? 0}</td><td>${u.videosStarted ?? 0}</td><td>${u.videosCompleted ?? 0}</td><td>${u.completionRate ?? 0}%</td><td>${esc(u.lastWatchedTitle || '')}</td><td>${esc(formatWhen(u.lastWatchedAt))}</td><td>${u.totalStreamViews ?? 0}</td><td>${u.allTimeDownloadCount ?? 0}</td><td>${esc(formatDataSize(u.monthBytes))}</td><td>${esc(formatDataSize(u.allTimeBytes))}</td></tr>`,
+      `<tr><td>${esc(u.name)}</td><td>${esc(userIdentity(u))}</td><td>${esc(identity)}</td><td>${esc((u.products || []).join(', '))}</td><td>${esc(formatWhen(u.lastLoginAt))}</td><td>${u.daysActiveOver10Min ?? 0}</td><td>${u.totalWatchMinutes ?? 0}</td><td>${u.videosStarted ?? 0}</td><td>${u.videosCompleted ?? 0}</td><td>${u.completionRate ?? 0}%</td><td>${esc(u.lastWatchedTitle || '')}</td><td>${esc(formatWhen(u.lastWatchedAt))}</td><td>${u.totalStreamViews ?? 0}</td><td>${u.allTimeDownloadCount ?? 0}</td><td>${esc(formatDataSize(u.monthBytes))}</td><td>${esc(formatDataSize(u.allTimeBytes))}</td></tr>`,
     );
   }
   lines.push('</tbody></table>');
@@ -230,22 +230,22 @@ export function buildSchoolDetailReportPdfHtml(
 
   lines.push('<h2>Downloaded videos</h2>');
   lines.push(
-    '<table><thead><tr><th>Video title</th><th>Content ID</th><th>Month downloads</th><th>Month data</th><th>All-time downloads</th><th>All-time data</th><th>Last downloaded</th></tr></thead><tbody>',
+    '<table><thead><tr><th>Video title</th><th>Month downloads</th><th>Month data</th><th>All-time downloads</th><th>All-time data</th><th>Last downloaded</th></tr></thead><tbody>',
   );
   for (const v of detail.downloadedVideos) {
     lines.push(
-      `<tr><td>${esc(v.title)}</td><td>${esc(v.contentId)}</td><td>${v.monthDownloadCount}</td><td>${esc(formatDataSize(v.monthBytes))}</td><td>${v.downloadCount}</td><td>${esc(formatDataSize(v.totalBytes))}</td><td>${esc(formatWhen(v.lastDownloadedAt))}</td></tr>`,
+      `<tr><td>${esc(v.title)}</td><td>${v.monthDownloadCount}</td><td>${esc(formatDataSize(v.monthBytes))}</td><td>${v.downloadCount}</td><td>${esc(formatDataSize(v.totalBytes))}</td><td>${esc(formatWhen(v.lastDownloadedAt))}</td></tr>`,
     );
   }
   lines.push('</tbody></table>');
 
   lines.push('<h2>Streamed videos</h2>');
   lines.push(
-    '<table><thead><tr><th>Video title</th><th>Content ID</th><th>Stream views</th><th>Last streamed</th></tr></thead><tbody>',
+    '<table><thead><tr><th>Video title</th><th>Stream views</th><th>Last streamed</th></tr></thead><tbody>',
   );
   for (const v of detail.streamedVideos) {
     lines.push(
-      `<tr><td>${esc(v.title)}</td><td>${esc(v.contentId)}</td><td>${v.streamViews}</td><td>${esc(formatWhen(v.lastStreamedAt))}</td></tr>`,
+      `<tr><td>${esc(v.title)}</td><td>${v.streamViews}</td><td>${esc(formatWhen(v.lastStreamedAt))}</td></tr>`,
     );
   }
   lines.push('</tbody></table>');

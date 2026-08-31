@@ -283,6 +283,8 @@ def scan(
         _le0 = max(_h0, _w0)
     except Exception:
         _h0, _w0, _le0 = 0, 0, 0
+    original_input_height = _h0
+    original_input_width = _w0
     low_res_input = 0 < _le0 < 2200
     if low_res_input:
         print(
@@ -1602,13 +1604,11 @@ def scan(
     # 20-24 regressed (starts colliding with neighboring-row content), so
     # this is an empirically found local optimum, not just "wider is safer".
     blank_rescue_search = 0 if canonical_input else (18 if (zone_aligned or align_trusted) else 0)
-    # Low-res phone captures need a wider rescue window — bubble centers drift more.
-    try:
-        _le = max(int(img.shape[0]), int(img.shape[1]))
-        if _le < 2200:
-            blank_rescue_search = max(blank_rescue_search, 28)
-    except Exception:
-        pass
+    # Low-res phone captures need a wider rescue window — bubble centers drift
+    # more. Use the pre-upscale flag: checking img.shape here sees the 2800px
+    # working copy and silently disables this rescue for the images that need it.
+    if low_res_input:
+        blank_rescue_search = max(blank_rescue_search, 28)
     if blank_rescue_search and dark_map is None:
         dark_map = build_darkness_map(gray, radius_px)
 
@@ -1801,13 +1801,8 @@ def scan(
 
     # Phone / Expo Go stills under ~2200px long edge — soft warn + confidence
     # cap only. Never hard-reject (in-app scanner + gallery must still work).
-    try:
-        img_h, img_w = int(img.shape[0]), int(img.shape[1])
-        input_long_edge = max(img_h, img_w)
-    except Exception:
-        input_long_edge = 0
-    if 0 < input_long_edge < 2200:
-        warnings.append(f'low-res-input:{img_w}x{img_h}')
+    if low_res_input:
+        warnings.append(f'low-res-input:{original_input_width}x{original_input_height}')
         overall_confidence = float(min(overall_confidence, 0.78))
 
     # Only reject near-empty nonsense on a broken soft warp. If we already

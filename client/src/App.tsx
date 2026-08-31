@@ -9,6 +9,7 @@ import { DesktopAppTabBar, DesktopAppPageShell } from "@/components/desktop/Desk
 import { AbacusDesktopTabBar } from "@/components/desktop/AbacusDesktopTabBar";
 import StudentPageLoader from "@/components/student/StudentPageLoader";
 import { applyDesktopAppShellClass } from "@/lib/desktop-app-shell";
+import { ModuleUsageTracker } from "@/components/ModuleUsageTracker";
 const NotFound = lazy(() => import("@/pages/not-found"));
 const Dashboard = lazy(() => import("./pages/dashboard"));
 const LearningPaths = lazy(() => import("./pages/learning-paths"));
@@ -132,6 +133,11 @@ function Router() {
   }, [location]);
 
   return (
+    <>
+    {/* Central module-usage tracking: one instance, watching the router.
+        Mounted outside StudentProfileGate so the gate's loading state cannot
+        remount it and restart tracking. */}
+    <ModuleUsageTracker />
     <StudentProfileGate>
     <Suspense fallback={<RouteFallback />}>
       <Switch>
@@ -245,6 +251,7 @@ function Router() {
       </Switch>
     </Suspense>
     </StudentProfileGate>
+    </>
   );
 }
 

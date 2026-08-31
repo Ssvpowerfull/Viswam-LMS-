@@ -19,6 +19,12 @@ import {
 import { superAdminOttAnalyticsHandler, superAdminSchoolsOttUsageHandler, superAdminSchoolOttUsageDetailHandler, superAdminSchoolUsersOttUsageHandler, superAdminSchoolOttWatchLogHandler, superAdminInactiveOttUsersHandler } from './ott.js';
 import productRoutes, { superAdminProductRouter } from './products.js';
 import {
+  superAdminModuleUsageExportHandler,
+  superAdminModuleUsageSummaryHandler,
+  superAdminModuleUsageUserDetailHandler,
+  superAdminModuleUsageUsersHandler,
+} from '../controllers/superAdminModuleUsageController.js';
+import {
   listChannelContentHandler,
   createChannelContentHandler,
   getSuperAdminOttCatalogPreviewHandler,
@@ -539,6 +545,13 @@ router.get('/ott/schools/:schoolId/users-usage', requireAnalytics, superAdminSch
 router.get('/ott/schools/:schoolId/watch-log', requireAnalytics, superAdminSchoolOttWatchLogHandler);
 router.get('/analytics', requireAnalytics, getAnalytics);
 router.get('/analytics/realtime', requireAnalytics, getRealTimeAnalytics);
+
+// Module Usage report — lives under the Analytics module gate like the OTT
+// usage reports above, so analytics-only operators can open it.
+router.get('/module-usage/summary', requireAnalytics, noStoreJson, superAdminModuleUsageSummaryHandler);
+router.get('/module-usage/users', requireAnalytics, noStoreJson, superAdminModuleUsageUsersHandler);
+router.get('/module-usage/export', requireAnalytics, superAdminModuleUsageExportHandler);
+router.get('/module-usage/users/:userId', requireAnalytics, noStoreJson, superAdminModuleUsageUserDetailHandler);
 
 /** Deny module APIs for team operators who were not granted that tool. */
 async function gateSuperAdminModule(req, res, next) {

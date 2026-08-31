@@ -676,7 +676,10 @@ function checkAnswers(){
 
     localStorage.setItem("category", categoryEl?.value || "");
     localStorage.setItem("level", levelEl?.value || "");
-    localStorage.setItem("levelName", selectedLevel?.textContent || levelEl?.value || "");
+    localStorage.setItem(
+      "levelName",
+      levelEl?.value || selectedLevel?.textContent || "",
+    );
     localStorage.setItem("levelRank", selectedLevel?.dataset?.rank || levelEl?.value || "0");
 
     localStorage.setItem("mode", "physical-practice");

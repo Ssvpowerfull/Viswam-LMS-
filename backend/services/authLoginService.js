@@ -37,9 +37,20 @@ const REFRESH_GRACE_MS = 90 * 24 * 60 * 60 * 1000;
 
 async function signAccountToken(payload, opts = {}) {
   const userId = payload.userId || payload.id;
+  const rotated = !opts.sessionId;
   const sessionId =
     opts.sessionId ||
     (await rotateActiveSession(payload.role, userId, payload.productLine));
+  if (rotated) {
+    // A fresh login supersedes older devices — stop their module usage clocks
+    // so the superseded tab cannot keep billing time.
+    try {
+      const { endAllModuleUsageSessionsForUser } = await import('./moduleUsageService.js');
+      await endAllModuleUsageSessionsForUser(userId, 'superseded');
+    } catch (err) {
+      console.warn('module usage cleanup on login skipped:', err?.message || err);
+    }
+  }
   return jwt.sign({ ...payload, sessionId }, jwtSecret(), { expiresIn: jwtExpiresIn() });
 }
 

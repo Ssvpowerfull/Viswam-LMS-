@@ -51,6 +51,7 @@ import timetableRoutes from './routes/timetable.js';
 import abacusRoutes from './routes/abacus.js';
 import abacusPortalRoutes from './routes/abacusPortal.js';
 import pushRoutes from './routes/push.js';
+import moduleUsageRoutes from './routes/moduleUsage.js';
 import { verifyToken, verifySuperAdmin, canAccessAdminData } from './middleware/auth.js';
 import { noStoreJson } from './middleware/noCache.js';
 import { getCalendarEvents, createCalendarEvent } from './controllers/calendarController.js';
@@ -251,6 +252,23 @@ mongoose.connect(MONGO_URI, {
     const { seedProductsIfEmpty } = await import('./services/productService.js');
     await seedProductsIfEmpty();
     console.log('📦 Default products seeded (SEED_DEFAULT_PRODUCTS=true)');
+  }
+  // Module usage: close sessions whose heartbeat lease expired (closed browser,
+  // lost network). Only time through the last valid heartbeat is credited.
+  try {
+    const { sweepStaleModuleUsageSessions } = await import('./services/moduleUsageService.js');
+    const runSweep = async () => {
+      try {
+        await sweepStaleModuleUsageSessions();
+      } catch (sweepErr) {
+        console.warn('⚠️ Module usage sweep:', sweepErr?.message || sweepErr);
+      }
+    };
+    await runSweep();
+    setInterval(runSweep, 60_000).unref?.();
+    console.log('✅ Module usage session sweeper started');
+  } catch (moduleUsageErr) {
+    console.warn('⚠️ Module usage sweeper not started:', moduleUsageErr?.message || moduleUsageErr);
   }
 })
 .catch(async (err) => {
@@ -722,6 +740,21 @@ app.post('/api/auth/logout', (req, res) => {
       return res.sendStatus(200);
     }
     
+    // Close any open module-usage session so a signed-out device stops
+    // accruing time even if its unload beacon never lands. Best-effort: an
+    // expired or missing token must never block logout.
+    void (async () => {
+      try {
+        const raw = req.header('Authorization')?.replace('Bearer ', '');
+        if (!raw) return;
+        const decoded = jwt.verify(raw, process.env.JWT_SECRET || 'your-secret-key');
+        const { endAllModuleUsageSessionsForUser } = await import('./services/moduleUsageService.js');
+        await endAllModuleUsageSessionsForUser(decoded.userId || decoded.id, 'logout');
+      } catch {
+        /* token expired/invalid — the sweeper expires the lease instead */
+      }
+    })();
+
     if (req.logout && typeof req.logout === 'function') {
       // Session-based logout (if using sessions)
       req.logout((err) => {
@@ -1230,6 +1263,7 @@ app.use('/api/teacher', teacherRoutes);
 // Student routes before generic /api mount so other routers cannot shadow /api/student/*
 app.use('/api/student', studentRoutes);
 app.use('/api/push', pushRoutes);
+app.use('/api/module-usage', moduleUsageRoutes);
 app.use('/api', streamRoutes);
 app.use('/api', practiceProgressRoutes);
 app.use('/api', dashboardRoutes);

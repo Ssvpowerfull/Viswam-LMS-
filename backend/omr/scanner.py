@@ -51,7 +51,7 @@ from .grid_offset import (
     offset_for_question,
     residual_column_offsets,
 )
-from .confidence import pick_single, pick_winner, finalize_roll_number
+from .confidence import pick_header_single, pick_single, pick_winner, finalize_roll_number
 from .constants import (
     FALLBACK_ABS_THRESHOLD,
     LOW_RES_INPUT_ERROR,
@@ -1504,13 +1504,13 @@ def scan(
 
     # Defer hard reject until after answer decode — short/unclear roll can still
     # keep answer bubbles for the teacher to attach a typed roll number.
-    program_label, program_conf, program_ambiguous = pick_single(program_opts, header_threshold)
+    program_label, program_conf, program_ambiguous = pick_header_single(program_opts, header_threshold)
     if program_label is None and not soft_fallback and warp_lock >= 0.55:
         program_opts = []
         for p in template['program']:
             fr, d, lc = header_metrics(p['x'], p['y'], search=6, zone='programTest')
             program_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
-        program_label, program_conf, program_ambiguous = pick_single(program_opts, header_threshold)
+        program_label, program_conf, program_ambiguous = pick_header_single(program_opts, header_threshold)
     # Additional rescue, tried only after the above two attempts both came up
     # empty: on sheets where detect_ring_anchors found almost no printed-ring
     # evidence near the program cluster specifically (program_use_zone_offset),
@@ -1531,7 +1531,7 @@ def scan(
             zx, zy = px_from_norm(p['x'], p['y'], W, H)
             fr, d, lc = _header_metrics_at(zx + pt_hdr_x, zy + pt_hdr_y, search=10)
             zone_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
-        zone_label, zone_conf, zone_ambiguous = pick_single(zone_opts, header_threshold)
+        zone_label, zone_conf, zone_ambiguous = pick_header_single(zone_opts, header_threshold)
         if zone_label is not None:
             program_opts = zone_opts
             program_label, program_conf, program_ambiguous = zone_label, zone_conf, zone_ambiguous
@@ -1542,7 +1542,7 @@ def scan(
         for p in template['program']:
             fr, d, lc = header_metrics_raw(p['x'], p['y'], search=16)
             raw_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
-        raw_label, raw_conf, raw_ambiguous = pick_single(raw_opts, header_threshold)
+        raw_label, raw_conf, raw_ambiguous = pick_header_single(raw_opts, header_threshold)
         if raw_label is not None:
             program_opts = raw_opts
             program_label, program_conf, program_ambiguous = raw_label, raw_conf, raw_ambiguous
@@ -1552,13 +1552,13 @@ def scan(
     elif program_ambiguous:
         warnings.append('program-ambiguous')
 
-    testname_label, testname_conf, testname_ambiguous = pick_single(testname_opts, header_threshold)
+    testname_label, testname_conf, testname_ambiguous = pick_header_single(testname_opts, header_threshold)
     if testname_label is None and not soft_fallback and warp_lock >= 0.55:
         testname_opts = []
         for p in template['testName']:
             fr, d, lc = header_metrics(p['x'], p['y'], search=6, zone='programTest')
             testname_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
-        testname_label, testname_conf, testname_ambiguous = pick_single(
+        testname_label, testname_conf, testname_ambiguous = pick_header_single(
             testname_opts, header_threshold
         )
     if testname_label is None and align_field is not None:
@@ -1566,7 +1566,7 @@ def scan(
         for p in template['testName']:
             fr, d, lc = header_metrics_raw(p['x'], p['y'], search=16)
             raw_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
-        raw_label, raw_conf, raw_ambiguous = pick_single(raw_opts, header_threshold)
+        raw_label, raw_conf, raw_ambiguous = pick_header_single(raw_opts, header_threshold)
         if raw_label is not None:
             testname_opts = raw_opts
             testname_label, testname_conf, testname_ambiguous = raw_label, raw_conf, raw_ambiguous

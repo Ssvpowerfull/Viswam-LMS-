@@ -73,6 +73,44 @@ def pick_single(options_scores, threshold):
     return top_label, confidence, ambiguous
 
 
+def pick_header_single(options_scores, threshold):
+    """Decode Program/Test Name without turning a weak winner into a label.
+
+    Header tables contain printed text and box lines close to the bubbles.  A
+    locally shifted sample can therefore clear the absolute ink threshold and
+    still be the wrong row.  ``pick_single`` is intentionally permissive for
+    roll digits, but Program/Test Name have only one mark and must also show a
+    decisive lead over every other row.
+
+    Returns the same tuple as :func:`pick_single`.  A non-decisive winner is
+    reported as ambiguous (and no label) so callers can try their safer
+    alignment fallbacks instead of confidently returning the neighbouring
+    program/test.
+    """
+    ranked = sorted(options_scores, key=lambda t: -float(t[1]))
+    if not ranked:
+        return None, 0.0, False
+
+    label, confidence, ambiguous = pick_single(options_scores, threshold)
+    if label is None:
+        return None, 0.0, ambiguous
+
+    top = float(ranked[0][1])
+    second = float(ranked[1][1]) if len(ranked) > 1 else 0.0
+    margin = top - second
+    ratio = top / max(second, 1.0)
+
+    # Require both an absolute separation and proportional dominance.  The
+    # thresholds are deliberately below the supplied-sheet evidence
+    # (Program 134 vs 37; Test 149 vs 37) while rejecting near-ties caused by
+    # a shifted sample landing between adjacent header rows.
+    decisive = margin >= max(20.0, top * 0.18) and ratio >= 1.25
+    if not decisive:
+        return None, 0.0, True
+
+    return label, confidence, ambiguous
+
+
 def finalize_roll_number(
     digits: list[str],
     confidences: list[float],

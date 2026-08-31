@@ -1,4 +1,4 @@
-from omr.confidence import to_enterprise_answer
+from omr.confidence import pick_header_single, to_enterprise_answer
 from omr.scanner import edge_padding_fractions
 
 import numpy as np
@@ -38,3 +38,23 @@ def test_edge_padding_detects_cropped_warp_without_corner_false_positive():
     complete[:40, -40:] = 0
     padding = edge_padding_fractions(complete)
     assert max(padding.values()) < 0.90
+
+
+def test_header_decoder_accepts_decisive_real_mark():
+    label, confidence, ambiguous = pick_header_single(
+        [('Prime+', 134.2), ('Eduapt', 36.6), ('Winners+', 34.0)],
+        117.2,
+    )
+    assert label == 'Prime+'
+    assert confidence > 0.9
+    assert ambiguous is False
+
+
+def test_header_decoder_rejects_shifted_neighbouring_rows():
+    label, confidence, ambiguous = pick_header_single(
+        [('OT-1', 128.0), ('OT-2', 111.0), ('OT-3', 46.0)],
+        117.0,
+    )
+    assert label is None
+    assert confidence == 0.0
+    assert ambiguous is True

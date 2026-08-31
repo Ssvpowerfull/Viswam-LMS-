@@ -111,6 +111,8 @@ class ModuleUsageController {
 
   private domBound = false;
 
+  private unsubscribeBus: (() => void) | null = null;
+
   private windowFocused = true;
 
   // ---------------------------------------------------------------- lifecycle
@@ -155,7 +157,8 @@ class ModuleUsageController {
     window.addEventListener("pagehide", this.onPageHide);
     window.addEventListener("beforeunload", this.onPageHide);
 
-    this.bus.subscribe((message) => {
+    this.unsubscribeBus?.();
+    this.unsubscribeBus = this.bus.subscribe((message) => {
       if (message.type === "claim" && message.moduleId === this.session?.moduleId) {
         // Another tab took this module — stand down rather than double-count.
         void this.stop("superseded");
@@ -175,6 +178,8 @@ class ModuleUsageController {
   private unbindDom(): void {
     if (typeof window === "undefined" || !this.domBound) return;
     this.domBound = false;
+    this.unsubscribeBus?.();
+    this.unsubscribeBus = null;
     ACTIVITY_EVENTS.forEach((event) => window.removeEventListener(event, this.onActivity));
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
     window.removeEventListener("focus", this.onFocus);

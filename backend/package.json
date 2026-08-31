@@ -19,7 +19,9 @@
     "seed:all": "node scripts/seed-all-test-data.js",
     "seed:all:fresh": "node scripts/seed-all-test-data.js --fresh",
     "purge:all": "node scripts/purge-all-except-superadmin.js",
-    "migrate:mongo": "node scripts/migrate-mongo-cluster.js"
+    "migrate:mongo": "node scripts/migrate-mongo-cluster.js",
+    "verify:module-usage": "node scripts/verify-module-usage.mjs",
+    "rebuild:module-daily-usage": "node scripts/rebuild-module-daily-usage.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1036.0",

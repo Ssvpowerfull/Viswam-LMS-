@@ -152,6 +152,20 @@ export async function fetchModuleUsageSummary(
   return readJson<ModuleUsageSummary>(res, "Could not load module usage summary");
 }
 
+export type ModuleUsageSchoolOption = {
+  schoolId: string;
+  name: string;
+  schoolCode: string;
+};
+
+export async function fetchModuleUsageSchools(
+  signal?: AbortSignal,
+): Promise<ModuleUsageSchoolOption[]> {
+  const res = await apiFetch("/api/super-admin/module-usage/schools", { signal });
+  const data = await readJson<{ schools: ModuleUsageSchoolOption[] }>(res, "Could not load schools");
+  return data.schools || [];
+}
+
 export async function fetchModuleUsageUsers(
   filters: ModuleUsageFilters,
   limit = 100,

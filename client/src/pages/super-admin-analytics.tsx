@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { fetchPlatformOttAnalytics, type PlatformOttAnalytics } from "@/lib/ott/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +20,20 @@ import {
   SuperAdminEmptyState,
   SuperAdminInnerCard,
 } from "@/components/super-admin/premium";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+const SuperAdminModuleUsageReport = lazy(
+  () => import("@/components/super-admin/SuperAdminModuleUsageReport"),
+);
+
+/** Analytics sections. "Module usage" reports active time per LMS module. */
+type AnalyticsTab = "platform" | "module-usage";
+
+const ANALYTICS_TABS: { id: AnalyticsTab; label: string }[] = [
+  { id: "platform", label: "Platform overview" },
+  { id: "module-usage", label: "Module Usage" },
+];
 
 export type SchoolSummary = {
   id: string;
@@ -37,6 +51,7 @@ export default function SuperAdminAnalyticsDashboard({ onSelectSchool }: SuperAd
   const [dashboardStats, setDashboardStats] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [ottStats, setOttStats] = useState<PlatformOttAnalytics | null>(null);
+  const [tab, setTab] = useState<AnalyticsTab>("platform");
 
   useEffect(() => {
     fetchAnalytics();
@@ -90,9 +105,51 @@ export default function SuperAdminAnalyticsDashboard({ onSelectSchool }: SuperAd
   const totalTeachers =
     analytics?.reduce((sum, admin) => sum + (admin.stats?.teachers || 0), 0) || 0;
 
+  const tabBar = (
+    <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200/80 bg-white/90 p-1.5 shadow-sm">
+      {ANALYTICS_TABS.map((option) => (
+        <Button
+          key={option.id}
+          type="button"
+          size="sm"
+          variant="ghost"
+          className={cn(
+            "rounded-xl font-semibold",
+            tab === option.id
+              ? "bg-[var(--brand-navy)]/10 text-[var(--brand-navy)]"
+              : "text-slate-500",
+          )}
+          onClick={() => setTab(option.id)}
+        >
+          {option.label}
+        </Button>
+      ))}
+    </div>
+  );
+
+  if (tab === "module-usage") {
+    return (
+      <SuperAdminInnerPage>
+        {tabBar}
+        <Suspense
+          fallback={
+            <SuperAdminEmptyState
+              icon={BarChart3Icon}
+              title="Loading module usage"
+              description="Aggregating active time per module…"
+            />
+          }
+        >
+          <SuperAdminModuleUsageReport />
+        </Suspense>
+      </SuperAdminInnerPage>
+    );
+  }
+
   if (isLoading) {
     return (
       <SuperAdminInnerPage>
+        {tabBar}
         <SuperAdminEmptyState icon={BarChart3Icon} title="Loading analytics" description="Aggregating school performance…" />
       </SuperAdminInnerPage>
     );
@@ -100,6 +157,7 @@ export default function SuperAdminAnalyticsDashboard({ onSelectSchool }: SuperAd
 
   return (
     <SuperAdminInnerPage>
+      {tabBar}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <SuperAdminStatCard label="School admins" value={analytics?.length || 0} icon={CrownIcon} accent="gold" hint="Active administrators" />
         <SuperAdminStatCard label="Total students" value={totalStudents} icon={UsersIcon} accent="emerald" hint="Across all schools" />

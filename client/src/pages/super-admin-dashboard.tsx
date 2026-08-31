@@ -69,6 +69,7 @@ import { applyDesktopAppShellClass } from "@/lib/desktop-app-shell";
 import { SuperAdminMobileHome } from "@/components/desktop/superadmin/SuperAdminMobileHome";
 import { SuperAdminMobileTabBar } from "@/components/desktop/superadmin/SuperAdminMobileTabBar";
 import { SuperAdminAnalyticsMobile } from "@/components/desktop/superadmin/SuperAdminAnalyticsMobile";
+import { stopModuleUsageTracking } from "@/lib/module-usage-lifecycle";
 const SuperAdminSchoolsMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminSchoolsMobile"));
 const SuperAdminOttStudioMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminOttStudioMobile"));
 const SuperAdminOttAccessMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminOttAccessMobile"));
@@ -1096,6 +1097,7 @@ export default function SuperAdminDashboard() {
   };
 
   const handleLogout = () => {
+    stopModuleUsageTracking('logout');
     localStorage.removeItem('superAdminUser');
     localStorage.removeItem('superAdminToken');
     localStorage.removeItem('authToken');

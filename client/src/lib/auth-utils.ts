@@ -5,12 +5,16 @@
 
 import { invalidateAuthSessionCache } from './auth-session';
 import { invalidateDashboardBootstrapCache } from './dashboard-bootstrap';
+import { stopModuleUsageTracking } from './module-usage-lifecycle';
 
 /**
  * Clears all authentication-related data from localStorage
  * This should be called on logout to ensure complete cleanup
  */
 export const clearAuthData = () => {
+  // Close the open module-usage session first — it needs the bearer token that
+  // is about to be removed. No-op when the tracker is not mounted.
+  stopModuleUsageTracking('logout');
   invalidateAuthSessionCache();
   invalidateDashboardBootstrapCache();
   // Authentication tokens

@@ -1,9 +1,15 @@
+import { stopModuleUsageTracking } from './module-usage-lifecycle';
+
 /** Clear local auth and redirect when another device took over this login. */
 export function handleSessionSuperseded(
   status: number,
   body?: { code?: string; message?: string },
 ): boolean {
   if (status !== 401 || body?.code !== 'SESSION_SUPERSEDED') return false;
+
+  // Another device took over this login: stop the usage clock before the token
+  // is dropped, so no elapsed time keeps ticking client-side.
+  stopModuleUsageTracking('superseded');
 
   try {
     localStorage.removeItem('authToken');

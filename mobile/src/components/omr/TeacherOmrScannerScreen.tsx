@@ -58,6 +58,9 @@ type CapturedSheet = {
   /** Teacher-confirmed program/test-name — prefilled from the scan, editable. */
   program: string | null;
   testName: string | null;
+  /** Raw CV header read. Used only to validate the already-selected paper. */
+  detectedProgram: string | null;
+  detectedTestName: string | null;
 };
 
 function formatExamDate(value?: string) {
@@ -809,6 +812,13 @@ export function TeacherOmrScannerScreen() {
   /** Camera stays open after each successful scan (batch mode) — it
    * auto-resumes polling for the next sheet on its own. */
   const handleScanned = (scanResult: OmrScanResult, uri: string) => {
+    // The teacher chose the paper before opening the scanner. That selection
+    // is the canonical identity used for grading; header OCR is only an
+    // independent validation signal and must never overwrite it.
+    const paperProgram =
+      selectedAssessment?.program || scanResult.assessmentProgram || scanResult.program || null;
+    const paperTestName =
+      selectedAssessment?.testName || scanResult.assessmentTestName || scanResult.testName || null;
     setSheets((prev) => [
       ...prev,
       {
@@ -819,8 +829,10 @@ export function TeacherOmrScannerScreen() {
         answers: scanResult.answers || {},
         editingAnswers: false,
         scanResult,
-        program: scanResult.program || null,
-        testName: scanResult.testName || null,
+        program: paperProgram,
+        testName: paperTestName,
+        detectedProgram: scanResult.program || null,
+        detectedTestName: scanResult.testName || null,
       },
     ]);
   };
@@ -1086,6 +1098,8 @@ export function TeacherOmrScannerScreen() {
         testNamesList: working.map((s) => s.testName),
         scanMetaList: working.map<OmrScanMeta>((s) => ({
           source: 'scanned',
+          detectedProgram: s.detectedProgram,
+          detectedTestName: s.detectedTestName,
           rollNumberConfidence: s.scanResult?.rollNumberConfidence,
           programConfidence: s.scanResult?.programConfidence,
           testNameConfidence: s.scanResult?.testNameConfidence,
@@ -1513,13 +1527,13 @@ export function TeacherOmrScannerScreen() {
                       blankCount >= 5 && blankCount / totalQuestions >= 0.1 && marked > 0;
                     const assessmentProgram = selectedProduct?.name || selectedAssessment?.productName || null;
                     const programMismatch =
-                      !!item.program &&
+                      !!item.detectedProgram &&
                       !!selectedAssessment?.program &&
-                      item.program.toLowerCase() !== selectedAssessment.program.toLowerCase();
+                      item.detectedProgram.toLowerCase() !== selectedAssessment.program.toLowerCase();
                     const testNameMismatch =
-                      !!item.testName &&
+                      !!item.detectedTestName &&
                       !!selectedAssessment?.testName &&
-                      item.testName.toLowerCase() !== selectedAssessment.testName.toLowerCase();
+                      item.detectedTestName.toLowerCase() !== selectedAssessment.testName.toLowerCase();
                     return (
                       <View style={styles.sheetBlock}>
                         <View style={styles.sheetRow}>
@@ -1623,12 +1637,12 @@ export function TeacherOmrScannerScreen() {
                           <View style={styles.instructionsBox}>
                             <Text style={[styles.instructionsText, { color: colors.danger }]}>
                               {programMismatch
-                                ? `Scanned Program "${item.program}" doesn't match the selected paper${
+                                ? `Scanned Program "${item.detectedProgram}" doesn't match the selected paper${
                                     selectedAssessment?.program ? ` (${selectedAssessment.program})` : ''
                                   }${assessmentProgram ? ` — ${assessmentProgram}` : ''}. `
                                 : ''}
                               {testNameMismatch
-                                ? `Scanned Test Name "${item.testName}" doesn't match the selected paper${
+                                ? `Scanned Test Name "${item.detectedTestName}" doesn't match the selected paper${
                                     selectedAssessment?.testName ? ` (${selectedAssessment.testName})` : ''
                                   }.`
                                 : ''}

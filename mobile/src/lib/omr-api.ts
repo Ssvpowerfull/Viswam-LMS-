@@ -494,6 +494,9 @@ export type OmrSheetAnswers = Record<string, string[]>;
  * the scanner was. */
 export type OmrScanMeta = {
   source: 'scanned' | 'manual';
+  /** Raw header labels returned by CV, kept separately from the selected paper. */
+  detectedProgram?: string | null;
+  detectedTestName?: string | null;
   rollNumberConfidence?: number;
   programConfidence?: number;
   testNameConfidence?: number;

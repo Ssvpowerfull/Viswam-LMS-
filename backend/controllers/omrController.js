@@ -1811,8 +1811,17 @@ export async function submitTeacherOmrSheets(req, res) {
       const file = files[i];
       const rel = `/uploads/omr/sheets/${file.filename}`;
       const meta = scanMetaList[i] && typeof scanMetaList[i] === 'object' ? scanMetaList[i] : {};
-      const scannedProgram = normalizeProgramLabel(programsList[i]) || undefined;
-      const scannedTestName = normalizeTestNameLabel(testNamesList[i]) || undefined;
+      // programsList/testNamesList identify the paper the teacher selected.
+      // Preserve the independent CV read from scan metadata for audit and
+      // mismatch reporting; never disguise a bad read as a clean match.
+      const scannedProgram =
+        normalizeProgramLabel(meta.detectedProgram) ||
+        normalizeProgramLabel(programsList[i]) ||
+        undefined;
+      const scannedTestName =
+        normalizeTestNameLabel(meta.detectedTestName) ||
+        normalizeTestNameLabel(testNamesList[i]) ||
+        undefined;
 
       const sheet = new OmrSheetResult({
         assessmentId: assessment._id,

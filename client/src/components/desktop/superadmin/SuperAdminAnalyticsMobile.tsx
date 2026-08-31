@@ -47,8 +47,9 @@ import {
 } from "@/lib/super-admin/school-ott-analytics";
 import { useToast } from "@/hooks/use-toast";
 import { SaPageHeader, SaStatCard, SuperAdminBackBar } from "./ui";
+import { SuperAdminModuleUsageMobile } from "./SuperAdminModuleUsageMobile";
 
-type ReportTab = "schools" | "inactive";
+type ReportTab = "schools" | "inactive" | "module-usage";
 type InactiveThreshold = 7 | 15;
 
 function SchoolUsageCard({
@@ -227,6 +228,7 @@ function ReportTabBar({
 }) {
   const tabs: { id: ReportTab; label: string }[] = [
     { id: "schools", label: "School usage" },
+    { id: "module-usage", label: "Module usage" },
     { id: "inactive", label: "Inactive users" },
   ];
   return (
@@ -1145,7 +1147,9 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
 
       <ReportTabBar value={reportTab} onChange={setReportTab} />
 
-      {reportTab === "inactive" ? (
+      {reportTab === "module-usage" ? (
+        <SuperAdminModuleUsageMobile />
+      ) : reportTab === "inactive" ? (
         <InactiveUsersReportPanel />
       ) : (
         <>

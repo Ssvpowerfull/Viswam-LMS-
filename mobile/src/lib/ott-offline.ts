@@ -1861,14 +1861,21 @@ async function runResumableUntilComplete(
       }
 
       const softInterrupt =
-        /interrupt|network|abort|timed out|timeout|paused|background|socket|connection/i.test(
+        /interrupt|network|abort|timed out|timeout|paused|background|socket|connection|connect(?:ion)? refused|failed to connect|unable to connect/i.test(
           message,
         );
 
-      if (!softInterrupt || attempts >= 12) {
+      if (!softInterrupt) {
         activeDownloadResumables.delete(key);
         activeDownloadEntries.delete(key);
         throw err instanceof Error ? err : new Error(message);
+      }
+      if (attempts >= 12) {
+        activeDownloadResumables.delete(key);
+        activeDownloadEntries.delete(key);
+        throw new Error(
+          'The TV could not reach the lesson server. Check the TV internet connection and try again.',
+        );
       }
 
       try {

@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   BackHandler,
+  Dimensions,
   Image,
   Modal,
   Pressable,
@@ -12,6 +14,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { PinchGestureHandler, State, type PinchGestureHandlerStateChangeEvent } from 'react-native-gesture-handler';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -88,6 +91,80 @@ function answersEqual(given: string[] = [], correct: string[] = []) {
   return g.length === c.length && g.every((v, i) => v === c[i]);
 }
 
+function OmrImageZoomModal({
+  image,
+  onClose,
+}: {
+  image: { uri: string; label: string } | null;
+  onClose: () => void;
+}) {
+  const { colors, styles } = useOmrStyles();
+  const [scale, setScale] = useState(1);
+  const pinchScale = useRef(new Animated.Value(1)).current;
+  const viewport = Dimensions.get('window');
+  const imageWidth = Math.max(1, viewport.width - 24) * scale;
+  const imageHeight = Math.max(1, viewport.height - 150) * scale;
+
+  useEffect(() => {
+    if (image) {
+      setScale(1);
+      pinchScale.setValue(1);
+    }
+  }, [image, pinchScale]);
+
+  const changeScale = (next: number) => {
+    setScale(Math.min(5, Math.max(1, next)));
+    pinchScale.setValue(1);
+  };
+
+  const onPinch = Animated.event([{ nativeEvent: { scale: pinchScale } }], {
+    useNativeDriver: true,
+  });
+
+  const onPinchEnd = (event: PinchGestureHandlerStateChangeEvent) => {
+    if (event.nativeEvent.oldState !== State.ACTIVE) return;
+    changeScale(scale * event.nativeEvent.scale);
+  };
+
+  return (
+    <Modal visible={!!image} animationType="fade" transparent onRequestClose={onClose}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.96)' }}>
+        <View style={[styles.header, { borderBottomColor: 'rgba(255,255,255,0.18)' }]}>
+          <Pressable style={styles.backBtn} onPress={onClose} accessibilityLabel="Close image viewer">
+            <Ionicons name="close" size={24} color="#fff" />
+          </Pressable>
+          <Text style={[styles.title, { color: '#fff', flex: 1 }]}>{image?.label || 'OMR sheet'}</Text>
+          <Text style={{ color: '#fff', fontWeight: '700' }}>{Math.round(scale * 100)}%</Text>
+        </View>
+
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ minHeight: imageHeight }} maximumZoomScale={5}>
+          <ScrollView horizontal contentContainerStyle={{ minWidth: imageWidth }}>
+            <PinchGestureHandler onGestureEvent={onPinch} onHandlerStateChange={onPinchEnd}>
+              <Animated.View style={{ width: imageWidth, height: imageHeight, transform: [{ scale: pinchScale }] }}>
+                {image ? (
+                  <Image source={{ uri: image.uri }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+                ) : null}
+              </Animated.View>
+            </PinchGestureHandler>
+          </ScrollView>
+        </ScrollView>
+
+        <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 18, padding: 12 }}>
+          <Pressable style={styles.backBtn} onPress={() => changeScale(scale - 0.5)} accessibilityLabel="Zoom out">
+            <Ionicons name="remove" size={24} color="#fff" />
+          </Pressable>
+          <Pressable onPress={() => changeScale(1)}>
+            <Text style={{ color: '#fff', fontWeight: '700' }}>Reset</Text>
+          </Pressable>
+          <Pressable style={styles.backBtn} onPress={() => changeScale(scale + 0.5)} accessibilityLabel="Zoom in">
+            <Ionicons name="add" size={24} color="#fff" />
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
 /** Per-question given-vs-correct breakdown + the scanned sheet image, for
  * reviewing a single OMR sheet against the super admin's answer key. */
 export function OmrSheetDetailModal({
@@ -102,6 +179,7 @@ export function OmrSheetDetailModal({
   onClose: () => void;
 }) {
   const { colors, styles } = useOmrStyles();
+  const [zoomImage, setZoomImage] = useState<{ uri: string; label: string } | null>(null);
   if (!sheet) return null;
 
   const rows = questions.map((q) => {
@@ -138,21 +216,37 @@ export function OmrSheetDetailModal({
             {fullImageUrl(sheet.imageUrl) ? (
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={styles.cardMeta}>Original</Text>
-                <Image
-                  source={{ uri: fullImageUrl(sheet.imageUrl) }}
-                  style={{ width: '100%', height: 280, borderRadius: 14, backgroundColor: colors.surface }}
-                  resizeMode="contain"
-                />
+                <Pressable
+                  onPress={() => setZoomImage({ uri: fullImageUrl(sheet.imageUrl)!, label: 'Original OMR sheet' })}
+                  accessibilityLabel="Open original OMR sheet with zoom"
+                >
+                  <Image
+                    source={{ uri: fullImageUrl(sheet.imageUrl) }}
+                    style={{ width: '100%', height: 280, borderRadius: 14, backgroundColor: colors.surface }}
+                    resizeMode="contain"
+                  />
+                  <View style={{ position: 'absolute', right: 8, bottom: 8, backgroundColor: 'rgba(0,0,0,0.65)', borderRadius: 16, padding: 6 }}>
+                    <Ionicons name="expand-outline" size={18} color="#fff" />
+                  </View>
+                </Pressable>
               </View>
             ) : null}
             {fullImageUrl(sheet.correctedImageUrl) ? (
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={styles.cardMeta}>Corrected</Text>
-                <Image
-                  source={{ uri: fullImageUrl(sheet.correctedImageUrl) }}
-                  style={{ width: '100%', height: 280, borderRadius: 14, backgroundColor: colors.surface }}
-                  resizeMode="contain"
-                />
+                <Pressable
+                  onPress={() => setZoomImage({ uri: fullImageUrl(sheet.correctedImageUrl)!, label: 'Corrected OMR sheet' })}
+                  accessibilityLabel="Open corrected OMR sheet with zoom"
+                >
+                  <Image
+                    source={{ uri: fullImageUrl(sheet.correctedImageUrl) }}
+                    style={{ width: '100%', height: 280, borderRadius: 14, backgroundColor: colors.surface }}
+                    resizeMode="contain"
+                  />
+                  <View style={{ position: 'absolute', right: 8, bottom: 8, backgroundColor: 'rgba(0,0,0,0.65)', borderRadius: 16, padding: 6 }}>
+                    <Ionicons name="expand-outline" size={18} color="#fff" />
+                  </View>
+                </Pressable>
               </View>
             ) : null}
           </View>
@@ -203,6 +297,7 @@ export function OmrSheetDetailModal({
             </View>
           ))}
         </ScrollView>
+        <OmrImageZoomModal image={zoomImage} onClose={() => setZoomImage(null)} />
       </SafeAreaView>
     </Modal>
   );

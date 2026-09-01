@@ -10,7 +10,7 @@ BACKEND = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 if BACKEND not in sys.path:
     sys.path.insert(0, BACKEND)
 
-from omr.scanner import scan  # noqa: E402
+from omr.scanner import _align_trusted, scan  # noqa: E402
 
 OMR_DIR = os.path.join(BACKEND, 'scripts', 'omr')
 FIXTURES = os.path.join(OMR_DIR, '_test_fixtures')
@@ -39,6 +39,31 @@ def fixture(name: str, roll_length: int = 10):
 
 
 def run() -> bool:
+    # A repetitive bubble grid can produce many internally consistent ring
+    # matches one full option pitch away. It must never be accepted merely
+    # because its inlier count is high; that maps most B answers to A, D to C,
+    # and so on across an otherwise plausible-looking sheet.
+    check(
+        'alignment/reject-neighbor-option-alias',
+        not _align_trusted({
+            'anchors': 220,
+            'inliers': 190,
+            'fieldAnchors': 190,
+            'medianResidual': 1.2,
+            'medianOffset': 54.0,
+        }),
+    )
+    check(
+        'alignment/accept-small-coherent-correction',
+        _align_trusted({
+            'anchors': 220,
+            'inliers': 190,
+            'fieldAnchors': 190,
+            'medianResidual': 1.2,
+            'medianOffset': 8.0,
+        }),
+    )
+
     expected = {'1': ['A'], '2': ['B'], '3': ['C'], '4': ['D'], '5': ['A'], '50': ['B'], '100': ['D']}
 
     direct = fixture('direct.png')

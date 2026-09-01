@@ -132,14 +132,23 @@ def _align_trusted(diag: dict) -> bool:
     """
     inliers = int(diag.get('inliers') or 0)
     residual = float(diag.get('medianResidual') or 999.0)
+    median_offset = float(diag.get('medianOffset') or 0.0)
     anchors = max(int(diag.get('anchors') or 0), 1)
     ratio = inliers / anchors
     if residual > 4.5 or inliers < 25:
         return False
+    # After the page has already been perspective-corrected, a genuine
+    # residual grid adjustment is small. The answer bubbles are about 55 px
+    # apart in the canonical template; accepting a ~one-option displacement
+    # lets the repetitive ring grid produce an apparently excellent fit while
+    # mapping B->A, D->C, etc. Reject before the dense-inlier shortcuts below
+    # can bless that catastrophic neighbouring-option alias. The fallback
+    # column alignment is deliberately bounded below half an option pitch.
+    if median_offset > 30.0:
+        return False
     field_n = int(diag.get('fieldAnchors') or inliers)
     if field_n < 30 and ratio < 0.35:
-        med_off = float(diag.get('medianOffset') or 0.0)
-        if med_off > 12.0 and ratio < 0.25:
+        if median_offset > 12.0 and ratio < 0.25:
             return False
     if ratio >= 0.50 and inliers >= 80:
         return True

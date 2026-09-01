@@ -29,7 +29,6 @@ import { listLicensedPathTopicFoldersHandler } from '../controllers/pathTopicFol
 import {
   listAdminOmrAssessments,
   listAdminOmrResults,
-  clearAdminOmrResults,
   getAdminOmrLeaderboard,
   getAdminOmrSchoolSummary,
   listAdminOmrTestReports,
@@ -493,7 +492,6 @@ router.get('/teacher-work-diary', async (req, res) => {
 
 router.get('/omr/assessments', listAdminOmrAssessments);
 router.get('/omr/assessments/:id/results', noStoreJson, listAdminOmrResults);
-router.delete('/omr/assessments/:id/results', clearAdminOmrResults);
 router.get('/omr/assessments/:id/leaderboard', getAdminOmrLeaderboard);
 router.get('/omr/school-summary', getAdminOmrSchoolSummary);
 router.get('/omr/test-reports', listAdminOmrTestReports);

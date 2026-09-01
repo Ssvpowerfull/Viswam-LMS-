@@ -788,18 +788,6 @@ export async function teacherListOmrResults(
   return unwrapApiRows<OmrSheetResult>(res.data);
 }
 
-export async function teacherClearOmrResults(
-  assessmentId: string,
-  sheetIds?: string[],
-): Promise<number> {
-  const res = await apiFetch(`/api/teacher/omr/assessments/${assessmentId}/results`, {
-    method: 'DELETE',
-    body: sheetIds?.length ? JSON.stringify({ sheetIds }) : undefined,
-  });
-  if (!res.ok) throw new Error(res.message || 'Failed to empty results');
-  return Number((res.data as { deletedCount?: number } | undefined)?.deletedCount || 0);
-}
-
 export async function adminListOmrAssessments(): Promise<OmrAssessment[]> {
   const res = await apiFetch('/api/admin/omr/assessments');
   if (!res.ok) throw new Error(res.message || 'Failed to load assessments');
@@ -812,14 +800,6 @@ export async function adminListOmrResults(assessmentId: string): Promise<OmrShee
   });
   if (!res.ok) throw new Error(res.message || 'Failed to load results');
   return unwrapApiRows<OmrSheetResult>(res.data);
-}
-
-export async function adminClearOmrResults(assessmentId: string): Promise<number> {
-  const res = await apiFetch(`/api/admin/omr/assessments/${assessmentId}/results`, {
-    method: 'DELETE',
-  });
-  if (!res.ok) throw new Error(res.message || 'Failed to empty results');
-  return Number((res.data as { deletedCount?: number } | undefined)?.deletedCount || 0);
 }
 
 export async function studentListOmrResults(): Promise<OmrSheetResult[]> {

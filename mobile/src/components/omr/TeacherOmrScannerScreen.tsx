@@ -33,6 +33,7 @@ import {
 import { productCodesMatchCatalog } from '@/src/lib/product-catalog';
 import { OmrDocumentScanner } from './scanner/OmrDocumentScanner';
 import { processDocument } from './scanner/OmrProcessor';
+import { networkErrorMessage } from './scanner/QualityValidator';
 import {
   RollConflictModal,
   type RollConflictDecision,
@@ -45,6 +46,7 @@ type Step = 'program' | 'class' | 'section' | 'assessment' | 'scan';
 
 const OMR_OPTIONS = ['A', 'B', 'C', 'D'] as const;
 const SECTION_OPTIONS = ['A', 'B', 'C', 'D', 'E'] as const;
+const MAX_OMR_IMAGE_BYTES = 15 * 1024 * 1024;
 
 type CapturedSheet = {
   id: string;
@@ -849,13 +851,25 @@ export function TeacherOmrScannerScreen() {
       }
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        quality: 1,
+        // Full-quality phone photos can exceed the backend's 15 MB OMR limit
+        // and React Native then reports only "Network request failed".
+        quality: 0.85,
         allowsMultipleSelection: true,
         selectionLimit: 30,
         allowsEditing: false,
         exif: true,
       });
       if (picked.canceled || !picked.assets?.length) return;
+      const oversized = picked.assets.filter(
+        (asset) => typeof asset.fileSize === 'number' && asset.fileSize > MAX_OMR_IMAGE_BYTES,
+      );
+      if (oversized.length) {
+        Alert.alert(
+          'Photo too large',
+          `${oversized.length} selected photo${oversized.length === 1 ? ' is' : 's are'} over 15 MB. Choose a smaller photo or use the camera scanner.`,
+        );
+        return;
+      }
       // Accept all selected images — do not hard-block on resolution (that
       // broke gallery upload). Server still warns on soft/low-res scans.
       setPendingGalleryUris(picked.assets.map((a) => a.uri).filter(Boolean));
@@ -910,7 +924,10 @@ export function TeacherOmrScannerScreen() {
           if (!scanResult.ok) {
             failed += 1;
             if (errors.length < 3) {
-              errors.push(scanResult.error || `Sheet ${i + 1} could not be read`);
+              const rawError = scanResult.error;
+              errors.push(
+                networkErrorMessage(rawError) || `Sheet ${i + 1} could not be read`,
+              );
             }
             continue;
           }

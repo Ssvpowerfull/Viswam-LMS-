@@ -68,7 +68,7 @@ export function networkErrorMessage(raw: string | null | undefined): string | nu
     return 'Session expired. Sign in again, then reopen the scanner.';
   }
   if (/Cannot reach|Network request failed|Failed to fetch/i.test(t)) {
-    return 'Cannot reach the API. Confirm the backend is running on your PC and you are on the same Wi‑Fi.';
+    return 'The sheet could not reach the OMR server. Check your internet connection, switch to stable Wi-Fi if available, and try again.';
   }
   // Only rewrite real engine/runtime failures — do not match every string that
   // merely contains "OMR" (that hid useful scan errors behind this banner).

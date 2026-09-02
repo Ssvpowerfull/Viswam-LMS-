@@ -305,6 +305,11 @@ def classify_with_shape(
     shape_acceptable = (
         contour_found
         and sol >= params.solidity_min
+        # A severely elongated mark is a slash/scribble even when the printed
+        # bubble ring makes completeness, radius and position look plausible.
+        # Keep a hard circularity floor below the normal tuned gate so mildly
+        # imperfect real fills still get the documented one-gate tolerance.
+        and circ >= 0.40
         and secondary_passed >= params.min_secondary_gates_for_filled
     )
     fragmented = (
@@ -399,8 +404,12 @@ def annotate_answer_shapes(
         if (
             bubble.get('state') == 'filled'
             and float(bubble.get('fillRatio') or 0.0) >= 0.65
-            and float(bubble.get('darkness') or 0.0) >= 170.0
+            and float(bubble.get('darkness') or 0.0) >= 145.0
             and float(bubble.get('localContrast') or 0.0) >= 0.45
+            # This rescue is for a coherent filled disk clipped or shifted by
+            # perspective, never for the dot/slash case rejected above.
+            and float(shape.get('circularity') or 0.0) >= 0.55
+            and float(shape.get('solidity') or 0.0) >= 0.70
             # Oversized contours are neighboring handwriting, a grid border,
             # or the black padding outside a cropped sheet—not a bubble fill.
             and 0.50 <= float(shape.get('radiusRatio') or 0.0) <= 1.55

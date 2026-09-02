@@ -110,9 +110,15 @@ def _metrics_at(gray: np.ndarray, cx: int, cy: int, radius_px: float) -> tuple[f
         local_contrast = float(np.clip(darkness / 180.0, 0.0, 1.0))
     else:
         ring_mean = float(np.mean(ring))
-        # Ring-relative fill — absolute thresholds false-trigger on shaded paper
-        # (empty bubbles often sit near gray≈127 which is < BUBBLE_INK_VALUE 140).
-        ink_cut = ring_mean - 28.0
+        ring_std = float(np.std(ring))
+        # Ring-relative fill.  A fixed 28-level gap missed legitimate pencil /
+        # light-ballpoint fills in moderately dark phone photos: after camera
+        # compression those marks can be only 15–25 levels below their own local
+        # paper.  Derive the gap from local brightness/noise instead.  The area
+        # gates in confidence.py and bubble_shape.py still prevent a tiny dark
+        # dot from becoming an answer.
+        required_delta = float(np.clip(0.09 * ring_mean + 0.35 * ring_std, 14.0, 30.0))
+        ink_cut = ring_mean - required_delta
         fill_ratio = float(np.mean(pixels < ink_cut))
         delta = ring_mean - interior_mean
         local_contrast = float(np.clip(delta / 90.0, 0.0, 1.0))
@@ -251,6 +257,21 @@ def classify_bubble(
     if fill_ratio >= 0.12 or conf >= 0.28 or local_contrast >= 0.28:
         return 'partial'
     return 'empty'
+
+
+def header_mark_score(fill_ratio: float, darkness: float, local_contrast: float) -> float:
+    """Coverage-gated score for roll/program/test bubbles.
+
+    Darkness alone cannot distinguish a filled bubble from a tiny center dot.
+    Require distributed ink, with a narrower allowance for a faint but broad
+    mark that remains clearly darker than its local paper.
+    """
+    distributed = fill_ratio >= 0.22
+    faint_but_broad = fill_ratio >= 0.16 and local_contrast >= 0.32
+    if not (distributed or faint_but_broad):
+        return 0.0
+    coverage_weight = float(np.clip(fill_ratio / 0.42, 0.55, 1.0))
+    return float(darkness * (0.55 + 0.45 * local_contrast) * coverage_weight)
 
 
 def compute_global_threshold(all_scores: list[float]) -> float:

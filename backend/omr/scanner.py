@@ -30,7 +30,7 @@ from .bubble_detector import (
     bubble_metrics_fast_located,
     build_darkness_map,
     compute_global_threshold,
-    core_darkness,
+    header_mark_score,
     ink_emphasis_gray,
     ring_emphasis_gray,
     px_from_norm,
@@ -1067,13 +1067,10 @@ def scan(
         """
         radius = radius_px if radius is None else radius
         center = _metrics_at(header_gray, cx, cy, radius)
-        # Dot-mark rescue: students often mark a SMALL DOT instead of filling
-        # the bubble — disk mean stays near paper but the dot core is pen-dark.
-        # Boost only when the core is truly dark AND far darker than the disk
-        # mean (clean paper and ring-edge contamination fail both gates).
-        dot = core_darkness(header_gray, cx, cy, radius)
-        if dot >= 120.0 and (dot - center[1]) >= 55.0:
-            center = (max(center[0], 0.2), max(center[1], 0.8 * dot), center[2])
+        # Do not rescue center dots.  Roll/program/test fields previously
+        # boosted the darkest 20% of a bubble, so a deliberate dot or dust
+        # speck could be decoded as a real selection.  Proper light fills are
+        # recovered by locally adaptive coverage in bubble_detector instead.
         if search <= 0:
             return center
         best = center
@@ -1148,7 +1145,7 @@ def scan(
             fill_ratio, darkness, local_contrast = header_metrics(
                 opt['x'], opt['y'], search=hdr_search, position=position
             )
-            score = float(darkness * (0.65 + 0.35 * local_contrast))
+            score = header_mark_score(fill_ratio, darkness, local_contrast)
             all_scores.append(score)
             header_scores.append(score)
             opts.append((str(opt['digit']), score))
@@ -1186,7 +1183,7 @@ def scan(
         fill_ratio, darkness, local_contrast = header_metrics(
             p['x'], p['y'], search=hdr_search, zone='programTest'
         )
-        score = float(darkness * (0.65 + 0.35 * local_contrast))
+        score = header_mark_score(fill_ratio, darkness, local_contrast)
         all_scores.append(score)
         header_scores.append(score)
         program_opts.append((p['label'], score))
@@ -1200,7 +1197,7 @@ def scan(
         fill_ratio, darkness, local_contrast = header_metrics(
             p['x'], p['y'], search=hdr_search, zone='programTest'
         )
-        score = float(darkness * (0.65 + 0.35 * local_contrast))
+        score = header_mark_score(fill_ratio, darkness, local_contrast)
         all_scores.append(score)
         header_scores.append(score)
         testname_opts.append((p['label'], score))
@@ -1690,6 +1687,22 @@ def scan(
             marked_labels = list(decision.get('marked') or [])
             if marked_labels and decision['status'] in ('answered', 'multi'):
                 bubbles = decision['bubbles']
+                # Shape validation is the final authority for answer rows.  The
+                # intensity pass intentionally uses a high parity bar to avoid
+                # neighbor bleed, but that can reduce a genuine two-mark row to
+                # its darkest option.  Reconcile against *all* coherent filled
+                # bubbles so a second real mark is reported as multi instead of
+                # being silently accepted as a single answer.
+                confirmed = [
+                    lbl
+                    for lbl, bubble in bubbles.items()
+                    if bubble.get('finalState') == 'filled'
+                ]
+                if len(confirmed) >= 2:
+                    decision['status'] = 'multi'
+                    decision['marked'] = confirmed
+                    decision['answer'] = None
+                    decisions[qnum] = decision
                 disputed = [
                     lbl
                     for lbl in marked_labels

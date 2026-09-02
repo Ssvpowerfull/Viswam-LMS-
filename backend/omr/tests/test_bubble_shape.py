@@ -170,9 +170,9 @@ def run():
         results,
     )
 
-    # --- Case 7b: a warped high-coverage fill must not be discarded merely
-    #     because its local contour looks elongated.  The three intensity
-    #     signals make this distinct from an actual thin slash. ---
+    # --- Case 7b: caller-provided intensity numbers must not turn an actual
+    #     thin slash into a filled bubble. Shape evidence is authoritative for
+    #     rejecting dots/ticks/scribbles even when photometric values are high.
     canvas = blank_canvas()
     cv2.line(canvas, (CENTER - 15, CENTER - 5), (CENTER + 15, CENTER + 5), 20, 3)
     bubbles = {
@@ -186,9 +186,8 @@ def run():
     }
     annotate_answer_shapes(canvas, [('A', CENTER, CENTER)], RADIUS, bubbles, params)
     check(
-        'annotate/high-coverage-intensity-overrides-bad-shape',
-        bubbles['A']['finalState'] == 'filled'
-        and bubbles['A']['shapeReasons'] == ['intensity-confirmed-high-coverage'],
+        'annotate/high-intensity-slash-still-rejected',
+        bubbles['A']['finalState'] == 'invalid',
         bubbles['A'],
     )
 

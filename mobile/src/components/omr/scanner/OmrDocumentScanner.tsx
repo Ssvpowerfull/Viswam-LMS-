@@ -110,7 +110,7 @@ export function OmrDocumentScanner({
     visible && state.phase === 'idle' && Boolean(permission?.granted);
   const { tick, stop: stopDetection } = useLiveDetectionLoop({ enabled: detectionEnabled, camera });
 
-  const captureAndProcess = useCallback(async () => {
+  const captureAndProcess = useCallback(async (useDetectedCorners = false) => {
     if (shutterLockRef.current || state.phase !== 'idle') return;
     shutterLockRef.current = true;
     stopDetection();
@@ -123,7 +123,15 @@ export function OmrDocumentScanner({
         return;
       }
       dispatch({ type: 'CAPTURED', uri: photo.uri });
-      await runCapture(photo.uri);
+      // Live detection has already located and quality-checked the document.
+      // Its normalized quad is resolution-independent, so reuse it for the
+      // full-resolution still instead of making the server localize the same
+      // stationary sheet again (the slowest part of a scan).
+      const detectedQuad =
+        useDetectedCorners && tick?.allCornersFound
+          ? (tick.overlay?.documentQuad as Quad | undefined)
+          : undefined;
+      await runCapture(photo.uri, detectedQuad);
     } catch (e) {
       if (!cancelledRef.current) {
         const message = e instanceof LowResolutionCaptureError ? e.message : 'Capture failed — tap again';
@@ -132,7 +140,13 @@ export function OmrDocumentScanner({
     } finally {
       shutterLockRef.current = false;
     }
-  }, [autoCapture, camera, dispatch, runCapture, state.phase, stopDetection]);
+  }, [autoCapture, camera, dispatch, runCapture, state.phase, stopDetection, tick]);
+
+  useEffect(() => {
+    if (!detectionEnabled || !tick || shutterLockRef.current) return;
+    const { shouldFire } = autoCapture.evaluate(tick);
+    if (shouldFire) void captureAndProcess(true);
+  }, [autoCapture, captureAndProcess, detectionEnabled, tick]);
 
   useEffect(() => {
     if (!detectionEnabled) autoCapture.reset();
@@ -164,7 +178,7 @@ export function OmrDocumentScanner({
     : liveText ||
       (state.capturedCount > 0
         ? `${state.capturedCount} sheet${state.capturedCount === 1 ? '' : 's'} captured — tap for the next`
-        : 'Fill the frame · hold steady · tap shutter');
+        : 'Fill the frame · hold steady · captures automatically');
 
   let body = null;
   if (!permission) {
@@ -221,7 +235,7 @@ export function OmrDocumentScanner({
             <View style={styles.busyCard}>
               <ActivityIndicator color="#fff" size="large" />
               <Text style={styles.busyCardText}>Reading your sheet…</Text>
-              <Text style={styles.busyCardSub}>Usually takes about 2–3 seconds</Text>
+              <Text style={styles.busyCardSub}>Checking every answer and required field</Text>
             </View>
           </View>
         ) : null}
@@ -283,7 +297,7 @@ export function OmrDocumentScanner({
                 showShutter={state.phase === 'idle'}
                 busy={busy}
                 statusText={statusText}
-                onShutter={() => void captureAndProcess()}
+                onShutter={() => void captureAndProcess(false)}
                 onRetake={() => dispatch({ type: 'RETAKE' })}
                 onAdjustCorners={openManualAdjust}
               />

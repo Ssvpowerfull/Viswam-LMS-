@@ -1618,7 +1618,7 @@ export function TeacherOmrScannerScreen() {
                           ) : typeof item.scanResult.scanConfidence === 'number' ? (
                             <View style={styles.detailPill}>
                               <Text style={styles.detailPillText}>
-                                Confidence: {Math.round(item.scanResult.scanConfidence * 100)}%
+                                Automated read complete
                               </Text>
                             </View>
                           ) : null}

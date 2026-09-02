@@ -1965,6 +1965,14 @@ export async function processTeacherOmrSheet(req, res) {
       `conf=${scan.scanConfidence} answered=${scan.answeredCount}`,
     );
 
+    // Program and test are selected before capture and identify the assessment
+    // whose answer key is used.  A weak physical-header read must never replace
+    // that authoritative selection (for example, an OT-1 ring being sampled
+    // one row low and displayed as OT-4). Keep the optical values separately
+    // for support diagnostics and return the selected values to the app.
+    const detectedProgram = scan.program || null;
+    const detectedTestName = scan.testName || null;
+
     // Program/test bubbles validate the assessment the teacher already chose.
     // Never reject a usable sheet on a weak or ambiguous header guess.
     const scanWarnings = Array.isArray(scan.warnings) ? scan.warnings : [];
@@ -1975,14 +1983,14 @@ export async function processTeacherOmrSheet(req, res) {
     const programMismatch = Boolean(
       programHeaderTrusted &&
         assessmentProgram &&
-        scan.program &&
-        normalizeProgramLabel(scan.program) !== assessmentProgram,
+        detectedProgram &&
+        normalizeProgramLabel(detectedProgram) !== assessmentProgram,
     );
     const testNameMismatch = Boolean(
       testNameHeaderTrusted &&
       assessmentTestName &&
-        scan.testName &&
-        normalizeTestNameLabel(scan.testName) !== assessmentTestName,
+        detectedTestName &&
+        normalizeTestNameLabel(detectedTestName) !== assessmentTestName,
     );
 
     let studentFound = null;
@@ -2003,6 +2011,10 @@ export async function processTeacherOmrSheet(req, res) {
     return res.json({
       data: {
         ...scan,
+        program: assessmentProgram || detectedProgram,
+        testName: assessmentTestName || detectedTestName,
+        detectedProgram,
+        detectedTestName,
         assessmentProgram,
         assessmentTestName,
         programMismatch,

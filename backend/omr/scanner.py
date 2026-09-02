@@ -814,7 +814,19 @@ def scan(
     # local contrast and is a large part of why a clearly filled roll column
     # comes back unmarked.
     roll_radius_px = radius_px
-    if warp_lock >= 0.40 and not soft_fallback:
+    # Do not refit the entire repeated 10x10 lattice when the assessment uses
+    # only a short roll number.  With two right-aligned columns the unused
+    # columns contribute almost exclusively printed rings/borders, so the
+    # lattice can lock one row low and turn a clear `50` into a confident
+    # `90`.  The page/header transform already places the configured columns;
+    # the bounded per-bubble search below is the safer measurement here.
+    short_configured_roll = bool(expected_roll_length and expected_roll_length <= 4)
+    if short_configured_roll:
+        # Roll rings on this form are roughly half the answer-bubble radius.
+        # Keep that correct photometric footprint even though the unsafe full
+        # lattice refit is intentionally skipped below.
+        roll_radius_px = max(4.0, radius_px * 0.48)
+    if warp_lock >= 0.40 and not soft_fallback and not short_configured_roll:
         def _roll_place(x, y):
             if align_field is not None and not roll_use_zone_offset:
                 return align_field.map_point(x, y)

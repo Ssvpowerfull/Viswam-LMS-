@@ -148,20 +148,8 @@ def finalize_roll_number(
     used = raw[first : last + 1]
     used_conf = confidences[first : last + 1]
 
-    # Phantom leading zeros: empty columns often latch onto the printed "0"
-    # ring. Only strip a *weak* leading run — never eat real interior zeros
-    # inside rolls like 2600016054 (those are not leading).
-    n_lead = 0
-    while n_lead < len(used) and used[n_lead] == '0':
-        n_lead += 1
-    if 0 < n_lead < len(used):
-        lead_c = float(np.mean(used_conf[:n_lead])) if used_conf else 0.0
-        rest_c = float(np.mean(used_conf[n_lead:])) if used_conf[n_lead:] else 0.0
-        # Require clearly weaker leading zeros (or 3+ phantom zeros).
-        if n_lead >= 3 or lead_c < rest_c - 0.15 or lead_c < min_confidence:
-            used = used[n_lead:]
-            used_conf = used_conf[n_lead:]
-            first = first + n_lead
+    # Zeros are student data, not padding to invent or discard. Weak digits
+    # are rejected below; never shorten an identity based on its digit values.
 
     display = ''.join(used)
 

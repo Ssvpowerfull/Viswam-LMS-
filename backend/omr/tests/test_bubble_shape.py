@@ -157,6 +157,18 @@ def run():
     final_state, reasons = classify_with_shape('filled', shape, params)
     check('tick/not-filled', final_state != 'filled', (final_state, reasons))
 
+    # An off-center search can measure the DARK EDGE of an otherwise empty
+    # printed ring. A circular exterior is not evidence of a filled interior.
+    canvas = blank_canvas()
+    cv2.circle(canvas, (CENTER, CENTER), 17, 40, 2, cv2.LINE_AA)
+    shape = shape_signals(canvas, CENTER + 9, CENTER, RADIUS, params)
+    final_state, reasons = classify_with_shape('filled', shape, params)
+    check('hollow-ring/not-filled-even-after-ink-search', final_state != 'filled', (shape, reasons))
+    cv2.circle(canvas, (CENTER, CENTER), 17, 40, 5, cv2.LINE_AA)
+    shape = shape_signals(canvas, CENTER + 9, CENTER, RADIUS, params)
+    final_state, reasons = classify_with_shape('filled', shape, params)
+    check('thick-hollow-ring/not-filled', final_state != 'filled', (shape, reasons))
+
     # --- Case 7: annotate_answer_shapes wiring - additive, existing keys kept ---
     canvas = draw_filled_disk(blank_canvas(), CENTER, CENTER, RADIUS * params.disk_radius_factor * 0.95)
     bubbles = {

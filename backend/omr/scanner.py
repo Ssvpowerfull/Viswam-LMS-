@@ -77,6 +77,7 @@ from .preprocess import enhance_for_bubbles, clarity_boost_bgr, upscale_for_omr
 from .quality import evaluate_quality, laplacian_variance
 from .template_loader import bubble_radius_px, load_template, read_image_any, template_size
 from .yolo_fallback import refine_uncertain_bubbles
+from .roll_grid import read_roll_grid, read_labeled_grid
 
 
 # Re-exports for CLI / tests compatibility
@@ -225,7 +226,10 @@ def _localize_best_orientation(img, template):
             best = (loc, rot_name, score)
         if score > legacy_best_score:
             legacy_best_score, legacy_best_rot = score, (rot, rot_name)
-        if trusted:
+        # A sparse repeated-grid match can be upside down (the supplied
+        # sideways photo 00000002 matched 32 wrong-orientation anchors).
+        # Only short-circuit on a dense match; otherwise compare rotations.
+        if trusted and score >= 100:
             return best
 
     def _try_features(rot, rot_name):
@@ -281,6 +285,9 @@ def scan(
         print(f'[omr-debug] FAILURE_REASON=image-not-found path={image_path}', file=sys.stderr, flush=True)
         return {'ok': False, 'error': f'Image not found: {image_path}'}
 
+    # OpenCV RANSAC consumes process RNG state. Reset per image so a warm
+    # worker's previous scans cannot change this photo's fitted geometry.
+    cv2.setRNGSeed(0)
     template = load_template(template_path)
     try:
         expected_total_questions = int(expected_total_questions) if expected_total_questions else None
@@ -382,6 +389,7 @@ def scan(
         }
 
     warped = loc['warped']
+    geometry_source = warped.copy()
     aligned = bool(loc.get('aligned'))
     method = loc.get('method') or 'document+corners'
     soft_fallback = bool(loc.get('softCornerFallback'))
@@ -1711,7 +1719,26 @@ def scan(
     # (measured: "000000" returned for a sheet whose roll is 50) and what a real
     # roll almost never looks like. That check now applies however the roll was
     # decoded, not only on the sparse-anchor path.
-    if roll_number_complete:
+    # Authoritative header read: fit the complete printed circle lattice,
+    # then measure marks at its fixed centers. Never assign row labels by
+    # independently shifting each column toward whichever ink is darkest.
+    geometric_roll = read_roll_grid(geometry_source, template, expected_roll_length, roll_alignment)
+    if geometric_roll is not None:
+        roll_digits, roll_confidences, roll_ambiguous_positions, circle_anchors = geometric_roll
+        roll_info = finalize_roll_number(roll_digits, roll_confidences, roll_ambiguous_positions, MIN_ROLL_CONFIDENCE)
+        roll_number = roll_info['rollNumber']
+        roll_mean_conf = float(roll_info['confidence'])
+        roll_number_complete = bool(roll_info['complete'])
+        warnings.append(f'roll-circle-grid:anchors={circle_anchors}')
+    elif not canonical_input:
+        # Unverified photo geometry must not escape as a confident identity.
+        roll_number, roll_number_complete, roll_mean_conf = '', False, 0.0
+        roll_digits = ['_'] * len(roll_template_positions)
+        roll_confidences = [0.0] * len(roll_template_positions)
+        roll_ambiguous_positions = list(range(1, len(roll_template_positions) + 1))
+        warnings.append('roll-grid-unverified-review-required')
+
+    if roll_number_complete and geometric_roll is None:
         digits_only = ''.join(ch for ch in str(roll_number) if ch.isdigit())
         mostly_zero = len(digits_only) >= 4 and digits_only.count('0') >= max(4, len(digits_only) - 2)
         weak = roll_mean_conf < 0.55
@@ -1880,6 +1907,24 @@ def scan(
         warnings.append('test-name-unmarked')
     elif testname_ambiguous:
         warnings.append('test-name-ambiguous')
+
+    # Validate each header independently from the answer darkness threshold.
+    # A geometrically observed blank/multi field overrides a guessed fallback.
+    for field in ('program', 'testName'):
+        geometric_field = read_labeled_grid(geometry_source, template.get(field) or [])
+        if geometric_field is not None:
+            label, confidence, ambiguous = geometric_field
+            if field == 'program':
+                program_label, program_conf, program_ambiguous = label, confidence, ambiguous
+            else:
+                testname_label, testname_conf, testname_ambiguous = label, confidence, ambiguous
+            warnings.append(f'{field}-circle-grid' if label else f'{field}-review-required')
+        elif not canonical_input:
+            if field == 'program':
+                program_label, program_conf, program_ambiguous = None, 0., True
+            else:
+                testname_label, testname_conf, testname_ambiguous = None, 0., True
+            warnings.append(f'{field}-grid-unverified-review-required')
 
     answers = {}
     answer_details = {}

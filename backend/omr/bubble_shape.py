@@ -221,6 +221,17 @@ def shape_signals(
         bx, by, bw, bh = cv2.boundingRect(contour)
         extent = float(np.clip(area / (bw * bh), 0.0, 1.0)) if bw * bh > 0 else 0.0
 
+        # RETR_EXTERNAL reports the enclosing area of a hollow printed ring
+        # as though it were a solid disk. Measure the actual binary ink inside
+        # that contour, not just circularity/solidity of its outer boundary.
+        contour_mask = np.zeros_like(binary)
+        cv2.drawContours(contour_mask, [contour], -1, 255, cv2.FILLED)
+        enclosed = contour_mask > 0
+        ink_coverage = float(np.mean(binary_bool[enclosed])) if enclosed.any() else 0.0
+        distance = cv2.distanceTransform(contour_mask, cv2.DIST_L2, 3)
+        core = distance >= max(1.0, float(distance.max()) * 0.45)
+        core_coverage = float(np.mean(binary_bool[core])) if core.any() else 0.0
+
         expected_area = math.pi * (disk_r ** 2)
         area_ratio = float(area / expected_area) if expected_area > 0 else 0.0
         radius_ratio = float(math.sqrt(area / math.pi) / disk_r) if area > 0 else 0.0
@@ -245,6 +256,8 @@ def shape_signals(
             'solidity': round(solidity, 4),
             'extent': round(extent, 4),
             'completeness': round(completeness, 4),
+            'inkCoverage': round(ink_coverage, 4),
+            'coreCoverage': round(core_coverage, 4),
             'areaRatio': round(area_ratio, 4),
             'radiusRatio': round(radius_ratio, 4),
             'positionOffsetPx': round(position_offset_px, 2),
@@ -281,6 +294,11 @@ def classify_with_shape(
     position_ok = shape.get('positionOk', False)
     n_components = shape.get('nComponents', 0)
     largest_frac = shape.get('largestComponentFrac', 0.0)
+
+    if contour_found and 'inkCoverage' in shape and shape['inkCoverage'] < 0.45:
+        return ('invalid' if intensity_state == 'filled' else 'empty'), ['hollow-ring-not-filled']
+    if contour_found and 'coreCoverage' in shape and shape['coreCoverage'] < 0.30:
+        return ('invalid' if intensity_state == 'filled' else 'empty'), ['hollow-core-not-filled']
 
     # A contour CAN be found (and even pass min-area) without it being a real
     # filled bubble — e.g. a tick, cross/X, center-dot, scribble, or the

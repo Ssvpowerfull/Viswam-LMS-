@@ -25,3 +25,6 @@ Thumbs.db
 *.log
 
 develop/
+
+# Private OMR evaluation photos and generated results
+.omr-review-*/

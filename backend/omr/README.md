@@ -1,5 +1,32 @@
 # OMR engine (OpenCV, offline)
 
+## Photo-validation updates (2026-09-02)
+
+The active `scanner.scan()` path verifies header fields using
+`roll_grid.py`: the full printed 10-by-10 circle grid anchors roll digits;
+program and test-name circle columns are checked independently. The measured
+bubble rows are authoritative, **not handwriting or fixture filenames**.
+Leading zeros are preserved. Missing geometry or multiple digit marks require
+review instead of choosing an identity through a wide dark-pixel search.
+
+Sparse orientation matches no longer end the rotation search immediately.
+Each scan resets OpenCV's RNG so prior requests cannot alter its RANSAC fit.
+Answer shape checks measure actual ink and core coverage inside a contour:
+a hollow printed ring is not a filled answer merely because it is circular.
+
+Evaluation tools:
+
+- `scripts/omr/evaluate_photo_batch.py INPUT OUTPUT --workers 2`: runs supplied
+  photos with 80 questions and right-aligned roll selection (override alignment
+  with `--roll-alignment`). Writes predictions and timings, **not accuracy**.
+- `scripts/omr/check_verified_labels.py LABELS OUTPUT`: compares only manually
+  labeled fields and question marks. Unlabeled questions are never assumed blank.
+- `omr/tests/test_roll_grid.py`: blank/dot/multi/repeated-zero/shifted-grid tests.
+
+Private supplied photos, manual labels and diagnostics are excluded from Git
+under `.omr-review-*/`. Test data used to tune a rule is development evidence,
+not an independent holdout or a claim of 100% production accuracy.
+
 Package layout (`backend/omr/`):
 
 | Module | Responsibility |

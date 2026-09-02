@@ -121,13 +121,16 @@ def run() -> bool:
     check('user/y48/test', y48.get('testName') == 'COT-1', y48.get('testName'))
 
     y49 = user_fixture('sheet_yashodha_49.jpg', **short_kwargs)
-    check('user/y49/roll', y49.get('rollNumber') == '49', y49.get('rollNumber'))
+    # Filename/handwriting says 49, but the physical bubbles are row 3 and
+    # row 8. Per product policy, read the bubbles, never the written number.
+    check('user/y49/bubbled-roll', y49.get('rollNumber') == '38', y49.get('rollNumber'))
     check('user/y49/complete', y49.get('rollNumberComplete') is True)
     check('user/y49/program', y49.get('program') == 'Risers+', y49.get('program'))
 
     arjun = user_fixture('sheet_arjun_42.jpg', **short_kwargs)
     check('user/arjun/ok', arjun.get('ok') is True, arjun.get('error'))
-    check('user/arjun/roll', arjun.get('rollNumber') == '42', arjun.get('rollNumber'))
+    # Enlarged source crop: written 42 differs from bubbled 41 (rows 4, 1).
+    check('user/arjun/bubbled-roll', arjun.get('rollNumber') == '41', arjun.get('rollNumber'))
     check('user/arjun/roll-complete', arjun.get('rollNumberComplete') is True)
     check('user/arjun/program', arjun.get('program') == 'Risers+', arjun.get('program'))
 

@@ -136,7 +136,7 @@ export function detectLiveViaWorker(imagePath, timeoutMs) {
  * omrScanService.js's processOmrSheet(). Never throws. */
 export function processViaWorker(
   imagePath,
-  { manualQuad, correctedOutputPath, rollLength, rollAlignment } = {},
+  { manualQuad, correctedOutputPath, rollLength, rollAlignment, totalQuestions } = {},
   timeoutMs,
 ) {
   return sendRequest(
@@ -148,6 +148,7 @@ export function processViaWorker(
       save_corrected_path: correctedOutputPath || null,
       roll_length: Number.isInteger(rollLength) ? rollLength : null,
       roll_alignment: rollAlignment === 'right' ? 'right' : 'left',
+      total_questions: Number.isInteger(totalQuestions) ? totalQuestions : null,
     },
     timeoutMs,
   );

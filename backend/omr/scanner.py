@@ -249,6 +249,7 @@ def scan(
     save_corrected_path=None,
     expected_roll_length=None,
     roll_alignment='left',
+    expected_total_questions=None,
     debug_hook: Callable[[dict], None] | None = None,
     header_debug_hook: Callable[[dict], None] | None = None,
 ):
@@ -272,6 +273,14 @@ def scan(
         return {'ok': False, 'error': f'Image not found: {image_path}'}
 
     template = load_template(template_path)
+    try:
+        expected_total_questions = int(expected_total_questions) if expected_total_questions else None
+    except (TypeError, ValueError):
+        expected_total_questions = None
+    questions_to_scan = [
+        q for q in (template.get('questions') or [])
+        if expected_total_questions is None or int(q.get('number') or 0) <= expected_total_questions
+    ]
     try:
         expected_roll_length = int(expected_roll_length) if expected_roll_length is not None else None
     except (TypeError, ValueError):
@@ -970,7 +979,7 @@ def scan(
         back as blank paper, says which peak is the real one.
         """
         rows_by_zone: dict[tuple[int, int], dict[int, list[tuple[int, int]]]] = {}
-        for q in template.get('questions') or []:
+        for q in questions_to_scan:
             qn = int(q.get('number') or 0)
             zone = next((z for z in ANSWER_COLUMNS if z[0] <= qn <= z[1]), None)
             if zone is None or zone not in zones_wanted:
@@ -1147,9 +1156,13 @@ def scan(
     else:
         roll_template_positions = all_roll_template_positions
 
-    roll_positions = []
-    roll_pixel_positions = []
-    for pos in roll_template_positions:
+    # Measure every printed roll column even when the assessment uses only a
+    # short suffix. The unused columns are valuable negative controls: a dark
+    # horizontal border produces the same fake digit (usually 9) everywhere,
+    # while a student's mark is isolated to one column.
+    measured_roll_positions = []
+    measured_roll_pixel_positions = []
+    for pos in all_roll_template_positions:
         opts = []
         pix = []
         position = pos['position']
@@ -1164,8 +1177,8 @@ def scan(
             if header_debug_hook is not None:
                 cx, cy = px_header(opt['x'], opt['y'], position=position)
                 pix.append((str(opt['digit']), int(cx), int(cy)))
-        roll_positions.append(opts)
-        roll_pixel_positions.append(pix)
+        measured_roll_positions.append(opts)
+        measured_roll_pixel_positions.append(pix)
 
     # Cancel a shared per-row artifact — a printed rule near the top/bottom
     # of the 10-row roll grid, or a lighting gradient down the page, reads
@@ -1178,16 +1191,29 @@ def scan(
     # baseline) while erasing a bias shared by all 10 columns. Median is
     # robust up to 5 of 10 columns sharing that digit; a real roll rarely
     # repeats one digit across more than half its columns.
-    if len(roll_positions) >= 6:
+    if len(measured_roll_positions) >= 6:
         digit_scores: dict[str, list[float]] = {}
-        for opts in roll_positions:
+        for opts in measured_roll_positions:
             for label, score in opts:
                 digit_scores.setdefault(label, []).append(score)
         row_baseline = {label: float(np.median(scores)) for label, scores in digit_scores.items()}
-        roll_positions = [
+        measured_roll_positions = [
             [(label, max(0.0, score - row_baseline.get(label, 0.0))) for label, score in opts]
-            for opts in roll_positions
+            for opts in measured_roll_positions
         ]
+
+    measured_by_position = {
+        int(pos['position']): (opts, pix)
+        for pos, opts, pix in zip(
+            all_roll_template_positions,
+            measured_roll_positions,
+            measured_roll_pixel_positions,
+        )
+    }
+    roll_positions = [measured_by_position[int(pos['position'])][0] for pos in roll_template_positions]
+    roll_pixel_positions = [
+        measured_by_position[int(pos['position'])][1] for pos in roll_template_positions
+    ]
 
     program_opts = []
     program_pixel_positions = []
@@ -1234,7 +1260,7 @@ def scan(
     # Shape validation must run on these, not on question_centers — see
     # bubble_metrics_fast_located()'s docstring.
     question_anchors: dict[int, list[tuple[str, int, int]]] = {}
-    for q in template['questions']:
+    for q in questions_to_scan:
         opts = []
         qnum = q['number']
         centers = []
@@ -1977,6 +2003,15 @@ def scan(
             })
         except Exception:
             pass
+    else:
+        # Contour point arrays are internal visual-debug artifacts. Returning
+        # them for 4 bubbles x 100 questions can inflate one mobile response
+        # to several megabytes and stall JSON serialization/network transfer.
+        for decision in decisions.values():
+            for bubble in (decision.get('bubbles') or {}).values():
+                shape = bubble.get('shape')
+                if isinstance(shape, dict):
+                    shape.pop('contourGlobal', None)
 
     print(
         f'[omr-debug] SCAN_SUCCESS rollNumberComplete={roll_number_complete} answeredCount={answered_n} '

@@ -147,7 +147,7 @@ export async function detectLive(imagePath) {
  */
 export async function processOmrSheet(
   imagePath,
-  { manualQuad, correctedOutputPath, rollLength, rollAlignment } = {},
+  { manualQuad, correctedOutputPath, rollLength, rollAlignment, totalQuestions } = {},
 ) {
   const manualQuadArg = Array.isArray(manualQuad) && manualQuad.length === 4
     ? manualQuad.map(([x, y]) => `${x},${y}`).join(',')
@@ -157,7 +157,7 @@ export async function processOmrSheet(
     console.log('[omr-debug] PROCESS_START path=warm-worker');
     const result = await processViaWorker(
       imagePath,
-      { manualQuad: manualQuadArg ? manualQuad : null, correctedOutputPath, rollLength, rollAlignment },
+      { manualQuad: manualQuadArg ? manualQuad : null, correctedOutputPath, rollLength, rollAlignment, totalQuestions },
       PROCESS_TIMEOUT_MS,
     );
     console.log(
@@ -184,6 +184,7 @@ export async function processOmrSheet(
   if (correctedOutputPath) extraArgs.push('--save-corrected', correctedOutputPath);
   if (Number.isInteger(rollLength)) extraArgs.push('--roll-length', String(rollLength));
   if (rollAlignment === 'right') extraArgs.push('--roll-alignment', 'right');
+  if (Number.isInteger(totalQuestions)) extraArgs.push('--total-questions', String(totalQuestions));
   const coldResult = await runScanner(imagePath, extraArgs, PROCESS_TIMEOUT_MS);
   console.log(
     `[omr-debug] COLD_SPAWN_RESULT ok=${coldResult?.ok} status=${coldResult?.status ?? '-'} error=${coldResult?.error ?? '-'}`,

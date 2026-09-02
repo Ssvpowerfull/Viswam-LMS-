@@ -15,7 +15,7 @@ import tempfile
 
 from .document_detector import DocumentDetector
 from .geometry import denormalize_quad, normalize_quad, order_quad_points
-from .perspective_correction import add_minimal_margin, warp_to_document
+from .perspective_correction import warp_to_document
 from .quality_validator import QualityValidator, ValidationResult
 from .constants import VALIDATION_MESSAGES
 from .scanner import scan
@@ -67,6 +67,7 @@ class OmrProcessor:
         save_corrected_path: str | None = None,
         expected_roll_length: int | None = None,
         roll_alignment: str = 'left',
+        expected_total_questions: int | None = None,
     ) -> dict:
         """`template` may be a path (str) or an already-loaded dict."""
         if isinstance(template, dict):
@@ -99,7 +100,13 @@ class OmrProcessor:
                 h, w = img.shape[:2]
                 quad = order_quad_points(denormalize_quad(manual_quad, w, h))
                 cw, ch = template_size(template_dict)
-                warped = add_minimal_margin(warp_to_document(img, quad, cw, ch))
+                # The scanner template is calibrated to this exact canonical
+                # canvas. Padding after the warp changed 1654x2339 into
+                # 1720x2433, so scan() no longer recognized it as canonical,
+                # localized/cropped it a second time, and shifted bubble
+                # samples. Besides producing wrong answers, that duplicate
+                # localization was the main fast-path delay.
+                warped = warp_to_document(img, quad, cw, ch)
                 fd, tmp_warped = tempfile.mkstemp(suffix='.jpg')
                 os.close(fd)
                 write_jpeg(tmp_warped, warped)
@@ -112,6 +119,7 @@ class OmrProcessor:
                 save_corrected_path=save_corrected_path,
                 expected_roll_length=expected_roll_length,
                 roll_alignment=roll_alignment,
+                expected_total_questions=expected_total_questions,
             )
             print(
                 f"[omr-debug] SCAN_RAW_RESULT ok={result.get('ok')} status={result.get('status', '-')} "

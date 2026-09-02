@@ -56,6 +56,7 @@ def main(argv=None) -> int:
     parser.add_argument('--save-corrected', default=None)
     parser.add_argument('--roll-length', type=int, default=None)
     parser.add_argument('--roll-alignment', choices=['left', 'right'], default='left')
+    parser.add_argument('--total-questions', type=int, default=None)
     args = parser.parse_args(argv)
 
     processor = OmrProcessor()
@@ -77,6 +78,7 @@ def main(argv=None) -> int:
             save_corrected_path=args.save_corrected,
             expected_roll_length=args.roll_length,
             roll_alignment=args.roll_alignment,
+            expected_total_questions=args.total_questions,
         )
 
     print(json.dumps(result, ensure_ascii=False))

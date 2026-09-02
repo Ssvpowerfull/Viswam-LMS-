@@ -61,6 +61,8 @@ def main(argv=None) -> int:
     parser.add_argument('image_path')
     parser.add_argument('--template', default=DEFAULT_TEMPLATE)
     parser.add_argument('--out', default=None, help='Output dir (default: uploads/omr/debug-report/<stem>)')
+    parser.add_argument('--roll-length', type=int, default=None)
+    parser.add_argument('--roll-alignment', choices=['left', 'right'], default='left')
     args = parser.parse_args(argv)
 
     out_dir = args.out or os.path.join(
@@ -214,6 +216,8 @@ def main(argv=None) -> int:
         args.image_path,
         args.template,
         save_corrected_path=os.path.join(out_dir, '02_corrected_raw.jpg'),
+        expected_roll_length=args.roll_length,
+        roll_alignment=args.roll_alignment,
         debug_hook=debug_hook,
         header_debug_hook=header_debug_hook,
     )

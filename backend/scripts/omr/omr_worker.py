@@ -39,6 +39,7 @@ def _handle(request: dict) -> dict:
                 save_corrected_path=request.get('save_corrected_path') or None,
                 expected_roll_length=request.get('roll_length'),
                 roll_alignment=request.get('roll_alignment') or 'left',
+                expected_total_questions=request.get('total_questions'),
             )
         result['id'] = req_id
         return result

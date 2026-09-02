@@ -328,9 +328,32 @@ def classify_with_shape(
     dot_like = contour_found and (
         (comp < 0.35 and radius_ratio < 0.70)
         or (radius_ratio < 0.50 and circ >= 0.50)
+        # A center dot plus the pre-printed outer ring can be segmented as one
+        # deceptively round, oversized bubble. Its sparse interior separates
+        # it from a filled disk; multiple components separate it from an
+        # ordinary lightly shaded bubble.
+        or (
+            circ >= 0.75
+            and radius_ratio >= 1.30
+            and 0.18 <= comp < 0.50
+            and n_components >= 2
+        )
+    )
+
+    # Schools frequently use a clear tick/check inside the intended bubble.
+    # It is not circular, but it crosses most of the bubble interior and forms
+    # a substantial coherent stroke. Accept that deliberate mark while the
+    # sparse center-dot rule above remains rejected.
+    deliberate_check = (
+        contour_found
+        and comp >= 0.55
+        and 0.65 <= radius_ratio <= 1.35
+        and largest_frac >= 0.65
     )
 
     if intensity_state == 'filled':
+        if deliberate_check and not fragmented:
+            return 'filled', ['deliberate-check-mark']
         non_fill_mark = fragmented or tick_like or cross_like or dot_like
         if shape_plausible and not non_fill_mark:
             return 'filled', ['shape-confirmed']
@@ -413,6 +436,7 @@ def annotate_answer_shapes(
             # Oversized contours are neighboring handwriting, a grid border,
             # or the black padding outside a cropped sheet—not a bubble fill.
             and 0.50 <= float(shape.get('radiusRatio') or 0.0) <= 1.55
+            and 'dot-or-speck-mark' not in reasons
             and final_state != 'filled'
         ):
             final_state = 'filled'

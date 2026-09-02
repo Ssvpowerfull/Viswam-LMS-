@@ -1922,6 +1922,7 @@ export async function processTeacherOmrSheet(req, res) {
         ? assessmentForScan.rollNumberLength
         : undefined,
       rollAlignment: assessmentForScan?.rollNumberAlignment,
+      totalQuestions: assessmentTotalQuestions,
     });
     console.log(
       `[omr-debug] SCAN_RESULT ok=${scan?.ok} status=${scan?.status ?? '-'} error=${scan?.error ?? '-'} ` +

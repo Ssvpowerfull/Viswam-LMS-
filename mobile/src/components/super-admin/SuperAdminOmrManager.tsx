@@ -778,7 +778,7 @@ export function SuperAdminOmrManager() {
     mode === 'list'
       ? 'OMR Assessments'
       : mode === 'results'
-        ? 'OMR Results'
+        ? 'OMR Assignments'
         : mode === 'reports'
           ? 'Test reports'
           : mode === 'report'

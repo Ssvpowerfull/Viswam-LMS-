@@ -36,7 +36,7 @@ type QuickTile = {
 const QUICK_TILES: QuickTile[] = [
   { id: "admins", label: "School Management", icon: Building2 },
   { id: "exams", label: "Exam management", icon: ClipboardCheck },
-  { id: "omr-assessments", label: "OMR Results", icon: ScanLine },
+  { id: "omr-assessments", label: "OMR Assignments", icon: ScanLine },
   { id: "subjects-and-content", label: "Content studio", icon: LibraryBig },
   { id: "viswam-ott", label: "Viswam OTT", icon: Play, ott: true },
   { id: "viswam-ott-access", label: "OTT school access", icon: ShieldCheck },

@@ -64,15 +64,39 @@ def is_roughly_rectangular(quad: Quad, *, min_angle_deg: float = 65.0, max_angle
     return all(min_angle_deg <= a <= max_angle_deg for a in angles)
 
 
-def touches_frame_border(quad: Quad, frame_w: int, frame_h: int, *, margin_frac: float = 0.008) -> bool:
-    """True when the quad's corners sit on (or past) the photo's own edges —
-    a document detector that "gives up" and returns the whole frame as the
-    document must be rejected, not treated as a confident detection."""
+def touches_frame_border(
+    quad: Quad,
+    frame_w: int,
+    frame_h: int,
+    *,
+    margin_frac: float = 0.008,
+    min_area_frac_to_allow_edge: float = 0.42,
+    document_area_frac: float | None = None,
+) -> bool:
+    """True when the quad's corners sit on (or past) the photo's own edges.
+
+    Teachers often frame the sheet tightly so one edge touches the preview
+    border — that is still a valid capture. Reject only when the quad looks
+    like the whole frame (very large area with most edges touching) or when a
+    small partial contour happens to graze a border.
+    """
     tol = max(2.0, margin_frac * min(frame_w, frame_h))
     xs, ys = quad[:, 0], quad[:, 1]
-    return bool(
-        xs.min() <= tol or ys.min() <= tol or xs.max() >= frame_w - 1 - tol or ys.max() >= frame_h - 1 - tol
+    edge_hits = [
+        xs.min() <= tol,
+        ys.min() <= tol,
+        xs.max() >= frame_w - 1 - tol,
+        ys.max() >= frame_h - 1 - tol,
+    ]
+    doc_frac = (
+        float(document_area_frac)
+        if document_area_frac is not None
+        else quad_area(quad) / float(max(frame_w * frame_h, 1))
     )
+    if doc_frac >= min_area_frac_to_allow_edge:
+        # A large, rectangular sheet may legitimately touch 1–2 preview edges.
+        return sum(edge_hits) >= 3
+    return any(edge_hits)
 
 
 def perspective_matrix(src_quad: Quad, dst_w: int, dst_h: int) -> np.ndarray:

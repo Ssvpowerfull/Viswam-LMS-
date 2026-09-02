@@ -62,7 +62,7 @@ export type ScannerAction =
   | { type: 'CAPTURED'; uri: string }
   | { type: 'CORRECTION_READY'; correction: PendingCorrection }
   | { type: 'ACCEPT_CORRECTION' }
-  | { type: 'SUCCESS'; uri: string; roll: string | null; studentFound: boolean | null }
+  | { type: 'SUCCESS'; uri: string; roll: string | null; studentFound: boolean | null; warning?: string }
   | { type: 'INVALID'; uri: string; roll: string | null; studentFound: boolean | null; message: string }
   | { type: 'DUPLICATE'; roll: string }
   | { type: 'FAILED'; uri: string | null; message: string }
@@ -98,10 +98,16 @@ export function scannerReducer(state: ScannerState, action: ScannerAction): Scan
         lastRoll: action.roll,
         lastStudentFound: action.studentFound,
         capturedCount: state.capturedCount + 1,
-        banner: {
-          kind: action.studentFound === false ? 'warn' : 'success',
-          message: rollBanner(action.roll, action.studentFound),
-        },
+        banner: action.warning
+          ? {
+              kind: 'warn',
+              message: action.warning,
+              sub: 'Sheet saved — you can still submit.',
+            }
+          : {
+              kind: action.studentFound === false ? 'warn' : 'success',
+              message: rollBanner(action.roll, action.studentFound),
+            },
       };
     case 'INVALID':
       return {

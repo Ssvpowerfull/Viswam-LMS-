@@ -39,6 +39,10 @@ import {
   type RollConflictDecision,
 } from './scanner/RollConflictModal';
 import { waitAtLeast } from './scanner/unsureQuestions';
+import {
+  formatTestNameMismatchAlert,
+  sheetTestNameMismatch,
+} from '@/src/lib/omr-sheet-validation';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 import { layout, spacing } from '@/src/design-system/tokens/spacing';
 
@@ -833,8 +837,8 @@ export function TeacherOmrScannerScreen() {
         scanResult,
         program: paperProgram,
         testName: paperTestName,
-        detectedProgram: scanResult.program || null,
-        detectedTestName: scanResult.testName || null,
+        detectedProgram: scanResult.detectedProgram ?? null,
+        detectedTestName: scanResult.detectedTestName ?? null,
       },
     ]);
   };
@@ -1238,6 +1242,21 @@ export function TeacherOmrScannerScreen() {
       );
       return;
     }
+
+    const testMismatchMsg = formatTestNameMismatchAlert(
+      sheets,
+      selectedAssessment?.testName,
+    );
+    if (testMismatchMsg) {
+      const proceed = await new Promise<boolean>((resolve) => {
+        Alert.alert('Test name marked wrong', testMismatchMsg, [
+          { text: 'Review sheets', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Submit anyway', onPress: () => resolve(true) },
+        ]);
+      });
+      if (!proceed) return;
+    }
+
     await submitWorkingSheets(sheets, assessmentId);
   };
 
@@ -1543,14 +1562,20 @@ export function TeacherOmrScannerScreen() {
                     const showGapWarning =
                       blankCount >= 5 && blankCount / totalQuestions >= 0.1 && marked > 0;
                     const assessmentProgram = selectedProduct?.name || selectedAssessment?.productName || null;
+                    const detectedProgramHeader =
+                      item.scanResult.detectedProgram?.trim() || item.detectedProgram?.trim() || null;
+                    const detectedTestHeader =
+                      item.scanResult.detectedTestName?.trim() || item.detectedTestName?.trim() || null;
                     const programMismatch =
-                      !!item.detectedProgram &&
-                      !!selectedAssessment?.program &&
-                      item.detectedProgram.toLowerCase() !== selectedAssessment.program.toLowerCase();
-                    const testNameMismatch =
-                      !!item.detectedTestName &&
-                      !!selectedAssessment?.testName &&
-                      item.detectedTestName.toLowerCase() !== selectedAssessment.testName.toLowerCase();
+                      Boolean(item.scanResult.programMismatch) ||
+                      (!!detectedProgramHeader &&
+                        !!selectedAssessment?.program &&
+                        detectedProgramHeader.toLowerCase() !==
+                          selectedAssessment.program.toLowerCase());
+                    const testNameMismatch = sheetTestNameMismatch(
+                      item.scanResult,
+                      selectedAssessment?.testName,
+                    );
                     return (
                       <View style={styles.sheetBlock}>
                         <View style={styles.sheetRow}>
@@ -1654,14 +1679,14 @@ export function TeacherOmrScannerScreen() {
                           <View style={styles.instructionsBox}>
                             <Text style={[styles.instructionsText, { color: colors.danger }]}>
                               {programMismatch
-                                ? `Scanned Program "${item.detectedProgram}" doesn't match the selected paper${
+                                ? `Scanned Program "${detectedProgramHeader}" doesn't match the selected paper${
                                     selectedAssessment?.program ? ` (${selectedAssessment.program})` : ''
                                   }${assessmentProgram ? ` — ${assessmentProgram}` : ''}. `
                                 : ''}
                               {testNameMismatch
-                                ? `Scanned Test Name "${item.detectedTestName}" doesn't match the selected paper${
+                                ? `Scanned Test Name "${detectedTestHeader}" doesn't match the selected paper${
                                     selectedAssessment?.testName ? ` (${selectedAssessment.testName})` : ''
-                                  }.`
+                                  }. You can still submit after reviewing.`
                                 : ''}
                             </Text>
                           </View>

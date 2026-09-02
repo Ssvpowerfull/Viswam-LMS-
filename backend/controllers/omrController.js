@@ -79,6 +79,14 @@ function scanLooksProblematic(scan, totalQuestions, questions = []) {
   return false;
 }
 
+/** Pen mark on program/test row — readable enough to compare with the selected exam. */
+function headerBubbleReadable(confidence, scanWarnings, ambiguousFlag, minConfidence = 0.55) {
+  const conf = Number(confidence);
+  if (!Number.isFinite(conf) || conf < minConfidence) return false;
+  if (Array.isArray(scanWarnings) && scanWarnings.includes(ambiguousFlag)) return false;
+  return true;
+}
+
 /** Best-effort: move the raw upload into the review folder instead of
  * deleting it. Falls back to copy+unlink if rename fails (e.g. cross-device). */
 function keepRawForReview(srcPath) {
@@ -1977,10 +1985,18 @@ export async function processTeacherOmrSheet(req, res) {
     // Program/test bubbles validate the assessment the teacher already chose.
     // Never reject a usable sheet on a weak or ambiguous header guess.
     const scanWarnings = Array.isArray(scan.warnings) ? scan.warnings : [];
-    const programHeaderTrusted =
-      Number(scan.programConfidence) >= 0.9 && !scanWarnings.includes('program-ambiguous');
-    const testNameHeaderTrusted =
-      Number(scan.testNameConfidence) >= 0.9 && !scanWarnings.includes('test-name-ambiguous');
+    const programHeaderTrusted = headerBubbleReadable(
+      scan.programConfidence,
+      scanWarnings,
+      'program-ambiguous',
+      0.65,
+    );
+    const testNameHeaderTrusted = headerBubbleReadable(
+      scan.testNameConfidence,
+      scanWarnings,
+      'test-name-ambiguous',
+      0.45,
+    );
     const programMismatch = Boolean(
       programHeaderTrusted &&
         assessmentProgram &&
@@ -1989,9 +2005,15 @@ export async function processTeacherOmrSheet(req, res) {
     );
     const testNameMismatch = Boolean(
       testNameHeaderTrusted &&
-      assessmentTestName &&
+        assessmentTestName &&
         detectedTestName &&
         normalizeTestNameLabel(detectedTestName) !== assessmentTestName,
+    );
+    const rollNeedsReview = Boolean(
+      scan.rollNumberComplete &&
+        scan.rollNumber &&
+        Number.isFinite(Number(scan.rollNumberConfidence)) &&
+        Number(scan.rollNumberConfidence) < 0.72,
     );
 
     let studentFound = null;
@@ -2020,6 +2042,7 @@ export async function processTeacherOmrSheet(req, res) {
         assessmentTestName,
         programMismatch,
         testNameMismatch,
+        rollNeedsReview,
         correctedImageUrl,
         studentFound,
         studentName,

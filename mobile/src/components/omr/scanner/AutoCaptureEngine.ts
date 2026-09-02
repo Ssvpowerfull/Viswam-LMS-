@@ -9,11 +9,11 @@ import type { OmrLiveDetectionResult } from '@/src/lib/omr-api';
  * hold for a short stability window before firing.
  */
 
-const STABILITY_TICKS = 2;
+const STABILITY_TICKS = 3;
 /** Never auto-fire on a tiny, distant sheet even if every other condition
  * is met — with no digital zoom, the only way up from here is the teacher
  * physically moving closer. */
-const MIN_FILL_FRACTION = 0.45;
+const MIN_FILL_FRACTION = 0.50;
 
 export type CaptureReadiness = {
   documentVisible: boolean;

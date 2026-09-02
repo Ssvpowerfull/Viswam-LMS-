@@ -297,7 +297,7 @@ def classify_with_shape(
     shape_plausible = (
         contour_found
         and sol >= params.solidity_min
-        and secondary_passed == len(secondary_gates)
+        and secondary_passed >= params.min_secondary_gates_for_filled
     )
     fragmented = (
         (n_components - 1) > params.max_components_for_valid
@@ -326,6 +326,19 @@ def classify_with_shape(
             and n_components >= 2
         )
     )
+    # JPEG phone captures often segment a real fill with low completeness
+    # (soft edges) but strong circularity/solidity — don't reject those when
+    # tick/cross/dot heuristics already passed.
+    phone_photo_fill = (
+        contour_found
+        and sol >= 0.90
+        and circ >= 0.82
+        and comp >= 0.22
+        and not tick_like
+        and not cross_like
+        and not dot_like
+    )
+    shape_plausible = shape_plausible or phone_photo_fill
 
     if intensity_state == 'filled':
         non_fill_mark = fragmented or tick_like or cross_like or dot_like

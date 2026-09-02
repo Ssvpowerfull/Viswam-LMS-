@@ -113,15 +113,12 @@ class DocumentDetector:
             if area_frac < self.min_area_fraction or area_frac > self.max_area_fraction:
                 continue
 
-            peri = cv2.arcLength(c, True)
-            approx = cv2.approxPolyDP(c, 0.02 * peri, True)
-            n_points = len(approx)
-            if n_points != 4:
-                best_partial_points = max(best_partial_points, min(n_points, 3))
+            quad = self._contour_to_quad(c, w, h)
+            if quad is None:
+                best_partial_points = max(best_partial_points, 3)
                 continue
-
-            quad = order_quad_points(approx.reshape(4, 2))
-            if touches_frame_border(quad, w, h):
+            if touches_frame_border(quad, w, h, document_area_frac=area_frac):
+                best_partial_points = max(best_partial_points, 3)
                 continue
             if not is_roughly_rectangular(quad):
                 best_partial_points = max(best_partial_points, 3)
@@ -136,3 +133,30 @@ class DocumentDetector:
             return None, 0.0, best_partial_points
         confidence = float(np.clip(best_score / self.max_area_fraction, 0.0, 1.0))
         return best_quad, confidence, 4
+
+    def _contour_to_quad(self, contour, frame_w: int, frame_h: int) -> Quad | None:
+        """Resolve a document contour to four corners.
+
+        Phone photos on patterned backgrounds often yield 5–8-point polygons at
+        the default epsilon; sweep coarser approximations before giving up.
+        """
+        peri = cv2.arcLength(contour, True)
+        for eps_frac in (0.02, 0.03, 0.04, 0.05, 0.06, 0.08):
+            approx = cv2.approxPolyDP(contour, eps_frac * peri, True)
+            if len(approx) == 4:
+                return order_quad_points(approx.reshape(4, 2))
+
+        hull = cv2.convexHull(contour)
+        hull_peri = cv2.arcLength(hull, True)
+        for eps_frac in (0.03, 0.05, 0.08):
+            approx = cv2.approxPolyDP(hull, eps_frac * hull_peri, True)
+            if len(approx) == 4:
+                return order_quad_points(approx.reshape(4, 2))
+
+        rect = cv2.minAreaRect(contour)
+        box = cv2.boxPoints(rect)
+        quad = order_quad_points(box.astype(np.float32))
+        area_frac = quad_area(quad) / float(max(frame_w * frame_h, 1))
+        if area_frac < self.min_area_fraction:
+            return None
+        return quad

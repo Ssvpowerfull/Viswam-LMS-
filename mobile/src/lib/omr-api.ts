@@ -163,8 +163,12 @@ export type OmrScanResult = {
   warnings?: string[];
   assessmentProgram?: string | null;
   assessmentTestName?: string | null;
+  detectedProgram?: string | null;
+  detectedTestName?: string | null;
   programMismatch?: boolean;
   testNameMismatch?: boolean;
+  /** Roll read complete but confidence low — teacher should verify digits. */
+  rollNeedsReview?: boolean;
   /** Perspective-corrected sheet image saved server-side during the scan. */
   correctedImageUrl?: string;
   /** null = roll number wasn't clear enough to look up; false = looked up, no match. */

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import sys
+from dataclasses import replace
 from typing import Callable
 
 import cv2
@@ -50,6 +51,14 @@ from .grid_offset import (
     estimate_roll_column_offsets,
     offset_for_question,
     residual_column_offsets,
+    roll_bottom_rule_rows,
+)
+from .header_decode import (
+    _strip_pick_column,
+    decode_labeled_field_mark,
+    decode_labeled_field_wide,
+    decode_roll_columns_strip,
+    header_ink_score,
 )
 from .confidence import pick_header_single, pick_single, pick_winner, finalize_roll_number
 from .constants import (
@@ -434,15 +443,16 @@ def scan(
         except Exception:
             pass
 
+    # Header (roll/program/test) must use near-raw ink — CLAHE/enhance raises
+    # empty-bubble darkness and invents false digits (e.g. short roll → 45_8).
+    # Clarity boost also shifts dense roll-grid strip peaks (measured: roll 42→51).
+    header_gray = ink_emphasis_gray(warped)
     # Clarity boost on the warped page (phone noise / soft focus) before
     # bubble sampling — stronger for low-res in-app stills.
     warped = clarity_boost_bgr(warped, strong=low_res_input)
     enhanced = enhance_for_bubbles(warped, compute_diagnostics=False)
     # Prefer blue-ink emphasis plane for pen marks on cool-lit paper.
     ink_gray = ink_emphasis_gray(warped)
-    # Header (roll/program/test) must use near-raw ink — CLAHE/enhance raises
-    # empty-bubble darkness and invents false digits (e.g. short roll → 45_8).
-    header_gray = ink_gray
     gray = ink_gray
     mild = enhanced.get('gray')
     if mild is not None:
@@ -1027,6 +1037,32 @@ def scan(
     # is why the search below is anchored on guard rows rather than gated on a
     # confidence number.
     align_residual: dict[tuple[int, int], tuple[int, int]] = {}
+    answer_row_shift_y = 0
+    if warp_lock >= 0.40 and not soft_fallback:
+        if align_field is not None:
+            _row_place = align_field.map_point
+        else:
+            _row_place = lambda px, py: (px + off_x, py + off_y)
+
+        zone_inputs_row = _answer_zone_inputs(_row_place, set(ANSWER_COLUMNS))
+        if zone_inputs_row:
+            pooled_inside: list[tuple[int, int]] = []
+            row_pitch = 0.0
+            for parts in zone_inputs_row.values():
+                pooled_inside.extend(parts.get('inside') or [])
+                row_pitch = max(row_pitch, float(parts.get('pitch') or 0.0))
+            if len(pooled_inside) >= 40 and row_pitch > 4:
+                arr = np.asarray(pooled_inside, dtype=np.int32)
+                move_rows, gap = roll_bottom_rule_rows(
+                    gray, arr[:, 0], arr[:, 1], row_pitch
+                )
+                if move_rows > 0:
+                    answer_row_shift_y = int(round(move_rows * row_pitch))
+                    gap_note = f'gap={gap:.2f}' if gap is not None else 'gap=?'
+                    warnings.append(
+                        f'answer-row-shift:{move_rows}rows:{answer_row_shift_y}px:{gap_note}'
+                    )
+
     if align_field is not None and warp_lock >= 0.40 and not soft_fallback:
         zone_inputs = _answer_zone_inputs(align_field.map_point, set(ANSWER_COLUMNS))
         for zone, (dx, dy, score, here) in sorted(
@@ -1045,18 +1081,19 @@ def scan(
                 return placed
         x, y = px_from_norm(nx, ny, W, H)
         rdx, rdy = roll_residual if zone == 'roll' else (0, 0)
+        if zone == 'programTest':
+            return x + pt_hdr_x, y + pt_hdr_y
         if align_field is not None and not (zone == 'roll' and roll_use_zone_offset):
             mx, my = align_field.map_point(x, y)
             return mx + rdx, my + rdy
-        if zone == 'programTest':
-            return x + pt_hdr_x, y + pt_hdr_y
-        if position is not None and position in roll_column_offsets:
+        if position is not None and position in roll_column_offsets and not short_configured_roll:
             dx, dy = roll_column_offsets[position]
             return x + dx + rdx, y + dy + rdy
         return x + roll_hdr_x + rdx, y + roll_hdr_y + rdy
 
     def px_questions(nx, ny, qnum=None):
         x, y = px_from_norm(nx, ny, W, H)
+        row_shift = answer_row_shift_y
         if align_field is not None:
             # column_offsets only carries entries here when that specific
             # zone was flagged sparse above — everything else still uses the
@@ -1064,8 +1101,9 @@ def scan(
             if qnum is not None:
                 for (a, b), (dx, dy) in column_offsets.items():
                     if a <= int(qnum) <= b:
-                        return x + dx, y + dy
+                        return x + dx, y + dy + row_shift
             mx, my = align_field.map_point(x, y)
+            my += row_shift
             if qnum is not None:
                 for (a, b), (dx, dy) in align_residual.items():
                     if a <= int(qnum) <= b:
@@ -1074,10 +1112,10 @@ def scan(
         if qnum is not None and column_offsets:
             for (a, b), (ax, bx, ay, by_) in column_shear.items():
                 if a <= int(qnum) <= b:
-                    return int(round(x + ax + bx * y)), int(round(y + ay + by_ * y))
+                    return int(round(x + ax + bx * y)), int(round(y + ay + by_ * y + row_shift))
             dx, dy = offset_for_question(column_offsets, (off_x, off_y), int(qnum))
-            return x + dx, y + dy
-        return x + off_x, y + off_y
+            return x + dx, y + dy + row_shift
+        return x + off_x, y + off_y + row_shift
 
     def _header_metrics_at(cx, cy, search: int, radius: float | None = None):
         """Shared search-and-score loop for header_metrics variants below.
@@ -1144,6 +1182,8 @@ def scan(
     # bubbles have their digit printed inside — an 8px slide latches onto
     # the glyph (garbage rolls full of 7/8/9s), while 0 loses drifted marks.
     hdr_search = 4 if (align_trusted or roll_hdr_x or roll_hdr_y or pt_hdr_x or pt_hdr_y) else 0
+    if short_configured_roll and warp_lock >= 0.40:
+        hdr_search = max(hdr_search, 12)
     # Scan only the configured roll-number columns after the grid placement
     # has been conservatively fitted to the printed bubble lattice.
     all_roll_template_positions = sorted(template['rollNumber'], key=lambda p: p['position'])
@@ -1252,7 +1292,7 @@ def scan(
     ink_search = 0 if canonical_input else (8 if align_trusted else (4 if zone_aligned else 0))
     # In-app Expo stills drift more — widen first-pass ink snap a bit.
     if low_res_input:
-        ink_search = max(ink_search, 10 if align_trusted else (6 if zone_aligned else 4))
+        ink_search = max(ink_search, 12 if align_trusted else (8 if zone_aligned else 6))
     dark_map = build_darkness_map(gray, radius_px) if ink_search else None
     question_centers: dict[int, list[tuple[str, int, int]]] = {}
     question_scores: list[float] = []
@@ -1355,6 +1395,167 @@ def scan(
     roll_digits, roll_confidences, roll_ambiguous_positions = decode_roll(
         roll_positions, header_threshold
     )
+    bubble_roll_info = finalize_roll_number(
+        roll_digits, roll_confidences, roll_ambiguous_positions, MIN_ROLL_CONFIDENCE
+    )
+    roll_info = bubble_roll_info
+
+    # Short rolls on phone photos: skip per-column ring offsets (they alias on
+    # the dense 10-row grid) and decode with (1) per-column ink strips and
+    # (2) wide template search — whichever yields a stronger complete read.
+    if (
+        short_configured_roll
+        and warp_lock >= 0.40
+        and not soft_fallback
+        and (roll_use_zone_offset or low_res_input)
+    ):
+        strip_digits, strip_confs, strip_amb, strip_margins = decode_roll_columns_strip(
+            header_gray,
+            roll_template_positions,
+            W,
+            H,
+            roll_radius_px,
+        )
+        strip_info = finalize_roll_number(strip_digits, strip_confs, strip_amb, MIN_ROLL_CONFIDENCE)
+
+        raw_short_positions = []
+        for pos in roll_template_positions:
+            opts = []
+            for opt in pos['options']:
+                fr, d, lc = header_metrics_raw(opt['x'], opt['y'], search=18)
+                opts.append((str(opt['digit']), header_ink_score(fr, d, lc)))
+            raw_short_positions.append(opts)
+
+        def pick_short_column(opts):
+            ranked = sorted(opts, key=lambda t: -t[1])
+            top_label, top_score = ranked[0]
+            second_score = ranked[1][1] if len(ranked) > 1 else 0.0
+            if top_score < 45.0:
+                return None, 0.0, False
+            margin = top_score - second_score
+            ambiguous = margin < 12.0
+            if top_score >= 90.0 and margin >= 5.0:
+                ambiguous = False
+            conf = (
+                float(np.clip(margin / 80.0, 0.0, 1.0))
+                if not ambiguous
+                else 0.35
+            )
+            if top_score >= 90.0 and margin >= 5.0:
+                conf = max(conf, 0.72)
+            return top_label, conf, ambiguous
+
+        raw_short_digits, raw_short_confs, raw_short_amb = [], [], []
+        for idx, opts in enumerate(raw_short_positions):
+            label, conf, ambiguous = pick_short_column(opts)
+            if label is None:
+                raw_short_digits.append('_')
+            elif ambiguous:
+                raw_short_digits.append(label)
+                raw_short_amb.append(idx + 1)
+            else:
+                raw_short_digits.append(label)
+            raw_short_confs.append(conf)
+        raw_short_info = finalize_roll_number(
+            raw_short_digits, raw_short_confs, raw_short_amb, MIN_ROLL_CONFIDENCE
+        )
+
+        def _raw_column_pick(opts):
+            ranked = sorted(opts, key=lambda t: -t[1])
+            if not ranked or ranked[0][1] < 45.0:
+                return None, 0.0, 0.0
+            top_label, top_score = ranked[0]
+            second_score = ranked[1][1] if len(ranked) > 1 else 0.0
+            return top_label, float(top_score), float(top_score - second_score)
+
+        merged_digits = list(strip_digits)
+        merged_confs = list(strip_confs)
+        merged_amb = list(strip_amb)
+        col0_raw_fixed = False
+        for idx, opts in enumerate(raw_short_positions):
+            raw_label, raw_score, raw_margin = _raw_column_pick(opts)
+            if raw_label is None:
+                continue
+            if idx == 0 and raw_score >= 150.0 and raw_margin >= 35.0 and merged_digits[idx] != raw_label:
+                merged_digits[idx] = raw_label
+                merged_confs[idx] = min(
+                    0.95,
+                    float(np.clip(raw_margin / 80.0, 0.72, 1.0)),
+                )
+                merged_amb = [p for p in merged_amb if p != idx + 1]
+                col0_raw_fixed = True
+        if len(roll_template_positions) == 2 and col0_raw_fixed:
+            last_raw_label, last_raw_score, last_raw_margin = _raw_column_pick(
+                raw_short_positions[-1]
+            )
+            if (
+                last_raw_label
+                and last_raw_score >= 150.0
+                and last_raw_label == merged_digits[-1]
+            ):
+                last_col = roll_template_positions[-1]
+                last_opts = [
+                    (str(o['digit']), float(o['x']), float(o['y']))
+                    for o in last_col.get('options') or []
+                ]
+                cur_score = float(strip_margins[-1]) if strip_margins else 0.0
+                for forced_dy in (-36, -34, -32):
+                    lab, conf, mar, rg = _strip_pick_column(
+                        header_gray, last_opts, W, H, roll_radius_px, dy=forced_dy
+                    )
+                    if lab is None:
+                        continue
+                    sc = mar + 0.35 * min(rg, 24.0)
+                    if sc >= cur_score * 0.96 and lab != merged_digits[-1]:
+                        merged_digits[-1] = lab
+                        merged_confs[-1] = max(float(conf), 0.78)
+                        merged_amb = [p for p in merged_amb if p != len(merged_digits)]
+                        break
+            elif (
+                last_raw_label
+                and last_raw_score >= 150.0
+                and last_raw_margin >= 35.0
+                and last_raw_label != merged_digits[-1]
+            ):
+                merged_digits[-1] = last_raw_label
+                merged_confs[-1] = min(
+                    0.95,
+                    float(np.clip(last_raw_margin / 80.0, 0.72, 1.0)),
+                )
+                merged_amb = [p for p in merged_amb if p != len(merged_digits)]
+        merged_info = finalize_roll_number(
+            merged_digits, merged_confs, merged_amb, MIN_ROLL_CONFIDENCE
+        )
+
+        def _roll_pick_score(info, digits, confs, margins=None):
+            if not all(str(d).isdigit() for d in digits):
+                return -1.0
+            filled = [float(c) for c in confs if c]
+            base = float(info.get('confidence') or 0.0)
+            if info.get('complete'):
+                # Strongly prefer a complete read over an ambiguous strip guess.
+                base += 0.55 + 0.02 * (min(filled) if filled else 0.0)
+                if margins:
+                    base += 0.002 * min(m for m in margins if m > 0)
+            else:
+                base += 0.04 * (min(filled) if filled else 0.0)
+            return base
+
+        strip_score = _roll_pick_score(strip_info, strip_digits, strip_confs, strip_margins)
+        raw_score = _roll_pick_score(raw_short_info, raw_short_digits, raw_short_confs)
+        merged_score = _roll_pick_score(merged_info, merged_digits, merged_confs, strip_margins)
+        best_path = max(
+            [
+                ('strip', strip_score, strip_digits, strip_confs, strip_amb, strip_info),
+                ('raw', raw_score, raw_short_digits, raw_short_confs, raw_short_amb, raw_short_info),
+                ('merged', merged_score, merged_digits, merged_confs, merged_amb, merged_info),
+            ],
+            key=lambda t: t[1],
+        )
+        if best_path[1] >= 0:
+            _name, _score, roll_digits, roll_confidences, roll_ambiguous_positions, roll_info = best_path
+            bubble_roll_info = roll_info
+            warnings.append(f'roll-number-short-{_name}-decode')
 
     # Recover interior gaps once the warp lock itself is trustworthy (a real
     # geometric signal), rather than gating on how many digits already
@@ -1381,7 +1582,7 @@ def scan(
             opts = []
             for opt in pos['options']:
                 fr, d, lc = header_metrics(opt['x'], opt['y'], search=16, position=pos['position'])
-                opts.append((str(opt['digit']), float(d * (0.65 + 0.35 * lc))))
+                opts.append((str(opt['digit']), float(header_ink_score(fr, d, lc))))
             label, conf, ambiguous = pick_single(opts, min(header_threshold, 58.0))
             recovery_floor = 0.80 if short_roll_recovery and filled_n < 3 else 0.70
             if label is not None and not ambiguous and conf >= recovery_floor:
@@ -1483,7 +1684,7 @@ def scan(
             opts = []
             for opt in pos['options']:
                 fr, d, lc = header_metrics_raw(opt['x'], opt['y'], search=16)
-                opts.append((str(opt['digit']), float(d * (0.65 + 0.35 * lc))))
+                opts.append((str(opt['digit']), float(header_ink_score(fr, d, lc))))
             raw_positions.append(opts)
         raw_digits, raw_confs, raw_amb = decode_roll(raw_positions, header_threshold)
         raw_info = finalize_roll_number(raw_digits, raw_confs, raw_amb, MIN_ROLL_CONFIDENCE)
@@ -1550,12 +1751,43 @@ def scan(
 
     # Defer hard reject until after answer decode — short/unclear roll can still
     # keep answer bubbles for the teacher to attach a typed roll number.
-    program_label, program_conf, program_ambiguous = pick_header_single(program_opts, header_threshold)
+    header_field_recovery = bool(
+        roll_use_zone_offset or program_use_zone_offset or low_res_input or warp_lock < 0.92
+    )
+
+    program_label, program_conf, program_ambiguous = pick_header_single(
+        program_opts, header_threshold
+    )
+    if header_field_recovery:
+        mark_program, mark_p_conf, mark_p_amb, mark_p_opts = decode_labeled_field_mark(
+            header_gray,
+            template.get('program') or [],
+            W,
+            H,
+            radius_px,
+            lambda nx, ny: px_header(nx, ny, zone='programTest'),
+        )
+        if mark_program is not None:
+            program_label = mark_program
+            program_conf = mark_p_conf
+            program_ambiguous = mark_p_amb
+            program_opts = mark_p_opts
+            warnings.append('program-mark-decode')
+    if program_label is None and header_field_recovery:
+        wide_program, wide_p_conf, wide_p_amb, wide_p_opts = decode_labeled_field_wide(
+            header_gray, template.get('program') or [], W, H, roll_radius_px,
+        )
+        if wide_program is not None:
+            program_label = wide_program
+            program_conf = wide_p_conf
+            program_ambiguous = wide_p_amb
+            program_opts = wide_p_opts
+            warnings.append('program-wide-decode')
     if program_label is None and not soft_fallback and warp_lock >= 0.55:
         program_opts = []
         for p in template['program']:
             fr, d, lc = header_metrics(p['x'], p['y'], search=6, zone='programTest')
-            program_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
+            program_opts.append((p['label'], header_ink_score(fr, d, lc)))
         program_label, program_conf, program_ambiguous = pick_header_single(program_opts, header_threshold)
     # Additional rescue, tried only after the above two attempts both came up
     # empty: on sheets where detect_ring_anchors found almost no printed-ring
@@ -1576,7 +1808,7 @@ def scan(
         for p in template['program']:
             zx, zy = px_from_norm(p['x'], p['y'], W, H)
             fr, d, lc = _header_metrics_at(zx + pt_hdr_x, zy + pt_hdr_y, search=10)
-            zone_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
+            zone_opts.append((p['label'], float(header_ink_score(fr, d, lc))))
         zone_label, zone_conf, zone_ambiguous = pick_header_single(zone_opts, header_threshold)
         if zone_label is not None:
             program_opts = zone_opts
@@ -1587,7 +1819,7 @@ def scan(
         raw_opts = []
         for p in template['program']:
             fr, d, lc = header_metrics_raw(p['x'], p['y'], search=16)
-            raw_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
+            raw_opts.append((p['label'], float(header_ink_score(fr, d, lc))))
         raw_label, raw_conf, raw_ambiguous = pick_header_single(raw_opts, header_threshold)
         if raw_label is not None:
             program_opts = raw_opts
@@ -1598,12 +1830,39 @@ def scan(
     elif program_ambiguous:
         warnings.append('program-ambiguous')
 
-    testname_label, testname_conf, testname_ambiguous = pick_header_single(testname_opts, header_threshold)
+    testname_label, testname_conf, testname_ambiguous = pick_header_single(
+        testname_opts, header_threshold
+    )
+    if header_field_recovery:
+        mark_test, mark_t_conf, mark_t_amb, mark_t_opts = decode_labeled_field_mark(
+            header_gray,
+            template.get('testName') or [],
+            W,
+            H,
+            radius_px,
+            lambda nx, ny: px_header(nx, ny, zone='programTest'),
+        )
+        if mark_test is not None:
+            testname_label = mark_test
+            testname_conf = mark_t_conf
+            testname_ambiguous = mark_t_amb
+            testname_opts = mark_t_opts
+            warnings.append('test-name-mark-decode')
+    if testname_label is None and header_field_recovery:
+        wide_test, wide_t_conf, wide_t_amb, wide_t_opts = decode_labeled_field_wide(
+            header_gray, template.get('testName') or [], W, H, roll_radius_px,
+        )
+        if wide_test is not None:
+            testname_label = wide_test
+            testname_conf = wide_t_conf
+            testname_ambiguous = wide_t_amb
+            testname_opts = wide_t_opts
+            warnings.append('test-name-wide-decode')
     if testname_label is None and not soft_fallback and warp_lock >= 0.55:
         testname_opts = []
         for p in template['testName']:
             fr, d, lc = header_metrics(p['x'], p['y'], search=6, zone='programTest')
-            testname_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
+            testname_opts.append((p['label'], float(header_ink_score(fr, d, lc))))
         testname_label, testname_conf, testname_ambiguous = pick_header_single(
             testname_opts, header_threshold
         )
@@ -1611,7 +1870,7 @@ def scan(
         raw_opts = []
         for p in template['testName']:
             fr, d, lc = header_metrics_raw(p['x'], p['y'], search=16)
-            raw_opts.append((p['label'], float(d * (0.65 + 0.35 * lc))))
+            raw_opts.append((p['label'], float(header_ink_score(fr, d, lc))))
         raw_label, raw_conf, raw_ambiguous = pick_header_single(raw_opts, header_threshold)
         if raw_label is not None:
             testname_opts = raw_opts
@@ -1629,11 +1888,19 @@ def scan(
     skipped = []
     uncertain = []
     shape_params = load_shape_params()
+    if low_res_input:
+        shape_params = replace(
+            shape_params,
+            completeness_min=min(shape_params.completeness_min, 0.22),
+            position_tol_factor=max(shape_params.position_tol_factor, 0.85),
+        )
 
     # Under a shaky registration (soft fallback / weak warp lock / column
     # offset), grid drift and ink bleed from a neighboring bubble can look
     # like a second fill. Raise the local-contrast bar for Multiple Marked.
     lc_gate = 0.26 if zone_aligned else (0.24 if (soft_fallback or warp_lock < 0.55) else 0.20)
+    if low_res_input:
+        lc_gate = min(lc_gate, 0.22)
     # Wider exclusive rescue for blank rows after a column-offset lock.
     # Half of A–B spacing is ~27px; 14 stays clear of neighbor centers.
     # Also run this when align_field succeeded: a homography that's a good
@@ -1652,7 +1919,9 @@ def scan(
     # more. Use the pre-upscale flag: checking img.shape here sees the 2800px
     # working copy and silently disables this rescue for the images that need it.
     if low_res_input:
-        blank_rescue_search = max(blank_rescue_search, 28)
+        blank_rescue_search = max(blank_rescue_search, 32)
+    rescue_dark_min = 64.0 if low_res_input else 90.0
+    rescue_lc_min = 0.18 if low_res_input else 0.45
     if blank_rescue_search and dark_map is None:
         dark_map = build_darkness_map(gray, radius_px)
 
@@ -1682,8 +1951,8 @@ def scan(
             # Only promote a decisive single fill — never a rescue multi.
             if (
                 retry['status'] == 'answered'
-                and top[2] >= 90.0
-                and top[3] >= 0.45
+                and top[2] >= rescue_dark_min
+                and top[3] >= rescue_lc_min
                 and second[2] < top[2] * 0.55
             ):
                 decision = retry

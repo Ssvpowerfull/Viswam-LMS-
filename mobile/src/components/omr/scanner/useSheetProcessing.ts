@@ -77,11 +77,6 @@ type Params = {
   ) => Promise<RollConflictDecision>;
 };
 
-/**
- * Runs OmrProcessor on a captured photo and classifies the response into
- * the next scanner-state-machine action — the one place both an automatic
- * capture and a manual-corner-adjusted capture funnel through.
- */
 export function useSheetProcessing({
   assessmentId,
   capturedRollNumbers,
@@ -176,12 +171,23 @@ export function useSheetProcessing({
       }
 
       let mismatch: string | null = null;
+      const detectedProgram = finalResult.detectedProgram?.trim() || null;
+      const expectedProgram = finalResult.assessmentProgram?.trim() || null;
+      const programConf = finalResult.programConfidence ?? 0;
+
       if (finalResult.studentFound === false) {
         mismatch = `Student not found for roll number ${roll}.`;
       } else if (finalResult.programMismatch) {
-        mismatch = `Program mismatch — scanned "${finalResult.program}", expected "${finalResult.assessmentProgram}".`;
-      } else if (finalResult.testNameMismatch) {
-        mismatch = `Test name mismatch — scanned "${finalResult.testName}", expected "${finalResult.assessmentTestName}".`;
+        mismatch = `Program mismatch — sheet shows "${detectedProgram || finalResult.program}", but you selected "${expectedProgram}" exam.`;
+      } else if (
+        detectedProgram &&
+        expectedProgram &&
+        programConf >= 0.65 &&
+        detectedProgram.toLowerCase() !== expectedProgram.toLowerCase()
+      ) {
+        mismatch = `Program mismatch — sheet shows "${detectedProgram}", but you selected "${expectedProgram}" exam.`;
+      } else if (finalResult.rollNeedsReview) {
+        mismatch = `Roll ${roll} read with low confidence — please verify the roll bubbles before saving.`;
       }
 
       if (mismatch) {

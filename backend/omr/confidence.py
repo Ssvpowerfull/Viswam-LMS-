@@ -290,15 +290,28 @@ def pick_winner(
         and top_fill >= 0.35
         and top_dark >= darkness_threshold * 1.15
     )
+    # Phone photos often lift the adaptive confidence threshold (neighbors
+    # look partially filled from grid bleed) while the darkest option still
+    # has clear pen evidence — accept that absolute signal directly.
+    absolute_pen_fill = (
+        top_fill >= 0.36
+        and top_dark >= 62.0
+        and top_lc >= 0.16
+        and top_state in ('filled', 'partial')
+        and (top_state == 'filled' or top_fill >= 0.40)
+    )
     # Intentionally NO soft-dot path: a dark center speck with low fill_ratio
     # must not count as an answer (user rule: ticks/crosses/dots/random ink
     # are not answers).
     answer_dark_floor = darkness_threshold * 1.05
     if (
-        top_conf < threshold
-        or top_dark < answer_dark_floor
-        or top_fill < MIN_ANSWER_FILL
-        or not (measured_contrast_ok or inferred_ok)
+        not absolute_pen_fill
+        and (
+            top_conf < threshold
+            or top_dark < answer_dark_floor
+            or top_fill < MIN_ANSWER_FILL
+            or not (measured_contrast_ok or inferred_ok)
+        )
     ):
         blank_conf = float(np.clip(1.0 - top_conf, 0.0, 1.0))
         status = 'erased' if top_state == 'erased' else 'blank'
@@ -314,7 +327,11 @@ def pick_winner(
 
     def _option_clearly_filled(conf, fill, dark, lc, eff, contrast_floor=None) -> bool:
         floor = lc_gate if contrast_floor is None else contrast_floor
-        if conf < threshold:
+        if conf < threshold and not (
+            absolute_pen_fill
+            and fill >= MIN_ANSWER_FILL
+            and dark >= 62.0
+        ):
             return False
         # Area coverage gate — rejects ticks/dots that only darken a few pixels.
         if fill < MIN_ANSWER_FILL:
@@ -403,13 +420,15 @@ def pick_winner(
     # Loosened from 0.62 — was marking confidently-single-filled questions
     # 'uncertain' on good-quality scans. Needs re-validation.
     accept_floor = min(uncertain_floor, 0.56)
+    if absolute_pen_fill:
+        accept_floor = min(accept_floor, 0.48)
     if question_conf < accept_floor:
         # Only flag 'uncertain' when there is a clear pen-like mark that we
         # still cannot accept. Print noise / grid drift → blank (no teacher
         # popup). Teachers should only be interrupted for real misreads.
-        looks_like_partial_ink = (
-            top_fill >= 0.38
-            and top_lc >= 0.28
+        looks_like_partial_ink = absolute_pen_fill or (
+            top_fill >= 0.35
+            and top_lc >= 0.20
             and top_dark >= max(48.0, darkness_threshold * 1.05)
             and top_conf >= max(threshold * 0.85, 0.40)
         )
@@ -424,6 +443,16 @@ def pick_winner(
                 'threshold': round(threshold, 4),
                 'bubbles': bubbles,
                 'candidate': top_label,
+            }
+        if absolute_pen_fill and top_state in ('filled', 'partial'):
+            return {
+                'marked': [top_label],
+                'answer': top_label,
+                'status': 'answered',
+                'confidence': round(max(question_conf, 0.58), 4),
+                'confidencePct': round(max(question_conf, 0.58) * 100, 1),
+                'threshold': round(threshold, 4),
+                'bubbles': bubbles,
             }
         return {
             'marked': [],

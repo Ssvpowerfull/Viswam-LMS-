@@ -99,6 +99,38 @@ def run() -> bool:
     check('no-program/none', no_program.get('program') is None, no_program.get('program'))
     check('no-program/warning', 'program-unmarked' in (no_program.get('warnings') or []))
 
+    user_sheets = os.path.join(FIXTURES, 'user_sheets')
+
+    def user_fixture(name: str, **kwargs):
+        return scan(os.path.join(user_sheets, name), TEMPLATE, **kwargs)
+
+    def live_ready(name: str) -> bool:
+        from omr.omr_processor import OmrProcessor
+
+        live = OmrProcessor().detect_live(os.path.join(user_sheets, name))
+        return live.get('status') == 'ready' and live.get('allCornersFound') is True
+
+    check('user/live-arjun-42', live_ready('sheet_arjun_42.jpg'))
+    check('user/live-yashodha-49', live_ready('sheet_yashodha_49.jpg'))
+    check('user/live-yashodha-48', live_ready('sheet_yashodha_48.jpg'))
+
+    short_kwargs = dict(expected_roll_length=2, roll_alignment='right', expected_total_questions=80)
+    y48 = user_fixture('sheet_yashodha_48.jpg', **short_kwargs)
+    check('user/y48/roll', y48.get('rollNumber') == '48', y48.get('rollNumber'))
+    check('user/y48/complete', y48.get('rollNumberComplete') is True)
+    check('user/y48/test', y48.get('testName') == 'COT-1', y48.get('testName'))
+
+    y49 = user_fixture('sheet_yashodha_49.jpg', **short_kwargs)
+    check('user/y49/roll', y49.get('rollNumber') == '49', y49.get('rollNumber'))
+    check('user/y49/complete', y49.get('rollNumberComplete') is True)
+    check('user/y49/program', y49.get('program') == 'Risers+', y49.get('program'))
+
+    arjun = user_fixture('sheet_arjun_42.jpg', **short_kwargs)
+    check('user/arjun/ok', arjun.get('ok') is True, arjun.get('error'))
+    check('user/arjun/roll', arjun.get('rollNumber') == '42', arjun.get('rollNumber'))
+    check('user/arjun/roll-complete', arjun.get('rollNumberComplete') is True)
+    check('user/arjun/program', arjun.get('program') == 'Risers+', arjun.get('program'))
+
     print(f'\n{len(passed)} passed, {len(failed)} failed')
     return not failed
 

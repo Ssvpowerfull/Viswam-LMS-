@@ -148,6 +148,15 @@ def run():
     final_state, reasons = classify_with_shape('filled', shape, params)
     check('cross/not-filled', final_state != 'filled', (final_state, reasons))
 
+    # --- Case 6e: even a clear, intentional check/tick is not a valid answer.
+    #     This product accepts only a substantially filled circular bubble.
+    canvas = blank_canvas()
+    cv2.line(canvas, (CENTER - 8, CENTER), (CENTER - 2, CENTER + 7), 20, 4)
+    cv2.line(canvas, (CENTER - 2, CENTER + 7), (CENTER + 11, CENTER - 8), 20, 4)
+    shape = shape_signals(canvas, CENTER, CENTER, RADIUS, params)
+    final_state, reasons = classify_with_shape('filled', shape, params)
+    check('tick/not-filled', final_state != 'filled', (final_state, reasons))
+
     # --- Case 7: annotate_answer_shapes wiring - additive, existing keys kept ---
     canvas = draw_filled_disk(blank_canvas(), CENTER, CENTER, RADIUS * params.disk_radius_factor * 0.95)
     bubbles = {

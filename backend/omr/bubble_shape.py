@@ -299,19 +299,6 @@ def classify_with_shape(
         and sol >= params.solidity_min
         and secondary_passed == len(secondary_gates)
     )
-    # Same coherent-blob evidence, allowing a small number of the secondary
-    # gates to miss — used ONLY to keep an already intensity-'filled' bubble,
-    # never to promote a weak one. See min_secondary_gates_for_filled.
-    shape_acceptable = (
-        contour_found
-        and sol >= params.solidity_min
-        # A severely elongated mark is a slash/scribble even when the printed
-        # bubble ring makes completeness, radius and position look plausible.
-        # Keep a hard circularity floor below the normal tuned gate so mildly
-        # imperfect real fills still get the documented one-gate tolerance.
-        and circ >= 0.40
-        and secondary_passed >= params.min_secondary_gates_for_filled
-    )
     fragmented = (
         (n_components - 1) > params.max_components_for_valid
         and largest_frac < params.min_largest_component_frac
@@ -340,33 +327,10 @@ def classify_with_shape(
         )
     )
 
-    # Schools frequently use a clear tick/check inside the intended bubble.
-    # It is not circular, but it crosses most of the bubble interior and forms
-    # a substantial coherent stroke. Accept that deliberate mark while the
-    # sparse center-dot rule above remains rejected.
-    deliberate_check = (
-        contour_found
-        and comp >= 0.55
-        and 0.65 <= radius_ratio <= 1.35
-        and largest_frac >= 0.65
-    )
-
     if intensity_state == 'filled':
-        if deliberate_check and not fragmented:
-            return 'filled', ['deliberate-check-mark']
         non_fill_mark = fragmented or tick_like or cross_like or dot_like
         if shape_plausible and not non_fill_mark:
             return 'filled', ['shape-confirmed']
-        if shape_acceptable and not non_fill_mark:
-            # Coherent ink disk that misses one plausibility gate — keep the
-            # answer. Rejecting an intensity-filled bubble needs positive
-            # evidence of a non-fill mark, which the checks above provide.
-            missed_gates = [
-                name for name, ok in zip(
-                    ('circularity', 'completeness', 'radius', 'position'), secondary_gates
-                ) if not ok
-            ]
-            return 'filled', ['shape-confirmed-marginal:' + '+'.join(missed_gates)]
         if tick_like:
             reasons.append('tick-or-slash-mark')
             return 'invalid', reasons
@@ -419,28 +383,6 @@ def annotate_answer_shapes(
             continue
         shape = shape_signals(gray, cx, cy, radius_px, params)
         final_state, reasons = classify_with_shape(bubble.get('state', 'empty'), shape, params)
-        # A perspective-skewed or partially clipped filled disk can produce an
-        # elongated Otsu contour even though most of the sampled bubble interior
-        # is ink. A thin tick/slash cannot physically cover this much area.
-        # Trust three independent intensity signals only in this high-coverage
-        # case; normal ticks, dots, crosses and handwriting remain shape-gated.
-        if (
-            bubble.get('state') == 'filled'
-            and float(bubble.get('fillRatio') or 0.0) >= 0.65
-            and float(bubble.get('darkness') or 0.0) >= 145.0
-            and float(bubble.get('localContrast') or 0.0) >= 0.45
-            # This rescue is for a coherent filled disk clipped or shifted by
-            # perspective, never for the dot/slash case rejected above.
-            and float(shape.get('circularity') or 0.0) >= 0.55
-            and float(shape.get('solidity') or 0.0) >= 0.70
-            # Oversized contours are neighboring handwriting, a grid border,
-            # or the black padding outside a cropped sheet—not a bubble fill.
-            and 0.50 <= float(shape.get('radiusRatio') or 0.0) <= 1.55
-            and 'dot-or-speck-mark' not in reasons
-            and final_state != 'filled'
-        ):
-            final_state = 'filled'
-            reasons = ['intensity-confirmed-high-coverage']
         bubble['shape'] = shape
         bubble['finalState'] = final_state
         bubble['shapeReasons'] = reasons

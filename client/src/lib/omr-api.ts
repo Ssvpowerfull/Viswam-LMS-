@@ -50,6 +50,7 @@ export type OmrAssessment = {
 export type OmrSheetResult = {
   id: string;
   assessmentId: string;
+  schoolAdminId?: string | null;
   rollNumber?: string;
   studentName?: string;
   classNumber?: string;
@@ -267,9 +268,19 @@ export async function saUploadOmrQuestionPaper(id: string, file: File): Promise<
 }
 
 export async function saListOmrResults(assessmentId: string): Promise<OmrSheetResult[]> {
-  const res = await apiFetch(`/api/super-admin/omr/assessments/${assessmentId}/results`);
+  // Some historical scans were saved against a sibling subject record for the
+  // same physical test. The server keeps exact-id results authoritative and
+  // only falls back to that test group when this assessment has no own rows.
+  const res = await apiFetch(
+    `/api/super-admin/omr/assessments/${assessmentId}/results?includeRelated=true`,
+  );
   const rows = await parseJson<OmrSheetResult[]>(res);
   return Array.isArray(rows) ? rows : [];
+}
+
+export async function saDeleteOmrSheet(sheetId: string): Promise<void> {
+  const res = await apiFetch(`/api/super-admin/omr/sheets/${sheetId}`, { method: 'DELETE' });
+  await parseJson(res);
 }
 
 export async function saListOmrTestReports(): Promise<OmrTestReportGroup[]> {

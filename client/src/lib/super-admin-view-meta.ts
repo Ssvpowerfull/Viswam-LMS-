@@ -112,7 +112,7 @@ export const SUPER_ADMIN_VIEW_META: Partial<Record<SuperAdminView, SuperAdminVie
     icon: ClipboardCheck,
   },
   "omr-assessments": {
-    title: "OMR Results",
+    title: "OMR Assignments",
     description: "Create OMR papers, upload keys, and view subject-wise scanned results.",
     icon: ScanLine,
   },
@@ -142,7 +142,7 @@ export const SUPER_ADMIN_NAV_ITEMS: {
   { id: "viswam-ott-access", label: "OTT school access", icon: Shield, group: "content" },
   { id: "periods", label: "Learning periods", icon: Clock, group: "content" },
   { id: "exams", label: "Exams", icon: ClipboardCheck, group: "content" },
-  { id: "omr-assessments", label: "OMR Results", icon: ScanLine, group: "content" },
+  { id: "omr-assessments", label: "OMR Assignments", icon: ScanLine, group: "content" },
   { id: "calendar", label: "School Calendar", icon: CalendarDays, group: "content" },
   { id: "daily-dose", label: "Daily Dose", icon: Sun, group: "content" },
   { id: "home-banners", label: "Home banners", icon: Image, group: "content" },

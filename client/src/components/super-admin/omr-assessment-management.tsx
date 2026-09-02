@@ -15,6 +15,8 @@ import {
   Plus,
   Trash2,
   Upload,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -51,6 +53,7 @@ import {
   questionsToCsv,
   saCreateOmrAssessment,
   saDeleteOmrAssessment,
+  saDeleteOmrSheet,
   saImportOmrAnswerKeyFile,
   saGetOmrTestReport,
   saListOmrAssessments,
@@ -114,6 +117,25 @@ type FormState = {
   keyFileName: string;
 };
 
+type ResultSectionGroup = {
+  section: string;
+  sheets: OmrSheetResult[];
+};
+
+type ResultClassGroup = {
+  classNumber: string;
+  sections: ResultSectionGroup[];
+  sheetCount: number;
+};
+
+type ResultSchoolGroup = {
+  key: string;
+  schoolName: string;
+  schoolCode: string;
+  classes: ResultClassGroup[];
+  sheetCount: number;
+};
+
 function emptyForm(productCode = ''): FormState {
   return {
     name: '',
@@ -156,6 +178,10 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
   const [products, setProducts] = useState<Product[]>([]);
   const [selected, setSelected] = useState<OmrAssessment | null>(null);
   const [results, setResults] = useState<OmrSheetResult[]>([]);
+  const [viewingSheet, setViewingSheet] = useState<OmrSheetResult | null>(null);
+  const [viewingSheetUrl, setViewingSheetUrl] = useState('');
+  const [sheetZoom, setSheetZoom] = useState(100);
+  const [deletingSheetId, setDeletingSheetId] = useState('');
   const [reportGroups, setReportGroups] = useState<OmrTestReportGroup[]>([]);
   const [reportGroup, setReportGroup] = useState<OmrTestReportGroup | null>(null);
   const [report, setReport] = useState<OmrTestReport | null>(null);
@@ -213,6 +239,62 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       ),
     [results, selected],
   );
+
+  const groupedResults = useMemo<ResultSchoolGroup[]>(() => {
+    const schools = new Map<
+      string,
+      {
+        schoolName: string;
+        schoolCode: string;
+        classes: Map<string, Map<string, OmrSheetResult[]>>;
+      }
+    >();
+
+    for (const sheet of results) {
+      const schoolName = String(sheet.schoolName || 'Unknown school').trim() || 'Unknown school';
+      const schoolCode = String(sheet.schoolCode || '').trim();
+      const schoolId = String(sheet.schoolAdminId || '').trim();
+      const schoolKey = schoolId || `${schoolCode.toLowerCase()}::${schoolName.toLowerCase()}`;
+      const classNumber = String(sheet.classNumber || selected?.classNumber || 'Unspecified').trim();
+      const section = String(sheet.section || 'Unspecified').trim().toUpperCase();
+
+      if (!schools.has(schoolKey)) {
+        schools.set(schoolKey, { schoolName, schoolCode, classes: new Map() });
+      }
+      const school = schools.get(schoolKey)!;
+      if (!school.classes.has(classNumber)) school.classes.set(classNumber, new Map());
+      const sections = school.classes.get(classNumber)!;
+      if (!sections.has(section)) sections.set(section, []);
+      sections.get(section)!.push(sheet);
+    }
+
+    const compareLabels = (a: string, b: string) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+
+    return Array.from(schools.entries())
+      .map(([key, school]) => {
+        const classes = Array.from(school.classes.entries())
+          .map(([classNumber, sections]) => {
+            const sectionGroups = Array.from(sections.entries())
+              .map(([section, sheets]) => ({ section, sheets }))
+              .sort((a, b) => compareLabels(a.section, b.section));
+            return {
+              classNumber,
+              sections: sectionGroups,
+              sheetCount: sectionGroups.reduce((sum, group) => sum + group.sheets.length, 0),
+            };
+          })
+          .sort((a, b) => compareLabels(a.classNumber, b.classNumber));
+        return {
+          key,
+          schoolName: school.schoolName,
+          schoolCode: school.schoolCode,
+          classes,
+          sheetCount: classes.reduce((sum, group) => sum + group.sheetCount, 0),
+        };
+      })
+      .sort((a, b) => compareLabels(a.schoolName, b.schoolName));
+  }, [results, selected?.classNumber]);
 
   const assignmentOptions = useMemo(() => {
     const catalog = [
@@ -310,6 +392,44 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const openSheetViewer = (sheet: OmrSheetResult) => {
+    setViewingSheet(sheet);
+    setViewingSheetUrl(sheet.correctedImageUrl || sheet.imageUrl || '');
+    setSheetZoom(100);
+  };
+
+  const closeSheetViewer = () => {
+    setViewingSheet(null);
+    setViewingSheetUrl('');
+    setSheetZoom(100);
+  };
+
+  const deleteScannedSheet = async (sheet: OmrSheetResult) => {
+    const label = sheet.rollNumber ? `Roll ${sheet.rollNumber}` : 'this scanned sheet';
+    if (
+      !window.confirm(
+        `Delete ${label}? This permanently removes it from Teacher, Student and Admin dashboards.`,
+      )
+    ) {
+      return;
+    }
+    setDeletingSheetId(sheet.id);
+    try {
+      await saDeleteOmrSheet(sheet.id);
+      setResults((current) => current.filter((row) => row.id !== sheet.id));
+      if (viewingSheet?.id === sheet.id) closeSheetViewer();
+      toast({ title: 'Scanned sheet deleted' });
+    } catch (error) {
+      toast({
+        title: 'Delete failed',
+        description: error instanceof Error ? error.message : 'Could not delete scanned sheet',
+        variant: 'destructive',
+      });
+    } finally {
+      setDeletingSheetId('');
     }
   };
 
@@ -625,7 +745,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       <div className="space-y-4 p-1">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">OMR Results</h2>
+            <h2 className="text-xl font-bold text-slate-900">OMR Assignments</h2>
             <p className="text-sm text-slate-500">
               {selected?.name || 'Assessment'} — scanned sheets with subject-wise marks
             </p>
@@ -647,58 +767,192 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
         {results.length === 0 ? (
           <p className="text-sm text-slate-500">No scanned sheets yet.</p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border">
-            <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-left text-slate-600">
-                <tr>
-                  <th className="px-3 py-2">School Code</th>
-                  <th className="px-3 py-2">School Name</th>
-                  <th className="px-3 py-2">Roll</th>
-                  <th className="px-3 py-2">Student</th>
-                  {resultSubjects.map((subject) => (
-                    <th key={subject} className="px-3 py-2">
-                      {subject}
-                    </th>
+          <div className="space-y-3">
+            {groupedResults.map((school, schoolIndex) => (
+              <details
+                key={school.key}
+                open={schoolIndex === 0}
+                className="overflow-hidden rounded-2xl border bg-white shadow-sm"
+              >
+                <summary className="cursor-pointer select-none bg-slate-50 px-4 py-3 font-bold text-slate-900">
+                  {school.schoolName}
+                  {school.schoolCode ? ` (${school.schoolCode})` : ''}
+                  <span className="ml-2 text-sm font-normal text-slate-500">
+                    {school.sheetCount} scanned sheet{school.sheetCount === 1 ? '' : 's'}
+                  </span>
+                </summary>
+
+                <div className="space-y-3 p-3">
+                  {school.classes.map((classGroup) => (
+                    <details key={classGroup.classNumber} open className="overflow-hidden rounded-xl border">
+                      <summary className="cursor-pointer select-none bg-white px-4 py-3 font-semibold text-slate-800">
+                        Class {classGroup.classNumber}
+                        <span className="ml-2 text-xs font-normal text-slate-500">
+                          {classGroup.sheetCount} sheet{classGroup.sheetCount === 1 ? '' : 's'}
+                        </span>
+                      </summary>
+
+                      <div className="space-y-3 border-t bg-slate-50/50 p-3">
+                        {classGroup.sections.map((sectionGroup) => (
+                          <details key={sectionGroup.section} open className="overflow-hidden rounded-xl border bg-white">
+                            <summary className="cursor-pointer select-none px-4 py-2.5 font-medium text-slate-700">
+                              Section {sectionGroup.section}
+                              <span className="ml-2 text-xs font-normal text-slate-500">
+                                {sectionGroup.sheets.length} scanned sheet
+                                {sectionGroup.sheets.length === 1 ? '' : 's'}
+                              </span>
+                            </summary>
+
+                            <div className="overflow-x-auto border-t">
+                              <table className="min-w-full text-sm">
+                                <thead className="bg-slate-50 text-left text-slate-600">
+                                  <tr>
+                                    <th className="px-3 py-2">Roll</th>
+                                    <th className="px-3 py-2">Student</th>
+                                    <th className="px-3 py-2">Scanned Sheet</th>
+                                    {resultSubjects.map((subject) => (
+                                      <th key={subject} className="px-3 py-2">{subject}</th>
+                                    ))}
+                                    <th className="px-3 py-2">Total</th>
+                                    <th className="px-3 py-2">%</th>
+                                    <th className="px-3 py-2">Action</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {sectionGroup.sheets.map((sheet) => (
+                                    <tr key={sheet.id} className="border-t">
+                                      <td className="px-3 py-2">{sheet.rollNumber || '—'}</td>
+                                      <td className="px-3 py-2">
+                                        {sheet.studentName || sheet.rollNumber || 'Sheet'}
+                                      </td>
+                                      <td className="px-3 py-2">
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          disabled={!sheet.correctedImageUrl && !sheet.imageUrl}
+                                          onClick={() => openSheetViewer(sheet)}
+                                        >
+                                          View sheet
+                                        </Button>
+                                      </td>
+                                      {resultSubjects.map((subject) => {
+                                        const marks = sheet.subjectMarks?.[subject];
+                                        return (
+                                          <td key={subject} className="px-3 py-2">
+                                            {marks ? `${marks.obtained}/${marks.total}` : '—'}
+                                          </td>
+                                        );
+                                      })}
+                                      <td className="px-3 py-2">
+                                        {sheet.marksObtained ?? 0}/{sheet.totalMarks ?? 0}
+                                      </td>
+                                      <td className="px-3 py-2">{sheet.percentage ?? 0}%</td>
+                                      <td className="px-3 py-2">
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="destructive"
+                                          disabled={deletingSheetId === sheet.id}
+                                          onClick={() => void deleteScannedSheet(sheet)}
+                                        >
+                                          {deletingSheetId === sheet.id ? (
+                                            <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                                          ) : (
+                                            <Trash2 className="mr-1.5 h-4 w-4" />
+                                          )}
+                                          Delete
+                                        </Button>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </details>
+                        ))}
+                      </div>
+                    </details>
                   ))}
-                  <th className="px-3 py-2">Total</th>
-                  <th className="px-3 py-2">%</th>
-                  <th className="px-3 py-2">Sec Rank</th>
-                  <th className="px-3 py-2">Class Rank</th>
-                  <th className="px-3 py-2">School Rank</th>
-                  <th className="px-3 py-2">National Rank</th>
-                  <th className="px-3 py-2">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {results.map((r) => (
-                  <tr key={r.id} className="border-t">
-                    <td className="px-3 py-2">{r.schoolCode || '—'}</td>
-                    <td className="px-3 py-2">{r.schoolName || '—'}</td>
-                    <td className="px-3 py-2">{r.rollNumber || '—'}</td>
-                    <td className="px-3 py-2">{r.studentName || r.rollNumber || 'Sheet'}</td>
-                    {resultSubjects.map((subject) => {
-                      const marks = r.subjectMarks?.[subject];
-                      return (
-                        <td key={subject} className="px-3 py-2">
-                          {marks ? `${marks.obtained}/${marks.total}` : '—'}
-                        </td>
-                      );
-                    })}
-                    <td className="px-3 py-2">
-                      {r.marksObtained ?? 0}/{r.totalMarks ?? 0}
-                    </td>
-                    <td className="px-3 py-2">{r.percentage ?? 0}%</td>
-                    <td className="px-3 py-2">{r.rankSection ?? '—'}</td>
-                    <td className="px-3 py-2">{r.rankClass ?? '—'}</td>
-                    <td className="px-3 py-2">{r.rankSchool ?? '—'}</td>
-                    <td className="px-3 py-2">{r.rankState ?? '—'}</td>
-                    <td className="px-3 py-2">{r.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                </div>
+              </details>
+            ))}
           </div>
         )}
+
+        <Dialog
+          open={!!viewingSheet}
+          onOpenChange={(open) => {
+            if (!open) closeSheetViewer();
+          }}
+        >
+          <DialogContent className="flex h-[92vh] w-[96vw] max-w-6xl flex-col gap-3 overflow-hidden p-4 sm:p-5">
+            <DialogHeader className="shrink-0 pr-8">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <DialogTitle>
+                  Scanned sheet{viewingSheet?.rollNumber ? ` — Roll ${viewingSheet.rollNumber}` : ''}
+                </DialogTitle>
+                <div className="flex items-center gap-1 rounded-lg border bg-white p-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Zoom out"
+                    disabled={sheetZoom <= 50}
+                    onClick={() => setSheetZoom((zoom) => Math.max(50, zoom - 25))}
+                  >
+                    <ZoomOut className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="min-w-16 tabular-nums"
+                    title="Reset zoom"
+                    onClick={() => setSheetZoom(100)}
+                  >
+                    {sheetZoom}%
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Zoom in"
+                    disabled={sheetZoom >= 300}
+                    onClick={() => setSheetZoom((zoom) => Math.min(300, zoom + 25))}
+                  >
+                    <ZoomIn className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </DialogHeader>
+            <div className="flex min-h-0 flex-1 items-start overflow-auto rounded-xl bg-slate-950 p-3">
+              {viewingSheetUrl ? (
+                <img
+                  src={viewingSheetUrl}
+                  alt={`Scanned OMR sheet${viewingSheet?.rollNumber ? ` for roll ${viewingSheet.rollNumber}` : ''}`}
+                  className="mx-auto h-auto max-w-none shrink-0 object-contain transition-[width] duration-150"
+                  style={{ width: `${sheetZoom}%` }}
+                  onError={() => {
+                    if (
+                      viewingSheet?.imageUrl &&
+                      viewingSheetUrl !== viewingSheet.imageUrl
+                    ) {
+                      setViewingSheetUrl(viewingSheet.imageUrl);
+                    }
+                  }}
+                />
+              ) : (
+                <div className="self-center text-sm text-slate-300">Sheet image is unavailable.</div>
+              )}
+            </div>
+            <DialogFooter className="shrink-0">
+              <Button type="button" variant="outline" onClick={closeSheetViewer}>
+                Close
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     );
   }

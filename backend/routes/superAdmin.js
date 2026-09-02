@@ -160,6 +160,7 @@ import {
   getOmrTestReport,
   getOmrAnalytics,
   updateOmrSheetResult,
+  deleteOmrSheetResult,
 } from '../controllers/omrController.js';
 import { getCalendarEvents, createCalendarEvent } from '../controllers/calendarController.js';
 import { VALID_SCHOOL_BOARDS } from '../constants/boards.js';
@@ -1585,5 +1586,6 @@ router.get('/omr/test-reports', listOmrTestReports);
 router.get('/omr/test-report', getOmrTestReport);
 router.get('/omr/assessments/:id/analytics', getOmrAnalytics);
 router.put('/omr/sheets/:sheetId', updateOmrSheetResult);
+router.delete('/omr/sheets/:sheetId', deleteOmrSheetResult);
 
 export default router;

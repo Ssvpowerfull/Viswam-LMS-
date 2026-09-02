@@ -18,7 +18,7 @@ export default function SuperAdminOmrMobile({ onBack }: { onBack?: () => void })
 
   return (
     <SuperAdminPageShell
-      title="OMR Results"
+      title="OMR Assignments"
       subtitle="Create papers, assign by program or subject, and open scanned sheet results."
       onBack={handleBack}
       showBack={Boolean(onBack)}

@@ -34,6 +34,7 @@ import { resolveStudentClassNumber, normalizeClassNumberLabel } from '../utils/s
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const OMR_UPLOAD_DIR = path.resolve(__dirname, '../uploads/omr');
 const CORRECTED_DIR = path.join(__dirname, '../uploads/omr/corrected');
 const RAW_REVIEW_DIR = path.join(__dirname, '../uploads/omr/raw-review');
 
@@ -114,6 +115,48 @@ function oid(id) {
   } catch {
     return null;
   }
+}
+
+/** Resolve only files stored below uploads/omr. Public URLs may be absolute
+ * or relative, but are never allowed to escape the OMR upload directory. */
+function localOmrFilePath(value) {
+  if (!value) return null;
+  let pathname = String(value).trim();
+  try {
+    if (/^https?:\/\//i.test(pathname)) pathname = new URL(pathname).pathname;
+  } catch {
+    return null;
+  }
+  try {
+    pathname = decodeURIComponent(pathname).replace(/\\/g, '/');
+  } catch {
+    return null;
+  }
+  const marker = '/uploads/omr/';
+  const markerIndex = pathname.toLowerCase().indexOf(marker);
+  if (markerIndex < 0) return null;
+  const relativePath = pathname.slice(markerIndex + marker.length);
+  const resolved = path.resolve(OMR_UPLOAD_DIR, relativePath);
+  const rootPrefix = `${OMR_UPLOAD_DIR}${path.sep}`;
+  return resolved.startsWith(rootPrefix) ? resolved : null;
+}
+
+async function deleteOmrStoredFiles(...values) {
+  const paths = [...new Set(values.map(localOmrFilePath).filter(Boolean))];
+  const failures = [];
+  await Promise.all(
+    paths.map(async (filePath) => {
+      try {
+        await fs.promises.unlink(filePath);
+      } catch (err) {
+        if (err?.code !== 'ENOENT') failures.push({ filePath, error: err });
+      }
+    }),
+  );
+  for (const failure of failures) {
+    console.error('Failed to delete OMR stored file', failure.filePath, failure.error);
+  }
+  return failures.length;
 }
 
 /** Accepts an ObjectId, id string, or a populated `{ _id }` doc. */
@@ -693,6 +736,9 @@ export async function listOmrResults(req, res) {
     const assessmentId = oid(req.params.id || req.query.assessmentId);
     if (!assessmentId) return res.status(400).json({ message: 'assessmentId required' });
 
+    const assessment = await OmrAssessment.findById(assessmentId).lean();
+    if (!assessment) return res.status(404).json({ message: 'Assessment not found' });
+
     const filter = { assessmentId };
     if (req.query.schoolAdminId) {
       const sid = oid(req.query.schoolAdminId);
@@ -701,17 +747,52 @@ export async function listOmrResults(req, res) {
     if (req.query.classNumber) filter.classNumber = String(req.query.classNumber);
     if (req.query.section) filter.section = String(req.query.section).toUpperCase();
 
-    const [rows, assessment, ranked] = await Promise.all([
-      OmrSheetResult.find(filter).sort({ percentage: -1, createdAt: -1 }).limit(2000),
-      OmrAssessment.findById(assessmentId).lean(),
-      // Every school's sheets for this paper — the state rank has to be
-      // positioned across all of them, not just the filtered page.
-      OmrSheetResult.find({ assessmentId, status: { $in: ['processed', 'manual'] } })
-        .select('_id schoolAdminId answers')
-        .lean(),
-    ]);
+    let rows = await OmrSheetResult.find(filter)
+      .sort({ percentage: -1, createdAt: -1 })
+      .limit(2000);
+    let resultAssessmentIds = [assessmentId];
+    const assessmentsById = new Map([[String(assessmentId), assessment]]);
+
+    // Older mobile builds could associate a scan with a sibling subject row
+    // representing the same physical OMR paper. Do not mix those rows into a
+    // populated exact result; use the logical test group strictly as an empty
+    // result fallback requested by the Super Admin assignment view.
+    if (
+      rows.length === 0 &&
+      String(req.query.includeRelated || '').toLowerCase() === 'true' &&
+      assessment.testName
+    ) {
+      const relatedAssessments = await OmrAssessment.find({
+        testName: assessment.testName,
+        program: assessment.program || '',
+        classNumber: assessment.classNumber || '',
+      }).lean();
+      if (relatedAssessments.length > 1) {
+        resultAssessmentIds = relatedAssessments.map((row) => row._id);
+        for (const row of relatedAssessments) assessmentsById.set(String(row._id), row);
+        rows = await OmrSheetResult.find({
+          ...filter,
+          assessmentId: { $in: resultAssessmentIds },
+        })
+          .sort({ percentage: -1, createdAt: -1 })
+          .limit(2000);
+      }
+    }
+
+    // Every school's sheets for the paper(s) represented in this result — the
+    // national rank has to be positioned across all of them, not just the
+    // filtered page.
+    const ranked = await OmrSheetResult.find({
+      assessmentId: { $in: resultAssessmentIds },
+      status: { $in: ['processed', 'manual'] },
+    })
+      .select('_id assessmentId schoolAdminId answers')
+      .lean();
     const rankedWithCurrentKey = ranked
-      .map((r) => ({ row: r, graded: gradeOmrAnswers(assessment, r.answers || {}) }))
+      .map((r) => ({
+        row: r,
+        graded: gradeOmrAnswers(assessmentsById.get(String(r.assessmentId)), r.answers || {}),
+      }))
       .sort(
         (a, b) =>
           (b.graded.percentage || 0) - (a.graded.percentage || 0) ||
@@ -732,8 +813,9 @@ export async function listOmrResults(req, res) {
     const data = rows
       .map((r) => {
         const profile = schoolProfiles.get(String(r.schoolAdminId)) || null;
+        const rowAssessment = assessmentsById.get(String(r.assessmentId)) || assessment;
         return {
-          ...serializeSheet(r, req, assessment),
+          ...serializeSheet(r, req, rowAssessment),
           schoolName: profile?.schoolName || null,
           schoolCode: profile?.schoolCode || null,
           rankSchool: schoolRanks.get(String(r._id)) ?? null,
@@ -2153,6 +2235,28 @@ export async function updateOmrSheetResult(req, res) {
   } catch (err) {
     console.error('updateOmrSheetResult', err);
     return res.status(500).json({ message: 'Failed to update sheet' });
+  }
+}
+
+/** Super Admin hard-delete: removing the single source result makes it
+ * disappear from Super Admin, school Admin, Teacher and Student queries. */
+export async function deleteOmrSheetResult(req, res) {
+  try {
+    const sheetId = oid(req.params.sheetId);
+    if (!sheetId) return res.status(400).json({ message: 'Valid sheet id required' });
+
+    const sheet = await OmrSheetResult.findById(sheetId).lean();
+    if (!sheet) return res.status(404).json({ message: 'Scanned sheet not found' });
+
+    const deleted = await OmrSheetResult.deleteOne({ _id: sheetId });
+    if (!deleted.deletedCount) return res.status(404).json({ message: 'Scanned sheet not found' });
+
+    await deleteOmrStoredFiles(sheet.imageUrl, sheet.correctedImageUrl);
+    await recomputeRanks(sheet.assessmentId);
+    return res.json({ data: { id: String(sheetId), deleted: true } });
+  } catch (err) {
+    console.error('deleteOmrSheetResult', err);
+    return res.status(500).json({ message: 'Failed to delete scanned sheet' });
   }
 }
 

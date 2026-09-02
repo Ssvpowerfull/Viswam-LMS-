@@ -27,6 +27,56 @@ function uploadProxyHint(uploadBase: string): string {
   return " Large videos must upload directly to the API server (not through the web proxy).";
 }
 
+const PROXY_SAFE_CHUNK_BYTES = 3 * 1024 * 1024;
+
+async function uploadOttVideoInChunks(
+  file: File,
+  token: string | null,
+  onProgress?: (pct: number) => void,
+): Promise<OttVideoUploadResult> {
+  const uploadId = `${Date.now()}-${crypto.randomUUID().replace(/-/g, "")}`;
+  const totalChunks = Math.ceil(file.size / PROXY_SAFE_CHUNK_BYTES);
+  const headers: Record<string, string> = { "Content-Type": "application/octet-stream" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
+    const start = chunkIndex * PROXY_SAFE_CHUNK_BYTES;
+    const chunk = file.slice(start, Math.min(start + PROXY_SAFE_CHUNK_BYTES, file.size));
+    const endpoint =
+      `/api/super-admin/content/upload-chunk?uploadId=${encodeURIComponent(uploadId)}` +
+      `&chunkIndex=${chunkIndex}&totalChunks=${totalChunks}`;
+    const response = await fetch(endpoint, { method: "POST", headers, body: chunk });
+    const body = await response.json().catch(() => ({})) as Record<string, unknown>;
+    if (!response.ok) {
+      return { ok: false, message: String(body.message || `Upload failed (HTTP ${response.status})`) };
+    }
+    onProgress?.(Math.round(((chunkIndex + 1) / totalChunks) * 95));
+  }
+
+  const completeHeaders: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) completeHeaders.Authorization = `Bearer ${token}`;
+  const completed = await fetch("/api/super-admin/content/complete-chunk-upload", {
+    method: "POST",
+    headers: completeHeaders,
+    body: JSON.stringify({
+      uploadId,
+      totalChunks,
+      originalName: file.name,
+      mimeType: file.type || "video/mp4",
+      fileSize: file.size,
+    }),
+  });
+  const json = await completed.json().catch(() => ({})) as Record<string, unknown>;
+  if (!completed.ok) {
+    return { ok: false, message: String(json.message || `Upload failed (HTTP ${completed.status})`) };
+  }
+  const data = json.data as { fileUrl?: string } | undefined;
+  const fileUrl = String(json.fileUrl || data?.fileUrl || "").trim();
+  if (!fileUrl) return { ok: false, message: "Upload completed but no file URL was returned." };
+  onProgress?.(100);
+  return { ok: true, fileUrl, fileSizeBytes: Number(json.size) || file.size };
+}
+
 export function uploadOttVideoFile(
   file: File,
   opts?: {
@@ -42,6 +92,17 @@ export function uploadOttVideoFile(
   const uploadBase = resolveLargeUploadApiBaseUrl();
   const url = `${uploadBase}/api/super-admin/content/upload-file?contentType=Video`;
   const token = opts?.authToken ?? (typeof localStorage !== "undefined" ? localStorage.getItem("authToken") : null);
+
+  // Production web uses same-origin Vercel rewrites. Keep every request below
+  // the proxy body limit; direct API and desktop uploads stay single-request.
+  const isDesktopApp =
+    typeof window !== "undefined" && window.viswamDesktop?.isDesktopApp === true;
+  if ((!uploadBase || isDesktopApp) && file.size > PROXY_SAFE_CHUNK_BYTES) {
+    return uploadOttVideoInChunks(file, token, opts?.onProgress).catch((error) => ({
+      ok: false,
+      message: error instanceof Error ? error.message : "Network error during upload.",
+    }));
+  }
 
   const fd = new FormData();
   fd.append("file", file);

@@ -299,6 +299,24 @@ const contentUpload = multer({
   fileFilter: contentFileFilter,
 });
 
+// Vercel limits proxied request bodies to only a few megabytes. Web clients send
+// large OTT videos in 3 MB binary chunks and the VPS assembles them here.
+const OTT_CHUNK_BYTES = 3 * 1024 * 1024;
+const ottChunkBody = express.raw({
+  type: 'application/octet-stream',
+  limit: OTT_CHUNK_BYTES + 64 * 1024,
+});
+
+function safeUploadId(value) {
+  const id = String(value || '').trim();
+  return /^[a-zA-Z0-9_-]{16,80}$/.test(id) ? id : '';
+}
+
+function ottChunkDirectory(req, uploadId) {
+  const owner = String(req.user?._id || req.user?.id || 'super-admin').replace(/[^a-zA-Z0-9_-]/g, '');
+  return path.join(__dirname, '../uploads/.chunks', owner, uploadId);
+}
+
 // Configure multer for thumbnail image uploads
 const thumbnailStorage = multer.diskStorage({
   destination: function (req, file, cb) {
@@ -984,6 +1002,93 @@ function extendUploadTimeout(req, res, next) {
   res.setTimeout(2 * 60 * 60 * 1000);
   next();
 }
+
+// Proxy-safe chunk upload endpoint for large web videos.
+router.post('/content/upload-chunk', extendUploadTimeout, ottChunkBody, async (req, res) => {
+  const uploadId = safeUploadId(req.query?.uploadId);
+  const chunkIndex = Number(req.query?.chunkIndex);
+  const totalChunks = Number(req.query?.totalChunks);
+  if (!uploadId || !Number.isInteger(chunkIndex) || chunkIndex < 0 ||
+      !Number.isInteger(totalChunks) || totalChunks < 1 || chunkIndex >= totalChunks) {
+    return res.status(400).json({ success: false, message: 'Invalid upload chunk metadata.' });
+  }
+  if (!Buffer.isBuffer(req.body) || req.body.length === 0 || req.body.length > OTT_CHUNK_BYTES) {
+    return res.status(400).json({ success: false, message: 'Invalid or empty upload chunk.' });
+  }
+
+  try {
+    const dir = ottChunkDirectory(req, uploadId);
+    await fs.promises.mkdir(dir, { recursive: true });
+    await fs.promises.writeFile(path.join(dir, `${chunkIndex}.part`), req.body);
+    return res.json({ success: true, chunkIndex });
+  } catch (error) {
+    console.error('[content chunk upload] Failed:', error);
+    return res.status(500).json({ success: false, message: 'Could not store upload chunk.' });
+  }
+});
+
+router.post('/content/complete-chunk-upload', extendUploadTimeout, async (req, res) => {
+  const uploadId = safeUploadId(req.body?.uploadId);
+  const totalChunks = Number(req.body?.totalChunks);
+  const originalName = path.basename(String(req.body?.originalName || 'video.mp4'));
+  const mimeType = String(req.body?.mimeType || 'video/mp4');
+  const declaredSize = Number(req.body?.fileSize);
+  const inferredType = inferContentTypeFromFile({ originalname: originalName, mimetype: mimeType });
+  const expectedChunks = Math.ceil(declaredSize / OTT_CHUNK_BYTES);
+
+  if (!uploadId || !Number.isInteger(totalChunks) || totalChunks < 1 ||
+      !Number.isFinite(declaredSize) || declaredSize < 1 || declaredSize > MAX_OTT_VIDEO_UPLOAD_BYTES ||
+      totalChunks !== expectedChunks || inferredType !== 'Video') {
+    return res.status(400).json({ success: false, message: 'Invalid video upload metadata.' });
+  }
+
+  const chunkDir = ottChunkDirectory(req, uploadId);
+  const uploadDir = path.join(__dirname, '../uploads/content');
+  const ext = path.extname(originalName).toLowerCase() || '.mp4';
+  const filename = `content-${Date.now()}-${Math.round(Math.random() * 1E9)}${ext}`;
+  const localPath = path.join(uploadDir, filename);
+
+  try {
+    await fs.promises.mkdir(uploadDir, { recursive: true });
+    await fs.promises.writeFile(localPath, Buffer.alloc(0));
+    let assembledSize = 0;
+    for (let index = 0; index < totalChunks; index += 1) {
+      const bytes = await fs.promises.readFile(path.join(chunkDir, `${index}.part`));
+      assembledSize += bytes.length;
+      if (assembledSize > MAX_OTT_VIDEO_UPLOAD_BYTES) throw new Error('Assembled file exceeds upload limit');
+      await fs.promises.appendFile(localPath, bytes);
+    }
+    if (assembledSize !== declaredSize) throw new Error('Uploaded video is incomplete');
+
+    const { uploadContentFileToConfiguredStorage } = await import('../services/cloud-storage.js');
+    const { normalizeStoredUploadPath, toPublicMediaUrl } = await import('../utils/mediaUrl.js');
+    const uploaded = await uploadContentFileToConfiguredStorage({
+      localPath,
+      originalName,
+      mimeType,
+      folder: 'content',
+    });
+    if (uploaded.shouldDeleteLocal) await fs.promises.unlink(localPath).catch(() => {});
+    await fs.promises.rm(chunkDir, { recursive: true, force: true });
+
+    const fileUrl = normalizeStoredUploadPath(uploaded.fileUrl) || uploaded.fileUrl;
+    return res.json({
+      success: true,
+      fileUrl,
+      publicUrl: toPublicMediaUrl(fileUrl),
+      filename,
+      originalName,
+      size: assembledSize,
+      mimetype: mimeType,
+      storageProvider: uploaded.storageProvider,
+    });
+  } catch (error) {
+    await fs.promises.unlink(localPath).catch(() => {});
+    await fs.promises.rm(chunkDir, { recursive: true, force: true }).catch(() => {});
+    console.error('[content chunk upload] Assembly failed:', error);
+    return res.status(400).json({ success: false, message: error?.message || 'Could not assemble uploaded video.' });
+  }
+});
 
 // File upload endpoint for content
 router.post('/content/upload-file', extendUploadTimeout, (req, res, next) => {

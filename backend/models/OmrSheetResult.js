@@ -74,7 +74,7 @@ const omrSheetResultSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-omrSheetResultSchema.index({ assessmentId: 1, rollNumber: 1 });
+omrSheetResultSchema.index({ assessmentId: 1, schoolAdminId: 1, section: 1, rollNumber: 1 });
 omrSheetResultSchema.index({ assessmentId: 1, schoolAdminId: 1, percentage: -1 });
 omrSheetResultSchema.index({ studentId: 1, assessmentId: 1 });
 

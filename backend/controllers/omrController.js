@@ -1199,11 +1199,13 @@ function normalizeOmrRoll(roll) {
 }
 
 /** Rolls already stored for this assessment at this school (excludes error rows). */
-async function loadScannedRollSet(assessmentId, schoolAdminId) {
+async function loadScannedRollSet(assessmentId, schoolAdminId, section) {
   if (!assessmentId || !schoolAdminId) return new Set();
+  const normalizedSection = String(section || '').trim().toUpperCase();
   const rows = await OmrSheetResult.find({
     assessmentId,
     schoolAdminId,
+    section: normalizedSection || { $in: [null, ''] },
     status: { $in: ['pending', 'processed', 'manual'] },
     rollNumber: { $exists: true, $nin: [null, ''] },
   })
@@ -1212,12 +1214,14 @@ async function loadScannedRollSet(assessmentId, schoolAdminId) {
   return new Set(rows.map((r) => normalizeOmrRoll(r.rollNumber)).filter(Boolean));
 }
 
-async function isRollAlreadyScanned(assessmentId, schoolAdminId, rollNumber) {
+async function isRollAlreadyScanned(assessmentId, schoolAdminId, rollNumber, section) {
   const roll = normalizeOmrRoll(rollNumber);
   if (!roll || !assessmentId || !schoolAdminId) return false;
+  const normalizedSection = String(section || '').trim().toUpperCase();
   const existing = await OmrSheetResult.findOne({
     assessmentId,
     schoolAdminId,
+    section: normalizedSection || { $in: [null, ''] },
     status: { $in: ['pending', 'processed', 'manual'] },
     rollNumber: { $regex: new RegExp(`^${roll.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
   })
@@ -1912,7 +1916,7 @@ export async function submitTeacherOmrSheets(req, res) {
         alreadyScannedRolls: [...new Set(batchDupes)],
       });
     }
-    const scannedSet = await loadScannedRollSet(assessmentId, schoolAdminId);
+    const scannedSet = await loadScannedRollSet(assessmentId, schoolAdminId, section);
     const alreadyScanned = batchRolls.filter((roll) => scannedSet.has(roll));
     if (alreadyScanned.length) {
       const unique = [...new Set(alreadyScanned)];
@@ -2105,7 +2109,7 @@ export async function processTeacherOmrSheet(req, res) {
     const assessmentId = oid(req.body?.assessmentId);
     if (assessmentId) {
       assessmentForScan = await OmrAssessment.findById(assessmentId)
-        .select('program testName totalQuestions questions rollNumberLength rollNumberAlignment')
+        .select('program testName classNumber totalQuestions questions rollNumberLength rollNumberAlignment')
         .lean();
       assessmentTotalQuestions = Number(assessmentForScan?.totalQuestions) || null;
     }
@@ -2210,7 +2214,12 @@ export async function processTeacherOmrSheet(req, res) {
     if (scan.rollNumberComplete && scan.rollNumber) {
       const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
       if (schoolAdminId && assessmentId) {
-        alreadyScanned = await isRollAlreadyScanned(assessmentId, schoolAdminId, scan.rollNumber);
+        alreadyScanned = await isRollAlreadyScanned(
+          assessmentId,
+          schoolAdminId,
+          scan.rollNumber,
+          req.body?.section,
+        );
       }
       if (!alreadyScanned) {
         const student = await findStudentByRollNumber(schoolAdminId, scan.rollNumber);
@@ -2284,11 +2293,13 @@ export async function updateOmrSheetResult(req, res) {
     const body = req.body || {};
     if (body.rollNumber != null) {
       const nextRoll = normalizeOmrRoll(body.rollNumber);
+      const targetSection = String(body.section ?? sheet.section ?? '').trim().toUpperCase();
       if (nextRoll) {
         const duplicate = await OmrSheetResult.findOne({
           _id: { $ne: sheet._id },
           assessmentId: sheet.assessmentId,
           schoolAdminId: sheet.schoolAdminId,
+          section: targetSection || { $in: [null, ''] },
           status: { $in: ['pending', 'processed', 'manual'] },
           rollNumber: {
             $regex: new RegExp(`^${nextRoll.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),

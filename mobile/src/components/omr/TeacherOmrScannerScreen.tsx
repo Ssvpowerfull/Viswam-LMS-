@@ -428,6 +428,11 @@ export function TeacherOmrScannerScreen() {
       const rolls = [
         ...new Set(
           rows
+            .filter(
+              (r) =>
+                String(r.section || '').trim().toUpperCase() ===
+                String(section || '').trim().toUpperCase(),
+            )
             .map((r) => String(r.rollNumber || '').trim().toUpperCase())
             .filter(Boolean),
         ),
@@ -440,7 +445,7 @@ export function TeacherOmrScannerScreen() {
       setExistingScannedRolls([]);
       return [];
     }
-  }, [assessmentId]);
+  }, [assessmentId, section]);
 
   useEffect(() => {
     void refreshExistingScannedRolls();
@@ -1796,6 +1801,7 @@ export function TeacherOmrScannerScreen() {
         title={selectedAssessment?.name}
         onClose={() => setCameraOpen(false)}
         assessmentId={assessmentId || undefined}
+        section={section || undefined}
         onScanned={handleScanned}
         existingScannedRolls={existingScannedRolls}
         capturedRollNumbers={sheets.map((s) => s.rollNumber).filter(Boolean)}

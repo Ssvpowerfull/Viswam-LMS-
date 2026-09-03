@@ -535,6 +535,7 @@ function isLocalDevRequired(): string | null {
 export async function teacherProcessOmrSheet(opts: {
   uri: string;
   assessmentId?: string;
+  section?: string;
   manualQuad?: number[][];
 }): Promise<OmrScanResult> {
   const devError = isLocalDevRequired();
@@ -543,6 +544,7 @@ export async function teacherProcessOmrSheet(opts: {
     const token = await getToken();
     const form = new FormData();
     if (opts.assessmentId) form.append('assessmentId', opts.assessmentId);
+    if (opts.section) form.append('section', opts.section);
     if (opts.manualQuad?.length === 4) form.append('manualQuad', JSON.stringify(opts.manualQuad));
     form.append('sheet', { uri: opts.uri, name: 'sheet.jpg', type: 'image/jpeg' } as unknown as Blob);
 

@@ -29,6 +29,7 @@ export type { OmrScanResult };
 export function processDocument(opts: {
   uri: string;
   assessmentId?: string;
+  section?: string;
   manualQuad?: number[][];
 }): Promise<OmrScanResult> {
   return teacherProcessOmrSheet(opts);

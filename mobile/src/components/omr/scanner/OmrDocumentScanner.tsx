@@ -25,6 +25,7 @@ type Props = {
   title?: string;
   onClose: () => void;
   assessmentId?: string;
+  section?: string;
   onScanned: (result: OmrScanResult, uri: string) => void;
   capturedRollNumbers?: string[];
   existingScannedRolls?: string[];
@@ -47,6 +48,7 @@ export function OmrDocumentScanner({
   title,
   onClose,
   assessmentId,
+  section,
   onScanned,
   capturedRollNumbers,
   existingScannedRolls,
@@ -98,6 +100,7 @@ export function OmrDocumentScanner({
 
   const { runCapture, confirmCorrection } = useSheetProcessing({
     assessmentId,
+    section,
     capturedRollNumbers,
     existingScannedRolls,
     onScanned,

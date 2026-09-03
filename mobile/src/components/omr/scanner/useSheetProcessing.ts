@@ -64,6 +64,7 @@ function isRollTaken(roll: string, rolls: string[]): boolean {
 
 type Params = {
   assessmentId?: string;
+  section?: string;
   capturedRollNumbers?: string[];
   /** Rolls already submitted for this exam at this school. */
   existingScannedRolls?: string[];
@@ -79,6 +80,7 @@ type Params = {
 
 export function useSheetProcessing({
   assessmentId,
+  section,
   capturedRollNumbers,
   existingScannedRolls,
   onScanned,
@@ -231,7 +233,7 @@ export function useSheetProcessing({
       const started = Date.now();
       let result: OmrScanResult;
       try {
-        result = await processDocument({ uri, assessmentId, manualQuad });
+        result = await processDocument({ uri, assessmentId, section, manualQuad });
       } catch (e) {
         // eslint-disable-next-line no-console
         console.log(
@@ -276,7 +278,7 @@ export function useSheetProcessing({
       // Dimension logging is diagnostic only and must not block the UI.
       void logCorrection(previewUri, Boolean(result.correctedImageUrl));
     },
-    [assessmentId, dispatch, isCancelled],
+    [assessmentId, dispatch, isCancelled, section],
   );
 
   /** Teacher tapped "Scan Sheet" on the corrected-preview screen — commits

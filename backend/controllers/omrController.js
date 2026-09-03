@@ -495,6 +495,20 @@ export async function createOmrAssessment(req, res) {
       : [];
 
     const publish = Boolean(body.publish);
+    if (publish) {
+      const sheetTestName = normalizeTestNameLabel(body.testName);
+      const sheetProgram = normalizeProgramLabel(body.program);
+      if (!sheetTestName) {
+        return res.status(400).json({
+          message: 'Sheet Test Name bubble is required to publish (needed for Test reports)',
+        });
+      }
+      if (!sheetProgram) {
+        return res.status(400).json({
+          message: 'Sheet Program bubble is required to publish (needed for Test reports)',
+        });
+      }
+    }
 
     const doc = await OmrAssessment.create({
       name,
@@ -617,6 +631,24 @@ export async function updateOmrAssessment(req, res) {
     const willPublish = body.status === 'published' || body.publish === true;
 
     if (willPublish) {
+      const sheetTestName =
+        body.testName != null
+          ? normalizeTestNameLabel(body.testName)
+          : normalizeTestNameLabel(doc.testName) || String(doc.testName || '').trim() || null;
+      const sheetProgram =
+        body.program != null
+          ? normalizeProgramLabel(body.program)
+          : normalizeProgramLabel(doc.program) || String(doc.program || '').trim() || null;
+      if (!sheetTestName) {
+        return res.status(400).json({
+          message: 'Sheet Test Name bubble is required to publish (needed for Test reports)',
+        });
+      }
+      if (!sheetProgram) {
+        return res.status(400).json({
+          message: 'Sheet Program bubble is required to publish (needed for Test reports)',
+        });
+      }
       doc.status = 'published';
       doc.publishedAt = doc.publishedAt || new Date();
     } else if (body.status === 'draft' || body.status === 'closed') {
@@ -1209,19 +1241,31 @@ async function findStudentByRollNumber(schoolAdminId, rollNumber) {
 }
 
 /**
- * Groups single-subject OmrAssessments that belong to the same physical test
- * sheet (matching testName + program + classNumber bubbles) so their results
- * can be merged into one combined report row per student. Assessments with
- * no testName are left out — there's nothing to combine them under.
+ * Groups OmrAssessments that belong to the same physical test
+ * (Test Name + Program + Class + Stream) so subject papers for one stream
+ * combine into one report. Different streams (MPC vs MBIPC, etc.) stay as
+ * separate report cards — otherwise later streams look "missing".
+ *
+ * Papers without a Sheet Test Name bubble still appear as single-paper
+ * report groups (keyed by assessment id).
  */
 function groupAssessmentsForTestReport(assessments) {
   const groups = new Map();
   for (const a of assessments) {
-    const testName = String(a.testName || '').trim();
-    if (!testName) continue;
+    const bubbleTestName = String(a.testName || '').trim();
     const program = String(a.program || '').trim();
     const classNumber = String(a.classNumber || '').trim();
-    const key = `${testName}::${program}::${classNumber}`;
+    const stream = String(a.stream || '').trim().toUpperCase();
+    let key;
+    let testName;
+    if (bubbleTestName) {
+      key = `${bubbleTestName}::${program}::${classNumber}::${stream}`;
+      testName = bubbleTestName;
+    } else {
+      const id = String(a._id);
+      key = `paper::${id}`;
+      testName = String(a.examName || a.name || 'Untitled paper').trim() || id;
+    }
     if (!groups.has(key)) {
       groups.set(key, {
         key,
@@ -1229,6 +1273,7 @@ function groupAssessmentsForTestReport(assessments) {
         testName,
         program,
         classNumber,
+        stream,
         examDate: a.examDate || null,
         subjects: [],
         assessments: [],
@@ -1244,8 +1289,40 @@ function groupAssessmentsForTestReport(assessments) {
     }
   }
   return [...groups.values()].sort(
-    (a, b) => new Date(b.examDate || 0) - new Date(a.examDate || 0) || a.testName.localeCompare(b.testName),
+    (a, b) =>
+      new Date(b.examDate || 0) - new Date(a.examDate || 0) ||
+      a.testName.localeCompare(b.testName) ||
+      String(a.stream || '').localeCompare(String(b.stream || '')),
   );
+}
+
+function findTestReportGroup(groups, query = {}) {
+  const key = String(query.key || '').trim();
+  if (key) {
+    const byKey = groups.find((g) => g.key === key);
+    if (byKey) return byKey;
+  }
+  const testName = String(query.testName || '').trim();
+  const program = String(query.program || '').trim();
+  const classNumber = String(query.classNumber || '').trim();
+  const stream = String(query.stream || '').trim().toUpperCase();
+  if (!testName) return null;
+  const exact = groups.find(
+    (g) =>
+      g.testName === testName &&
+      g.program === program &&
+      g.classNumber === classNumber &&
+      String(g.stream || '').toUpperCase() === stream,
+  );
+  if (exact) return exact;
+  // Legacy clients that omit stream: only match when a single group fits.
+  if (!stream) {
+    const loose = groups.filter(
+      (g) => g.testName === testName && g.program === program && g.classNumber === classNumber,
+    );
+    if (loose.length === 1) return loose[0];
+  }
+  return null;
 }
 
 /**
@@ -1378,6 +1455,7 @@ function serializeTestReportGroup(group) {
     testName: group.testName,
     program: group.program,
     classNumber: group.classNumber,
+    stream: group.stream || '',
     examDate: group.examDate,
     subjects: group.subjects,
     assessmentIds: group.assessments.map((a) => String(a._id)),
@@ -1400,16 +1478,14 @@ export async function getTeacherOmrTestReport(req, res) {
     const { schoolAdminId, assessments } = await loadTeacherVisibleAssessments(req);
     if (!schoolAdminId) return res.status(403).json({ message: 'School not linked to teacher' });
 
-    const testName = String(req.query.testName || '').trim();
-    const program = String(req.query.program || '').trim();
-    const classNumber = String(req.query.classNumber || '').trim();
-    if (!testName) return res.status(400).json({ message: 'testName required' });
-
     const groups = groupAssessmentsForTestReport(assessments);
-    const group = groups.find(
-      (g) => g.testName === testName && g.program === program && g.classNumber === classNumber,
-    );
-    if (!group) return res.status(404).json({ message: 'Test report not found' });
+    const group = findTestReportGroup(groups, req.query);
+    if (!group) {
+      if (!String(req.query.testName || '').trim() && !String(req.query.key || '').trim()) {
+        return res.status(400).json({ message: 'testName or key required' });
+      }
+      return res.status(404).json({ message: 'Test report not found' });
+    }
 
     const assessmentIds = group.assessments.map((a) => a._id);
     const sheets = await OmrSheetResult.find({
@@ -1446,16 +1522,14 @@ export async function getAdminOmrTestReport(req, res) {
   try {
     const { schoolAdminId, assessments } = await loadAdminVisibleAssessments(req);
 
-    const testName = String(req.query.testName || '').trim();
-    const program = String(req.query.program || '').trim();
-    const classNumber = String(req.query.classNumber || '').trim();
-    if (!testName) return res.status(400).json({ message: 'testName required' });
-
     const groups = groupAssessmentsForTestReport(assessments);
-    const group = groups.find(
-      (g) => g.testName === testName && g.program === program && g.classNumber === classNumber,
-    );
-    if (!group) return res.status(404).json({ message: 'Test report not found' });
+    const group = findTestReportGroup(groups, req.query);
+    if (!group) {
+      if (!String(req.query.testName || '').trim() && !String(req.query.key || '').trim()) {
+        return res.status(400).json({ message: 'testName or key required' });
+      }
+      return res.status(404).json({ message: 'Test report not found' });
+    }
 
     const assessmentIds = group.assessments.map((a) => a._id);
     const sheets = await OmrSheetResult.find({
@@ -1477,10 +1551,11 @@ export async function getAdminOmrTestReport(req, res) {
   }
 }
 
-/** Every published/closed paper — the super admin is not gated by a school
- * licence, so the cross-school report covers the whole catalogue. */
+/** Full catalogue for super admin test reports (including drafts) so papers
+ * visible under Assignments also appear here — school-scoped admin/teacher
+ * lists stay published/closed only. */
 async function loadSuperAdminVisibleAssessments() {
-  return OmrAssessment.find({ status: { $in: ['published', 'closed'] } })
+  return OmrAssessment.find({ status: { $in: ['draft', 'published', 'closed'] } })
     .sort({ examDate: -1, updatedAt: -1 })
     .lean();
 }
@@ -1497,33 +1572,58 @@ export async function listOmrTestReports(req, res) {
 }
 
 /**
- * Cross-school consolidated report for one test (testName + program + class):
- * one row per student with School Code, School Name, Roll Number, subject-wise
- * marks, Total, School Rank and State Rank. Ranks are always computed over
- * every school's sheets first, so narrowing to one school with `schoolAdminId`
- * still shows that school's true standing state-wide.
+ * Cross-school consolidated report for one test (testName + program + class + stream).
+ * When `assessmentIds` is provided, only those assignment papers are included —
+ * so a stream report never pulls sibling streams from the same class test.
  */
 export async function getOmrTestReport(req, res) {
   try {
-    const testName = String(req.query.testName || '').trim();
-    const program = String(req.query.program || '').trim();
-    const classNumber = String(req.query.classNumber || '').trim();
-    if (!testName) return res.status(400).json({ message: 'testName required' });
+    const streamFilter = String(req.query.stream || '').trim().toUpperCase();
+    const idList = String(req.query.assessmentIds || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((id) => oid(id))
+      .filter(Boolean);
 
-    const assessments = await loadSuperAdminVisibleAssessments();
-    const groups = groupAssessmentsForTestReport(assessments);
-    const group = groups.find(
-      (g) => g.testName === testName && g.program === program && g.classNumber === classNumber,
-    );
-    if (!group) return res.status(404).json({ message: 'Test report not found' });
+    let papers = [];
+    let groupMeta = null;
+
+    if (idList.length) {
+      papers = await OmrAssessment.find({ _id: { $in: idList } }).lean();
+      if (streamFilter) {
+        papers = papers.filter((a) => String(a.stream || '').trim().toUpperCase() === streamFilter);
+      }
+      if (!papers.length) return res.status(404).json({ message: 'Test report not found' });
+      const grouped = groupAssessmentsForTestReport(papers);
+      groupMeta = grouped[0] || null;
+    } else {
+      const assessments = await loadSuperAdminVisibleAssessments();
+      const groups = groupAssessmentsForTestReport(assessments);
+      const group = findTestReportGroup(groups, req.query);
+      if (!group) {
+        if (!String(req.query.testName || '').trim() && !String(req.query.key || '').trim()) {
+          return res.status(400).json({ message: 'testName or key required' });
+        }
+        return res.status(404).json({ message: 'Test report not found' });
+      }
+      papers = group.assessments;
+      if (streamFilter) {
+        papers = papers.filter((a) => String(a.stream || '').trim().toUpperCase() === streamFilter);
+      }
+      if (!papers.length) return res.status(404).json({ message: 'Test report not found' });
+      groupMeta = { ...group, assessments: papers };
+    }
+
+    if (!groupMeta) return res.status(404).json({ message: 'Test report not found' });
 
     const sheets = await OmrSheetResult.find({
-      assessmentId: { $in: group.assessments.map((a) => a._id) },
+      assessmentId: { $in: papers.map((a) => a._id) },
       status: { $in: ['processed', 'manual'] },
     }).lean();
 
     const schoolProfiles = await resolveSchoolProfiles(sheets);
-    const allRows = buildTestReportRows(group.assessments, sheets, schoolProfiles);
+    const allRows = buildTestReportRows(papers, sheets, schoolProfiles);
 
     const schools = [...schoolProfiles.entries()]
       .map(([schoolAdminId, profile]) => ({
@@ -1538,7 +1638,13 @@ export async function getOmrTestReport(req, res) {
     const schoolFilter = String(req.query.schoolAdminId || '').trim();
     const rows = schoolFilter ? allRows.filter((r) => r.schoolAdminId === schoolFilter) : allRows;
 
-    return res.json({ data: { ...serializeTestReportGroup(group), schools, rows } });
+    return res.json({
+      data: {
+        ...serializeTestReportGroup({ ...groupMeta, assessments: papers }),
+        schools,
+        rows,
+      },
+    });
   } catch (err) {
     console.error('getOmrTestReport', err);
     return res.status(500).json({ message: 'Failed to load test report' });

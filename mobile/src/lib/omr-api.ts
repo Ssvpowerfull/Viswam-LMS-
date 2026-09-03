@@ -273,6 +273,8 @@ export type OmrTestReportGroup = {
   testName: string;
   program: string;
   classNumber: string;
+  /** Academic stream code (MPC, MBIPC, …) — part of the report identity. */
+  stream?: string;
   examDate?: string | null;
   subjects: string[];
   assessmentIds: string[];
@@ -453,13 +455,16 @@ export async function saListOmrTestReports(): Promise<OmrTestReportGroup[]> {
 }
 
 export async function saGetOmrTestReport(
-  group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>,
+  group: Pick<OmrTestReportGroup, 'key' | 'testName' | 'program' | 'classNumber' | 'stream' | 'assessmentIds'>,
   opts: { schoolAdminId?: string } = {},
 ): Promise<OmrTestReport> {
   const q = new URLSearchParams();
+  if (group.key) q.set('key', group.key);
   q.set('testName', group.testName);
   q.set('program', group.program || '');
   q.set('classNumber', group.classNumber || '');
+  q.set('stream', group.stream || '');
+  if (group.assessmentIds?.length) q.set('assessmentIds', group.assessmentIds.join(','));
   if (opts.schoolAdminId) q.set('schoolAdminId', opts.schoolAdminId);
   const res = await saFetch<OmrTestReport>(`${SA}/omr/test-report?${q.toString()}`);
   if (!res.ok || !res.data) throw new Error(res.message || 'Failed to load test report');
@@ -883,11 +888,15 @@ export async function adminGetOmrSchoolSummary(): Promise<OmrSchoolSummary> {
   };
 }
 
-function testReportQuery(group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>): string {
+function testReportQuery(
+  group: Pick<OmrTestReportGroup, 'key' | 'testName' | 'program' | 'classNumber' | 'stream'>,
+): string {
   const q = new URLSearchParams();
+  if (group.key) q.set('key', group.key);
   q.set('testName', group.testName);
   q.set('program', group.program || '');
   q.set('classNumber', group.classNumber || '');
+  q.set('stream', group.stream || '');
   return `?${q.toString()}`;
 }
 
@@ -898,7 +907,7 @@ export async function teacherListOmrTestReports(): Promise<OmrTestReportGroup[]>
 }
 
 export async function teacherGetOmrTestReport(
-  group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>,
+  group: Pick<OmrTestReportGroup, 'key' | 'testName' | 'program' | 'classNumber' | 'stream'>,
 ): Promise<OmrTestReport> {
   const res = await apiFetch(`/api/teacher/omr/test-report${testReportQuery(group)}`);
   if (!res.ok) throw new Error(res.message || 'Failed to load test report');
@@ -914,7 +923,7 @@ export async function adminListOmrTestReports(): Promise<OmrTestReportGroup[]> {
 }
 
 export async function adminGetOmrTestReport(
-  group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>,
+  group: Pick<OmrTestReportGroup, 'key' | 'testName' | 'program' | 'classNumber' | 'stream'>,
 ): Promise<OmrTestReport> {
   const res = await apiFetch(`/api/admin/omr/test-report${testReportQuery(group)}`);
   if (!res.ok) throw new Error(res.message || 'Failed to load test report');

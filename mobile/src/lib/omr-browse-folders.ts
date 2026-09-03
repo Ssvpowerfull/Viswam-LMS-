@@ -154,5 +154,193 @@ export function reportGroupsInTestClass(
       const cn = String(row.classNumber || '').trim() || '—';
       return tn === testName && cn === classNumber;
     })
-    .sort((a, b) => String(a.program || '').localeCompare(String(b.program || '')));
+    .sort(
+      (a, b) =>
+        String(a.program || '').localeCompare(String(b.program || '')) ||
+        String(a.stream || '').localeCompare(String(b.stream || '')),
+    );
+}
+
+export type OmrProgramReportFolder = {
+  program: string;
+  reportCount: number;
+  paperCount: number;
+  streams: string[];
+};
+
+/** Build report cards from the assignment list — keyed by Test Name + Program +
+ * Class + Stream so MPC / MBIPC / M never collapse into one card. */
+export function buildOmrTestReportGroupsFromAssessments(
+  rows: OmrAssessment[],
+): OmrTestReportGroup[] {
+  const groups = new Map<string, OmrTestReportGroup & { subjectSet: Set<string> }>();
+
+  for (const a of rows) {
+    const bubbleTestName = String(a.testName || '').trim();
+    const program = String(a.program || '').trim();
+    const classNumber = String(a.classNumber || '').trim();
+    const stream = String(a.stream || '').trim().toUpperCase();
+    const id = String(a.id || (a as { _id?: string })._id || '').trim();
+    if (!id && !bubbleTestName) continue;
+
+    const key = bubbleTestName
+      ? `${bubbleTestName}::${program}::${classNumber}::${stream}`
+      : `paper::${id || bubbleTestName}`;
+    const testName =
+      bubbleTestName || String(a.examName || a.name || 'Untitled paper').trim() || id;
+
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key,
+        name: String(a.name || '').trim() || testName,
+        testName,
+        program,
+        classNumber,
+        stream,
+        examDate: a.examDate || null,
+        subjects: [],
+        assessmentIds: [],
+        subjectSet: new Set(),
+      });
+    }
+    const group = groups.get(key)!;
+    if (id && !group.assessmentIds.includes(id)) group.assessmentIds.push(id);
+    const paperSubject = String(a.subject || stream || '').trim();
+    if (paperSubject) group.subjectSet.add(paperSubject);
+    if (a.examDate && (!group.examDate || new Date(a.examDate) < new Date(group.examDate))) {
+      group.examDate = a.examDate;
+    }
+  }
+
+  return [...groups.values()]
+    .map(({ subjectSet, ...group }) => ({
+      ...group,
+      subjects: [...subjectSet],
+    }))
+    .sort(
+      (a, b) =>
+        new Date(b.examDate || 0).getTime() - new Date(a.examDate || 0).getTime() ||
+        a.testName.localeCompare(b.testName) ||
+        a.program.localeCompare(b.program) ||
+        String(a.stream || '').localeCompare(String(b.stream || '')),
+    );
+}
+
+export function listOmrProgramFoldersFromReportGroups(
+  rows: OmrTestReportGroup[],
+): OmrProgramReportFolder[] {
+  const map = new Map<string, { reportCount: number; papers: Set<string>; streams: Set<string> }>();
+  for (const row of rows) {
+    const program = String(row.program || '').trim() || 'No program';
+    const entry = map.get(program) || {
+      reportCount: 0,
+      papers: new Set<string>(),
+      streams: new Set<string>(),
+    };
+    entry.reportCount += 1;
+    for (const id of row.assessmentIds || []) entry.papers.add(id);
+    if (row.stream) entry.streams.add(String(row.stream).toUpperCase());
+    map.set(program, entry);
+  }
+  return [...map.entries()]
+    .map(([program, v]) => ({
+      program,
+      reportCount: v.reportCount,
+      paperCount: v.papers.size,
+      streams: [...v.streams].sort(),
+    }))
+    .sort((a, b) => a.program.localeCompare(b.program));
+}
+
+export function reportGroupsForProgram(
+  rows: OmrTestReportGroup[],
+  program: string,
+): OmrTestReportGroup[] {
+  const target = String(program || '').trim() || 'No program';
+  return rows
+    .filter((row) => (String(row.program || '').trim() || 'No program') === target)
+    .sort(
+      (a, b) =>
+        classSortKey(a.classNumber) - classSortKey(b.classNumber) ||
+        String(a.stream || '').localeCompare(String(b.stream || '')) ||
+        a.testName.localeCompare(b.testName),
+    );
+}
+
+export function mergeOmrTestReportGroups(
+  localGroups: OmrTestReportGroup[],
+  apiGroups: OmrTestReportGroup[],
+): OmrTestReportGroup[] {
+  // Assignments list is the catalogue — enrich matching API rows, never append
+  // legacy API groups that collapsed multiple streams into one card.
+  const byKey = new Map(apiGroups.map((g) => [g.key, g]));
+  return localGroups.map((g) => {
+    const api = byKey.get(g.key);
+    if (!api) return g;
+    return {
+      ...g,
+      ...api,
+      stream: api.stream || g.stream || '',
+      subjects: api.subjects?.length ? api.subjects : g.subjects,
+      assessmentIds: g.assessmentIds?.length ? g.assessmentIds : api.assessmentIds,
+    };
+  });
+}
+
+export type OmrStreamReportFolder = {
+  stream: string;
+  label: string;
+  reportCount: number;
+  paperCount: number;
+  programs: string[];
+};
+
+export function listOmrStreamFoldersFromReportGroups(
+  rows: OmrTestReportGroup[],
+): OmrStreamReportFolder[] {
+  const map = new Map<
+    string,
+    { reportCount: number; papers: Set<string>; programs: Set<string> }
+  >();
+  for (const row of rows) {
+    const stream = String(row.stream || '').trim().toUpperCase() || 'NO_STREAM';
+    const entry = map.get(stream) || {
+      reportCount: 0,
+      papers: new Set<string>(),
+      programs: new Set<string>(),
+    };
+    entry.reportCount += 1;
+    for (const id of row.assessmentIds || []) entry.papers.add(id);
+    const program = String(row.program || '').trim();
+    if (program) entry.programs.add(program);
+    map.set(stream, entry);
+  }
+  return [...map.entries()]
+    .map(([stream, v]) => ({
+      stream,
+      label: stream === 'NO_STREAM' ? 'No stream' : stream,
+      reportCount: v.reportCount,
+      paperCount: v.papers.size,
+      programs: [...v.programs].sort(),
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+export function reportGroupsForStream(
+  rows: OmrTestReportGroup[],
+  stream: string,
+): OmrTestReportGroup[] {
+  const target = String(stream || '').trim().toUpperCase();
+  const wantEmpty = !target || target === 'NO_STREAM';
+  return rows
+    .filter((row) => {
+      const s = String(row.stream || '').trim().toUpperCase();
+      return wantEmpty ? !s : s === target;
+    })
+    .sort(
+      (a, b) =>
+        String(a.program || '').localeCompare(String(b.program || '')) ||
+        classSortKey(a.classNumber) - classSortKey(b.classNumber) ||
+        a.testName.localeCompare(b.testName),
+    );
 }

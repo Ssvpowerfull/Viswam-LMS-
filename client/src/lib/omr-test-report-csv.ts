@@ -31,6 +31,7 @@ export function buildOmrTestReportCsv(report: OmrTestReport): string {
     csvRow(['Assessment:', report.name]),
     csvRow(['Test Name:', report.testName]),
     csvRow(['Program:', report.program]),
+    csvRow(['Stream:', report.stream || '']),
     csvRow(['Class:', report.classNumber]),
     '',
     csvRow([
@@ -74,7 +75,7 @@ export function buildOmrTestReportCsv(report: OmrTestReport): string {
 }
 
 export function omrTestReportCsvFilename(report: OmrTestReport): string {
-  const base = report.name || [report.testName, report.program, report.classNumber].filter(Boolean).join('-');
+  const base = report.name || [report.testName, report.program, report.stream, report.classNumber].filter(Boolean).join('-');
   return `${(base || 'test-report').replace(/[^a-z0-9-]+/gi, '_')}.csv`;
 }
 

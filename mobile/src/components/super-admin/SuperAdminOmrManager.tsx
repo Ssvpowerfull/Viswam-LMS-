@@ -53,6 +53,12 @@ import {
   normalizeAcademicStream,
 } from '@/src/lib/academic-streams';
 import { isOpenAccessProduct, normalizeProductGroup } from '@/src/lib/product-groups';
+import {
+  buildOmrTestReportGroupsFromAssessments,
+  listOmrStreamFoldersFromReportGroups,
+  mergeOmrTestReportGroups,
+  reportGroupsForStream,
+} from '@/src/lib/omr-browse-folders';
 
 function assignmentTagFromRow(row: OmrAssessment): string {
   const stream = normalizeAcademicStream(row.stream);
@@ -211,6 +217,7 @@ export function SuperAdminOmrManager() {
   const [schoolBoardLoading, setSchoolBoardLoading] = useState(false);
   const [schoolBoardLoaded, setSchoolBoardLoaded] = useState(false);
   const [reportGroups, setReportGroups] = useState<OmrTestReportGroup[]>([]);
+  const [reportStream, setReportStream] = useState<string | null>(null);
   const [reportGroup, setReportGroup] = useState<OmrTestReportGroup | null>(null);
   const [report, setReport] = useState<OmrTestReport | null>(null);
   const [reportSchool, setReportSchool] = useState<string>(ALL_SCHOOLS);
@@ -291,6 +298,10 @@ export function SuperAdminOmrManager() {
         setMode('reports');
         return true;
       }
+      if (mode === 'reports' && reportStream) {
+        setReportStream(null);
+        return true;
+      }
       if (mode === 'create' || mode === 'detail' || mode === 'results' || mode === 'reports') {
         setMode('list');
         setSelected(null);
@@ -302,7 +313,7 @@ export function SuperAdminOmrManager() {
       return false;
     });
     return () => sub.remove();
-  }, [detailSheet, editDraft, mode]);
+  }, [detailSheet, editDraft, mode, reportStream]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -658,7 +669,15 @@ export function SuperAdminOmrManager() {
   const openReports = async () => {
     setBusy(true);
     try {
-      setReportGroups(await saListOmrTestReports());
+      let list = rows;
+      if (!list.length) {
+        list = await saListOmrAssessments();
+        setRows(list);
+      }
+      const localGroups = buildOmrTestReportGroupsFromAssessments(list);
+      const apiGroups = await saListOmrTestReports().catch(() => [] as OmrTestReportGroup[]);
+      setReportGroups(mergeOmrTestReportGroups(localGroups, apiGroups));
+      setReportStream(null);
       setMode('reports');
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'Failed to load test reports');
@@ -975,26 +994,65 @@ export function SuperAdminOmrManager() {
         </View>
       ) : mode === 'reports' ? (
         <View>
-          <SaButton label="Back" variant="outline" onPress={() => setMode('list')} />
+          <SaButton
+            label={reportStream ? 'All streams' : 'Back'}
+            variant="outline"
+            onPress={() => {
+              if (reportStream) setReportStream(null);
+              else setMode('list');
+            }}
+          />
+          <View style={{ height: 12 }} />
+          <Text style={styles.meta}>
+            From your assignments only — {reportGroups.length} stream reports
+          </Text>
           <View style={{ height: 12 }} />
           {busy ? (
             <ActivityIndicator color={colors.navy} style={{ marginTop: 20 }} />
           ) : reportGroups.length === 0 ? (
             <Text style={styles.meta}>
-              No test reports yet. Publish papers with a Test Name and scan sheets against them.
+              No test reports yet. Create OMR assignments with a stream — each stream appears here.
             </Text>
+          ) : !reportStream ? (
+            listOmrStreamFoldersFromReportGroups(reportGroups).map((folder) => (
+              <Pressable
+                key={folder.stream}
+                style={styles.row}
+                onPress={() => setReportStream(folder.stream)}
+              >
+                <Text style={styles.cardTitle}>
+                  {folder.stream === 'NO_STREAM'
+                    ? 'No stream'
+                    : academicStreamLabel(folder.stream)}
+                </Text>
+                <Text style={styles.meta}>
+                  {folder.reportCount} report{folder.reportCount === 1 ? '' : 's'} ·{' '}
+                  {folder.paperCount} assignment{folder.paperCount === 1 ? '' : 's'}
+                  {folder.programs.length ? ` · ${folder.programs.join(', ')}` : ''}
+                </Text>
+              </Pressable>
+            ))
           ) : (
-            reportGroups.map((group) => (
+            reportGroupsForStream(reportGroups, reportStream).map((group) => (
               <Pressable key={group.key} style={styles.row} onPress={() => void openReport(group)}>
                 <Text style={styles.cardTitle}>{group.name}</Text>
                 <Text style={styles.meta}>
                   {group.testName}
                   {group.program ? ` · ${group.program}` : ''} · Class {group.classNumber}
+                  {group.stream ? ` · ${academicStreamLabel(group.stream)}` : ''}
                 </Text>
                 <Text style={styles.meta}>
-                  {group.subjects.join(' · ') || 'No subjects'} · {group.assessmentIds.length} paper
+                  {group.assessmentIds.length} assignment
                   {group.assessmentIds.length === 1 ? '' : 's'}
+                  {group.subjects.length ? ` · ${group.subjects.join(' · ')}` : ''}
                 </Text>
+                {rows
+                  .filter((r) => group.assessmentIds.includes(r.id))
+                  .map((r) => (
+                    <Text key={r.id} style={styles.meta}>
+                      · {r.name}
+                    </Text>
+                  ))}
               </Pressable>
             ))
           )}

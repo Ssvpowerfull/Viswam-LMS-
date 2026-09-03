@@ -588,7 +588,7 @@ export function OmrResultsHub({
             <VdListRow
               key={g.key}
               title={g.name}
-              subtitle={[g.classNumber ? `Class ${g.classNumber}` : null, g.program, g.subjects.join(", ")]
+              subtitle={[g.classNumber ? `Class ${g.classNumber}` : null, g.program, g.stream, g.subjects.join(", ")]
                 .filter(Boolean)
                 .join(" · ")}
               onClick={() => void openReport(g)}

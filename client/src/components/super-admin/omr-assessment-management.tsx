@@ -10,6 +10,7 @@ import {
 import {
   Download,
   FileSpreadsheet,
+  Folder,
   Loader2,
   Pencil,
   Plus,
@@ -77,6 +78,12 @@ import {
   normalizeAcademicStream,
 } from '@/lib/academic-streams';
 import { isOpenAccessProduct, normalizeProductGroup } from '@/lib/product-groups';
+import {
+  buildOmrTestReportGroupsFromAssessments,
+  listOmrStreamFoldersFromReportGroups,
+  mergeOmrTestReportGroups,
+  reportGroupsForStream,
+} from '@/lib/omr-browse-folders';
 
 type Mode = 'list' | 'form' | 'results' | 'reports' | 'report';
 
@@ -183,6 +190,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
   const [sheetZoom, setSheetZoom] = useState(100);
   const [deletingSheetId, setDeletingSheetId] = useState('');
   const [reportGroups, setReportGroups] = useState<OmrTestReportGroup[]>([]);
+  const [reportStream, setReportStream] = useState<string | null>(null);
   const [reportGroup, setReportGroup] = useState<OmrTestReportGroup | null>(null);
   const [report, setReport] = useState<OmrTestReport | null>(null);
   const [reportSchool, setReportSchool] = useState<string>(ALL_SCHOOLS);
@@ -201,12 +209,16 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
   // host's back bar used to jump straight out to the modules home from a
   // report, throwing away the list and the reports screen behind it.
   const goBack = useCallback(() => {
+    if (modeRef.current === 'reports' && reportStream) {
+      setReportStream(null);
+      return true;
+    }
     const parent = MODE_PARENT[modeRef.current];
     if (!parent) return false;
     if (modeRef.current === 'form') setPendingPaperFile(null);
     setMode(parent);
     return true;
-  }, [setMode]);
+  }, [reportStream, setMode]);
   useImperativeHandle(ref, () => ({ goBack }), [goBack]);
 
   const productGroupsForSelect = useMemo(() => {
@@ -460,7 +472,17 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
   const openReports = async () => {
     setBusy(true);
     try {
-      setReportGroups(await saListOmrTestReports());
+      let list = rows;
+      if (!list.length) {
+        list = await saListOmrAssessments();
+        setRows(list);
+      }
+      // Reports come only from the Assignments list, split by stream — never
+      // from a legacy API payload that merged MPC + MBIPC into one card.
+      const localGroups = buildOmrTestReportGroupsFromAssessments(list);
+      const apiGroups = await saListOmrTestReports().catch(() => [] as OmrTestReportGroup[]);
+      setReportGroups(mergeOmrTestReportGroups(localGroups, apiGroups));
+      setReportStream(null);
       setMode('reports');
     } catch (e) {
       failToast('Test reports failed', e, 'Could not load test reports');
@@ -958,19 +980,30 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
   }
 
   if (mode === 'reports') {
+    const streamFolders = listOmrStreamFoldersFromReportGroups(reportGroups);
+    const visibleGroups = reportStream
+      ? reportGroupsForStream(reportGroups, reportStream)
+      : [];
     return (
       <div className="space-y-4 p-1">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold text-slate-900">Test reports</h2>
             <p className="text-sm text-slate-500">
-              Consolidated cross-school report per test — subject-wise marks, total, school rank
-              and national rank.
+              Built from your Assignments only — pick a stream to see that stream&apos;s reports
+              ({reportGroups.length} total).
             </p>
           </div>
-          <Button variant="outline" onClick={() => setMode('list')}>
-            Back to list
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {reportStream ? (
+              <Button variant="outline" onClick={() => setReportStream(null)}>
+                All streams
+              </Button>
+            ) : null}
+            <Button variant="outline" onClick={() => setMode('list')}>
+              Back to list
+            </Button>
+          </div>
         </div>
         {busy ? (
           <div className="flex items-center justify-center py-16 text-slate-500">
@@ -979,20 +1012,50 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
           </div>
         ) : reportGroups.length === 0 ? (
           <p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-500">
-            No test reports yet. Publish papers with a Test Name and scan sheets against them.
+            No test reports yet. Create OMR assignments with a stream — each stream appears here.
           </p>
+        ) : !reportStream ? (
+          <div className="space-y-3">
+            {streamFolders.map((folder) => (
+              <button
+                key={folder.stream}
+                type="button"
+                className="flex w-full items-start gap-3 rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:border-slate-300"
+                onClick={() => setReportStream(folder.stream)}
+              >
+                <Folder className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-slate-900">
+                    {folder.stream === 'NO_STREAM'
+                      ? 'No stream'
+                      : academicStreamLabel(folder.stream)}
+                  </p>
+                  <p className="text-sm text-slate-500">
+                    {folder.reportCount} report{folder.reportCount === 1 ? '' : 's'} ·{' '}
+                    {folder.paperCount} assignment{folder.paperCount === 1 ? '' : 's'}
+                    {folder.programs.length ? ` · ${folder.programs.join(', ')}` : ''}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
         ) : (
           <div className="space-y-3">
-            {reportGroups.map((group) => (
+            <p className="text-sm font-semibold text-slate-700">
+              {reportStream === 'NO_STREAM' ? 'No stream' : academicStreamLabel(reportStream)}
+            </p>
+            {visibleGroups.map((group) => (
               <div key={group.key} className="rounded-2xl border bg-white p-4 shadow-sm">
                 <p className="font-bold text-slate-900">{group.name}</p>
                 <p className="text-sm text-slate-500">
                   {group.testName}
                   {group.program ? ` · ${group.program}` : ''} · Class {group.classNumber}
+                  {group.stream ? ` · ${academicStreamLabel(group.stream)}` : ''}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  {group.subjects.join(' · ') || 'No subjects'} · {group.assessmentIds.length} paper
+                  {group.assessmentIds.length} assignment
                   {group.assessmentIds.length === 1 ? '' : 's'}
+                  {group.subjects.length ? ` · ${group.subjects.join(' · ')}` : ''}
                 </p>
                 <div className="mt-3">
                   <Button size="sm" onClick={() => void openReport(group)}>
@@ -1017,8 +1080,9 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
             <h2 className="text-xl font-bold text-slate-900">{report?.name || 'Test report'}</h2>
             <p className="text-sm text-slate-500">
               {report?.testName}
-              {report?.program ? ` · ${report.program}` : ''} · Class {report?.classNumber} —
-              subject-wise marks with school and national ranks
+              {report?.program ? ` · ${report.program}` : ''} · Class {report?.classNumber}
+              {report?.stream ? ` · ${academicStreamLabel(report.stream)}` : ''} — subject-wise
+              marks with school and national ranks
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1305,7 +1369,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
           </p>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>Sheet Program bubble</Label>
+              <Label>Sheet Program bubble (required for Test reports)</Label>
               <Select
                 value={form.program || undefined}
                 onValueChange={(program) => setForm({ ...form, program })}
@@ -1323,7 +1387,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Sheet Test Name bubble</Label>
+              <Label>Sheet Test Name bubble (required for Test reports)</Label>
               <Select
                 value={form.testName || undefined}
                 onValueChange={(testName) => setForm({ ...form, testName })}
@@ -1574,6 +1638,11 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                       : ''}{' '}
                   · Class {row.classNumber}
                   {row.examName ? ` · ${row.examName}` : ''}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {row.testName || row.program
+                    ? `Sheet: ${[row.testName, row.program].filter(Boolean).join(' · ')}`
+                    : 'Sheet Test Name not set — appears as its own test report'}
                 </p>
                 <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-emerald-700">
                   {row.status}

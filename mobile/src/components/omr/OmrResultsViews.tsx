@@ -763,6 +763,7 @@ function TestReportGroupCard({ row, onPress }: { row: OmrTestReportGroup; onPres
             {[
               row.classNumber ? `Class ${row.classNumber}` : null,
               row.program || null,
+              row.stream || null,
               row.subjects.join(', '),
             ]
               .filter(Boolean)

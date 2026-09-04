@@ -231,6 +231,33 @@ function absoluteUploadUrl(req, stored) {
   return `${proto}://${host}${pathPart}`;
 }
 
+function parseJsonList(raw) {
+  try {
+    if (!raw) return [];
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Reuse a path already written by /process — never accept an arbitrary URL. */
+function storedOmrUploadPath(value) {
+  if (value == null) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+  let pathname = raw;
+  try {
+    if (/^https?:\/\//i.test(raw)) pathname = new URL(raw).pathname;
+  } catch {
+    return null;
+  }
+  const rel = (pathname.startsWith('/') ? pathname : `/${pathname}`).replace(/\/{2,}/g, '/');
+  if (rel.includes('..')) return null;
+  if (!/^\/uploads\/omr\/(corrected|sheets|raw-review)\//i.test(rel)) return null;
+  return rel;
+}
+
 function serializeAssessment(doc, req) {
   const a = doc.toObject ? doc.toObject() : doc;
   return {
@@ -1880,24 +1907,40 @@ export async function submitTeacherOmrSheets(req, res) {
     }
 
     const files = req.files?.length ? req.files : req.file ? [req.file] : [];
-    if (!files.length) return res.status(400).json({ message: 'At least one sheet image is required' });
-
     const section = String(req.body?.section || '').trim().toUpperCase() || undefined;
     const classNumber = String(req.body?.classNumber || assessment.classNumber).trim();
     const batchId = String(req.body?.batchId || `batch_${Date.now()}`);
-    const rollNumbers = (() => {
-      try {
-        const raw = req.body?.rollNumbers;
-        if (!raw) return [];
-        return typeof raw === 'string' ? JSON.parse(raw) : raw;
-      } catch {
-        return [];
+    const rollNumbers = parseJsonList(req.body?.rollNumbers);
+    const answersList = parseJsonList(req.body?.answersList);
+    const programsList = parseJsonList(req.body?.programsList);
+    const testNamesList = parseJsonList(req.body?.testNamesList);
+    const scanMetaList = parseJsonList(req.body?.scanMetaList);
+    const storedCorrected = parseJsonList(req.body?.correctedImageUrls).map(storedOmrUploadPath);
+    const sheetCount = Math.max(
+      files.length,
+      rollNumbers.length,
+      answersList.length,
+      storedCorrected.filter(Boolean).length,
+    );
+    if (!sheetCount) {
+      return res.status(400).json({ message: 'At least one sheet image is required' });
+    }
+    // Camera scan already stored the corrected image during /process. Allow
+    // submit with those URLs only so the phone does not re-upload full photos.
+    if (files.length && files.length !== sheetCount) {
+      return res.status(400).json({ message: 'Sheet images do not match the submitted sheet count' });
+    }
+    if (!files.length) {
+      const missingImage = storedCorrected.length < sheetCount
+        || storedCorrected.slice(0, sheetCount).some((p) => !p);
+      if (missingImage) {
+        return res.status(400).json({ message: 'At least one sheet image is required' });
       }
-    })();
+    }
 
     // Hard block: reject the whole batch if any roll was already submitted
     // for this assessment at this school (or duplicated within the batch).
-    const batchRolls = files.map((_, i) => normalizeOmrRoll(rollNumbers[i]));
+    const batchRolls = Array.from({ length: sheetCount }, (_, i) => normalizeOmrRoll(rollNumbers[i]));
     const missingRolls = batchRolls.filter((r) => !r);
     if (missingRolls.length) {
       return res.status(400).json({
@@ -1926,59 +1969,19 @@ export async function submitTeacherOmrSheets(req, res) {
       });
     }
 
-    const answersList = (() => {
-      try {
-        const raw = req.body?.answersList;
-        if (!raw) return [];
-        return typeof raw === 'string' ? JSON.parse(raw) : raw;
-      } catch {
-        return [];
-      }
-    })();
-    const programsList = (() => {
-      try {
-        const raw = req.body?.programsList;
-        if (!raw) return [];
-        return typeof raw === 'string' ? JSON.parse(raw) : raw;
-      } catch {
-        return [];
-      }
-    })();
-    const testNamesList = (() => {
-      try {
-        const raw = req.body?.testNamesList;
-        if (!raw) return [];
-        return typeof raw === 'string' ? JSON.parse(raw) : raw;
-      } catch {
-        return [];
-      }
-    })();
-    const scanMetaList = (() => {
-      try {
-        const raw = req.body?.scanMetaList;
-        if (!raw) return [];
-        return typeof raw === 'string' ? JSON.parse(raw) : raw;
-      } catch {
-        return [];
-      }
-    })();
-    const correctedImageUrls = (() => {
-      try {
-        const raw = req.body?.correctedImageUrls;
-        if (!raw) return [];
-        return typeof raw === 'string' ? JSON.parse(raw) : raw;
-      } catch {
-        return [];
-      }
-    })();
-
     const assessmentProgram = normalizeProgramLabel(assessment.program) || assessment.program || null;
     const assessmentTestName = normalizeTestNameLabel(assessment.testName) || assessment.testName || null;
 
     const created = [];
-    for (let i = 0; i < files.length; i++) {
+    for (let i = 0; i < sheetCount; i++) {
       const file = files[i];
-      const rel = `/uploads/omr/sheets/${file.filename}`;
+      const correctedPath = storedCorrected[i] || undefined;
+      const rel = file?.filename
+        ? `/uploads/omr/sheets/${file.filename}`
+        : correctedPath;
+      if (!rel) {
+        return res.status(400).json({ message: 'At least one sheet image is required' });
+      }
       const meta = scanMetaList[i] && typeof scanMetaList[i] === 'object' ? scanMetaList[i] : {};
       // programsList/testNamesList identify the paper the teacher selected.
       // Preserve the independent CV read from scan metadata for audit and
@@ -2001,7 +2004,7 @@ export async function submitTeacherOmrSheets(req, res) {
         section,
         productCode: assessment.productCode,
         imageUrl: rel,
-        correctedImageUrl: correctedImageUrls[i] ? String(correctedImageUrls[i]) : undefined,
+        correctedImageUrl: correctedPath,
         batchId,
         status: 'pending',
         totalMarks: assessment.totalMarks,

@@ -1,5 +1,5 @@
 import { saFetch } from '@/src/lib/super-admin/fetch';
-import { apiFetch, API_BASE_URL, getToken, unwrapApiData, unwrapApiRows } from '@/src/lib/api';
+import { apiFetch, API_BASE_URL, fetchWithTimeout, getToken, unwrapApiData, unwrapApiRows } from '@/src/lib/api';
 
 const SA = '/api/super-admin';
 
@@ -626,9 +626,6 @@ export async function teacherDetectLiveOmrSheet(
   }
 }
 
-/** Max images per submit request — large single POSTs fail on mobile with "Network request failed". */
-const OMR_SUBMIT_CHUNK_SIZE = 5;
-
 type TeacherSubmitOmrSheetsOpts = {
   assessmentId: string;
   uris: string[];
@@ -646,8 +643,33 @@ type TeacherSubmitOmrSheetsOpts = {
   onProgress?: (info: { done: number; total: number }) => void;
 };
 
+type SubmitChunkOpts = TeacherSubmitOmrSheetsOpts & {
+  /** When false, reuse corrected images already stored by /process — no photo upload. */
+  attachFiles: boolean;
+};
+
+type SubmitErr = Error & {
+  alreadyScannedRolls?: string[];
+  status?: number;
+  partialSheets?: OmrSheetResult[];
+  submittedCount?: number;
+};
+
+function hasReusableCorrectedUrl(url: string | null | undefined): boolean {
+  return typeof url === 'string' && /\/uploads\/omr\//i.test(url);
+}
+
+function chunkHasReusableImages(opts: Pick<TeacherSubmitOmrSheetsOpts, 'uris' | 'correctedImageUrls'>): boolean {
+  const n = opts.uris.length;
+  return (
+    n > 0 &&
+    (opts.correctedImageUrls?.length || 0) === n &&
+    (opts.correctedImageUrls || []).every(hasReusableCorrectedUrl)
+  );
+}
+
 async function teacherSubmitOmrSheetsChunk(
-  opts: TeacherSubmitOmrSheetsOpts,
+  opts: SubmitChunkOpts,
 ): Promise<{ batchId: string; sheets: OmrSheetResult[] }> {
   const token = await getToken();
   const form = new FormData();
@@ -662,31 +684,35 @@ async function teacherSubmitOmrSheetsChunk(
   if (opts.correctedImageUrls?.length) {
     form.append('correctedImageUrls', JSON.stringify(opts.correctedImageUrls));
   }
-  opts.uris.forEach((uri, i) => {
-    form.append('sheets', {
-      uri,
-      name: `sheet-${i + 1}.jpg`,
-      type: 'image/jpeg',
-    } as unknown as Blob);
-  });
-  const res = await fetch(
-    `${API_BASE_URL}/api/teacher/omr/assessments/${opts.assessmentId}/sheets`,
-    {
-      method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      body: form,
-    },
-  );
+  if (opts.attachFiles) {
+    opts.uris.forEach((uri, i) => {
+      form.append('sheets', {
+        uri,
+        name: `sheet-${i + 1}.jpg`,
+        type: 'image/jpeg',
+      } as unknown as Blob);
+    });
+  }
+  const url = `${API_BASE_URL}/api/teacher/omr/assessments/${opts.assessmentId}/sheets`;
+  const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+  let res: Response;
+  try {
+    // Do not attach AbortSignal when uploading local files — Android fetch
+    // then fails with only "Network request failed".
+    res = opts.attachFiles
+      ? await fetch(url, { method: 'POST', headers, body: form })
+      : await fetchWithTimeout(url, { method: 'POST', headers, body: form }, 45_000);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : 'Network request failed';
+    throw new Error(/abort/i.test(msg) ? 'Request timed out' : msg || 'Network request failed');
+  }
   const json = (await res.json().catch(() => ({}))) as {
     data?: { batchId: string; sheets: OmrSheetResult[] };
     message?: string;
     alreadyScannedRolls?: string[];
   };
   if (!res.ok || !json.data) {
-    const err = new Error(json.message || 'Failed to submit sheets') as Error & {
-      alreadyScannedRolls?: string[];
-      status?: number;
-    };
+    const err = new Error(json.message || 'Failed to submit sheets') as SubmitErr;
     err.alreadyScannedRolls = Array.isArray(json.alreadyScannedRolls)
       ? json.alreadyScannedRolls
       : undefined;
@@ -698,16 +724,62 @@ async function teacherSubmitOmrSheetsChunk(
 
 function isTransientSubmitNetworkError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err || '');
-  return /Network request failed|Failed to fetch|network error|timeout|timed out/i.test(msg);
+  return /Network request failed|Failed to fetch|network error|timeout|timed out|aborted/i.test(msg);
+}
+
+function isOldBackendNeedsFiles(err: unknown): boolean {
+  const status = (err as { status?: number })?.status;
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return status === 400 && /sheet image is required/i.test(msg);
+}
+
+function friendlySubmitError(err: unknown, partial?: { sheets: OmrSheetResult[]; total: number }): SubmitErr {
+  if (partial?.sheets.length) {
+    const baseMsg = err instanceof Error ? err.message : 'Failed to submit sheets';
+    const wrapped = new Error(
+      `Uploaded ${partial.sheets.length} of ${partial.total} sheets, then failed (${baseMsg}). Remaining sheets are still on this device — tap Submit again for the rest.`,
+    ) as SubmitErr;
+    wrapped.partialSheets = partial.sheets;
+    wrapped.submittedCount = partial.sheets.length;
+    wrapped.status = (err as { status?: number })?.status;
+    wrapped.alreadyScannedRolls = (err as { alreadyScannedRolls?: string[] })?.alreadyScannedRolls;
+    return wrapped;
+  }
+  if (isTransientSubmitNetworkError(err)) {
+    const wrapped = new Error(
+      'Could not reach the server to save grades. Scans are still on this phone — check internet and tap Submit & grade again.',
+    ) as SubmitErr;
+    wrapped.status = (err as { status?: number })?.status;
+    return wrapped;
+  }
+  return (err instanceof Error ? err : new Error('Failed to submit sheets')) as SubmitErr;
 }
 
 async function sleep(ms: number) {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function submitChunkWithRetries(
+  chunkOpts: SubmitChunkOpts,
+): Promise<{ batchId: string; sheets: OmrSheetResult[] }> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await teacherSubmitOmrSheetsChunk(chunkOpts);
+    } catch (e) {
+      lastErr = e;
+      const status = (e as { status?: number })?.status;
+      if (status && status >= 400 && status < 500) throw e;
+      if (!isTransientSubmitNetworkError(e) || attempt === 2) break;
+      await sleep(700 * (attempt + 1));
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Failed to submit sheets');
+}
+
 /**
- * Submit scanned sheets. Automatically chunks large batches (e.g. 77+) into
- * small multipart uploads so mobile networks don't abort the request.
+ * Submit scanned sheets. Prefers a small JSON post that reuses images already
+ * saved during scan. Falls back to one photo at a time on older backends.
  */
 export async function teacherSubmitOmrSheets(
   opts: TeacherSubmitOmrSheetsOpts,
@@ -718,66 +790,44 @@ export async function teacherSubmitOmrSheets(
   }
 
   const batchId = opts.batchId || `batch_${Date.now()}`;
-  const allSheets: OmrSheetResult[] = [];
   const slice = <T,>(arr: T[] | undefined, start: number, end: number): T[] | undefined =>
     arr?.length ? arr.slice(start, end) : undefined;
 
-  for (let start = 0; start < total; start += OMR_SUBMIT_CHUNK_SIZE) {
-    const end = Math.min(start + OMR_SUBMIT_CHUNK_SIZE, total);
-    const chunkOpts: TeacherSubmitOmrSheetsOpts = {
-      assessmentId: opts.assessmentId,
-      batchId,
-      classNumber: opts.classNumber,
-      section: opts.section,
-      uris: opts.uris.slice(start, end),
-      rollNumbers: slice(opts.rollNumbers, start, end),
-      answersList: slice(opts.answersList, start, end),
-      programsList: slice(opts.programsList, start, end),
-      testNamesList: slice(opts.testNamesList, start, end),
-      scanMetaList: slice(opts.scanMetaList, start, end),
-      correctedImageUrls: slice(opts.correctedImageUrls, start, end),
-    };
+  const chunkAt = (start: number, end: number, attachFiles: boolean): SubmitChunkOpts => ({
+    assessmentId: opts.assessmentId,
+    batchId,
+    classNumber: opts.classNumber,
+    section: opts.section,
+    uris: opts.uris.slice(start, end),
+    rollNumbers: slice(opts.rollNumbers, start, end),
+    answersList: slice(opts.answersList, start, end),
+    programsList: slice(opts.programsList, start, end),
+    testNamesList: slice(opts.testNamesList, start, end),
+    scanMetaList: slice(opts.scanMetaList, start, end),
+    correctedImageUrls: slice(opts.correctedImageUrls, start, end),
+    attachFiles,
+  });
 
-    let part: { batchId: string; sheets: OmrSheetResult[] } | null = null;
-    let lastErr: unknown;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        part = await teacherSubmitOmrSheetsChunk(chunkOpts);
-        break;
-      } catch (e) {
-        lastErr = e;
-        // Don't retry 4xx business errors (duplicate rolls, validation).
-        const status = (e as { status?: number })?.status;
-        if (status && status >= 400 && status < 500) throw e;
-        if (!isTransientSubmitNetworkError(e) || attempt === 2) break;
-        await sleep(700 * (attempt + 1));
-      }
+  if (chunkHasReusableImages(opts)) {
+    try {
+      const part = await submitChunkWithRetries(chunkAt(0, total, false));
+      opts.onProgress?.({ done: total, total });
+      return { batchId: part.batchId || batchId, sheets: part.sheets || [] };
+    } catch (e) {
+      if (!isOldBackendNeedsFiles(e)) throw friendlySubmitError(e);
     }
+  }
 
-    if (!part) {
-      const baseMsg =
-        lastErr instanceof Error ? lastErr.message : 'Failed to submit sheets';
-      if (allSheets.length) {
-        const err = new Error(
-          `Uploaded ${allSheets.length} of ${total} sheets, then failed (${baseMsg}). Remaining sheets are still on this device — tap Submit again for the rest.`,
-        ) as Error & {
-          alreadyScannedRolls?: string[];
-          status?: number;
-          partialSheets?: OmrSheetResult[];
-          submittedCount?: number;
-        };
-        err.partialSheets = allSheets;
-        err.submittedCount = allSheets.length;
-        err.status = (lastErr as { status?: number })?.status;
-        err.alreadyScannedRolls = (lastErr as { alreadyScannedRolls?: string[] })
-          ?.alreadyScannedRolls;
-        throw err;
-      }
-      throw lastErr instanceof Error ? lastErr : new Error(baseMsg);
+  const allSheets: OmrSheetResult[] = [];
+  for (let start = 0; start < total; start += 1) {
+    const end = start + 1;
+    try {
+      const part = await submitChunkWithRetries(chunkAt(start, end, true));
+      allSheets.push(...(part.sheets || []));
+      opts.onProgress?.({ done: end, total });
+    } catch (e) {
+      throw friendlySubmitError(e, { sheets: allSheets, total });
     }
-
-    allSheets.push(...(part.sheets || []));
-    opts.onProgress?.({ done: end, total });
   }
 
   return { batchId, sheets: allSheets };

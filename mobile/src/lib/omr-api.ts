@@ -116,6 +116,7 @@ export type RollNumberDigit = {
 export type OmrScanResult = {
   ok: boolean;
   error?: string;
+  message?: string;
   /** Set on a rejected capture (quality gate / no document found) — the
    * same status vocabulary as the live-detection loop. */
   status?: string;
@@ -204,6 +205,7 @@ export type OmrLiveOverlay = {
  * cheap, no file writes, drives the live polygon overlay + auto-capture. */
 export type OmrLiveDetectionResult = {
   ok: boolean;
+  sheetRecognized?: boolean;
   status?: OmrValidationStatus;
   message?: string;
   cornersFound?: number; // 0..4
@@ -540,6 +542,8 @@ export async function teacherProcessOmrSheet(opts: {
 }): Promise<OmrScanResult> {
   const devError = isLocalDevRequired();
   if (devError) return { ok: false, error: devError };
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45000);
   try {
     const token = await getToken();
     const form = new FormData();
@@ -552,6 +556,7 @@ export async function teacherProcessOmrSheet(opts: {
     console.log(`[omr-debug] API_REQUEST_START url=${API_BASE_URL}/api/teacher/omr/process`);
     const res = await fetch(`${API_BASE_URL}/api/teacher/omr/process`, {
       method: 'POST',
+      signal: controller.signal,
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       body: form,
     });
@@ -578,8 +583,8 @@ export async function teacherProcessOmrSheet(opts: {
   } catch (e) {
     // eslint-disable-next-line no-console
     console.log(`[omr-debug] EXCEPTION name=${e instanceof Error ? e.name : 'Unknown'} message=${e instanceof Error ? e.message : String(e)}`);
-    return { ok: false, error: e instanceof Error ? e.message : 'Failed to scan sheet' };
-  }
+    return { ok: false, error: controller.signal.aborted ? 'Processing timed out. Check your connection and try again.' : e instanceof Error ? e.message : 'Failed to scan sheet' };
+  } finally { clearTimeout(timeout); }
 }
 
 /**

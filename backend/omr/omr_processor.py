@@ -12,6 +12,8 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import numpy as np
+import cv2
 
 from .document_detector import DocumentDetector
 from .geometry import denormalize_quad, normalize_quad, order_quad_points
@@ -21,12 +23,16 @@ from .constants import VALIDATION_MESSAGES
 from .scanner import scan
 from .template_loader import load_template, read_image_any, template_size
 from .template_io import write_jpeg
+from .grid_align import build_alignment
+from .bubble_detector import ink_emphasis_gray
 
 
 class OmrProcessor:
     def __init__(self):
         self.document_detector = DocumentDetector()
         self.quality_validator = QualityValidator()
+        self.live_template = load_template(os.path.join(
+            os.path.dirname(__file__), '..', 'scripts', 'omr', 'omr_template.json'))
 
     def detect_live(self, image_path: str) -> dict:
         img = read_image_any(image_path)
@@ -35,9 +41,28 @@ class OmrProcessor:
         h, w = img.shape[:2]
 
         detection = self.document_detector.detect_live(img)
+        # Measure the sheet itself: a sharp desk or bright background must not
+        # hide blurred bubbles or a shadow across the page.
+        page = img
+        if detection.quad is not None:
+            page = warp_to_document(img, detection.quad, 707, 1000)
         validation = self.quality_validator.validate_live(
-            img, corners_found=detection.corners_found, fill_fraction=detection.fill_fraction,
+            page, corners_found=detection.corners_found, fill_fraction=detection.fill_fraction,
         )
+        recognized = False
+        if validation.ok and detection.quad is not None:
+            cw, ch = template_size(self.live_template)
+            canonical = warp_to_document(img, detection.quad, cw, ch)
+            _, diag = build_alignment(ink_emphasis_gray(canonical), self.live_template)
+            # The Viswam printed ring grid, including its registration region,
+            # distinguishes an answer sheet from ordinary rectangular paper.
+            recognized = (int(diag.get('inliers') or 0) >= 40
+                          and int(diag.get('programFieldAnchors') or 0) >= 2
+                          and float(diag.get('medianResidual') or 999) <= 3.5
+                          and float(diag.get('medianOffset') or 0) <= 30)
+            if not recognized:
+                validation = ValidationResult('low-quality',
+                    'Viswam OMR not recognized. Show the full sheet, including the header and all bubbles.', False)
 
         overlay = None
         if detection.quad is not None:
@@ -55,6 +80,7 @@ class OmrProcessor:
             'allCornersFound': detection.corners_found == 4,
             'confidence': round(detection.confidence, 3),
             'fillFraction': round(detection.fill_fraction, 3),
+            'sheetRecognized': recognized,
             'overlay': overlay,
         }
 
@@ -94,6 +120,12 @@ class OmrProcessor:
         tmp_warped = None
         try:
             if manual_quad:
+                points = np.asarray(manual_quad, dtype=float)
+                if (points.shape != (4, 2) or not np.isfinite(points).all()
+                        or (points < 0).any() or (points > 1).any()
+                        or not cv2.isContourConvex(points.astype(np.float32))):
+                    return {'ok': False, 'status': 'partial-corners',
+                            'message': 'Place four non-crossing corners inside the complete sheet.'}
                 img = read_image_any(image_path)
                 if img is None:
                     return {'ok': False, 'status': 'error', 'message': 'Could not read image'}
@@ -120,6 +152,7 @@ class OmrProcessor:
                 expected_roll_length=expected_roll_length,
                 roll_alignment=roll_alignment,
                 expected_total_questions=expected_total_questions,
+                strict_quality=True,
             )
             print(
                 f"[omr-debug] SCAN_RAW_RESULT ok={result.get('ok')} status={result.get('status', '-')} "

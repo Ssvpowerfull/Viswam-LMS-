@@ -84,12 +84,14 @@ LIVE_MIN_FILL_FRACTION = 0.35
 LIVE_MIN_BLUR_VARIANCE = 28.0
 LIVE_MIN_BRIGHTNESS = 60.0
 LIVE_MAX_BRIGHTNESS = 248.0
-LIVE_MAX_GLARE_FRACTION = 0.18
+# White paper naturally contains large saturated regions. Reject global
+# washout here; template evidence rejects local loss of printed content.
+LIVE_MAX_GLARE_FRACTION = 0.90
 LIVE_READY_STABILITY_TICKS = 2
 FULL_MIN_BLUR_VARIANCE = 30.0
 FULL_MIN_BRIGHTNESS = 60.0
 FULL_MAX_BRIGHTNESS = 248.0
-FULL_MAX_GLARE_FRACTION = 0.15
+FULL_MAX_GLARE_FRACTION = 0.90
 FULL_MIN_CONTRAST = 18.0
 CORNER_SEARCH_FACTOR = 1.6
 CORNER_MIN_CONFIDENCE = 0.55
@@ -108,12 +110,12 @@ STATUS_LOW_QUALITY = 'low-quality'
 STATUS_READY = 'ready'
 STATUS_ERROR = 'error'
 VALIDATION_MESSAGES = {
-    STATUS_NO_DOCUMENT: 'Paper not detected',
+    STATUS_NO_DOCUMENT: 'Searching for document…',
     STATUS_TOO_FAR: 'Move closer',
-    STATUS_PARTIAL_CORNERS: 'Fit all 4 corners in frame',
-    STATUS_BLURRY: 'Hold steady',
+    STATUS_PARTIAL_CORNERS: 'Show all four edges. Keep the phone parallel to the sheet.',
+    STATUS_BLURRY: 'Image is blurry. Hold steady and let the camera focus.',
     STATUS_UNSTABLE: 'Hold steady',
-    STATUS_DARK: 'Too dark',
+    STATUS_DARK: 'Too dark. Move to even, brighter lighting.',
     STATUS_GLARE: 'Reduce glare',
     STATUS_LOW_QUALITY: 'Scan quality is too low. Please scan again.',
     STATUS_READY: 'Ready',

@@ -1,81 +1,57 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import * as FileSystem from 'expo-file-system/legacy';
 import { detectDocument, type OmrLiveDetectionResult } from './DocumentDetector';
 import type { CameraEngine } from './CameraEngine';
 
-/** Gap between one detection response and the next request firing — a
- * self-throttling chain, not a fixed wall-clock tick, so a slow backend
- * can't pile up requests. */
-const TICK_INTERVAL_MS = 400;
-
-type Params = {
-  enabled: boolean;
-  camera: CameraEngine;
-};
-
-/** Schedules the live camera loop: cheap still -> DocumentDetector ->
- * latest tick state -> schedule next. Owns only the polling mechanics;
- * AutoCaptureEngine decides what to do with each tick. */
-export function useLiveDetectionLoop({ enabled, camera }: Params) {
+/** One request at a time; cancellation also drains any native camera capture. */
+export function useLiveDetectionLoop({ enabled, camera }: { enabled: boolean; camera: CameraEngine }) {
   const [tick, setTick] = useState<OmrLiveDetectionResult | null>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const generationRef = useRef(0);
-  const enabledRef = useRef(enabled);
-  enabledRef.current = enabled;
   const cameraRef = useRef(camera);
   cameraRef.current = camera;
-
-  const stop = () => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    abortRef.current?.abort();
-    abortRef.current = null;
-    generationRef.current += 1;
-  };
-
-  const schedule = () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null;
-      void runTick();
-    }, TICK_INTERVAL_MS);
-  };
-
-  const runTick = async () => {
-    if (!enabledRef.current) return;
-    const myGeneration = generationRef.current;
-    try {
-      const photo = await cameraRef.current.captureStill({ fast: true });
-      if (!enabledRef.current || myGeneration !== generationRef.current) return;
-      if (!photo?.uri) {
-        schedule();
-        return;
-      }
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
-      const result = await detectDocument(photo.uri, controller.signal);
-      if (controller.signal.aborted || !enabledRef.current || myGeneration !== generationRef.current) {
-        return;
-      }
-      setTick(result);
-      schedule();
-    } catch {
-      if (enabledRef.current) schedule();
-    }
-  };
+  const stopRef = useRef<() => Promise<void>>(async () => {});
+  const stop = useCallback(() => stopRef.current(), []);
 
   useEffect(() => {
-    if (enabled) {
-      schedule();
-    } else {
-      stop();
-      setTick(null);
-    }
-    return () => stop();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setTick(null);
+    if (!enabled) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | undefined;
+    let inFlight: Promise<void> = Promise.resolve();
+    const previousStop = stopRef.current;
+    const halt = async () => {
+      stopped = true;
+      clearTimeout(timer);
+      controller?.abort();
+      await inFlight;
+    };
+    stopRef.current = halt;
+    const poll = async () => {
+      let uri: string | undefined;
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await previousStop();
+        if (stopped) return;
+        const photo = await cameraRef.current.captureStill({ fast: true });
+        uri = photo?.uri;
+        if (stopped) return;
+        if (!uri) throw new Error('Camera is not ready. Please wait.');
+        controller = new AbortController();
+        deadline = setTimeout(() => controller?.abort(), 10000);
+        const result = await detectDocument(uri, controller.signal);
+        if (!stopped) setTick(controller.signal.aborted
+          ? { ok: false, status: 'error', message: 'Detection timed out. Check your connection; retrying…' }
+          : result);
+      } catch {
+        if (!stopped) setTick({ ok: false, status: 'error', message: 'Could not check the sheet. Check your connection; retrying…' });
+      } finally {
+        clearTimeout(deadline);
+        if (uri) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+        if (!stopped) timer = setTimeout(() => { inFlight = poll(); }, 400);
+      }
+    };
+    timer = setTimeout(() => { inFlight = poll(); }, 400);
+    return () => { void halt(); };
   }, [enabled]);
 
   return { tick, stop };

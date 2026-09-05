@@ -225,7 +225,7 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
       if (opts?.fast) {
         const fast = await cameraRef.current.takePictureAsync({
           quality: 0.3,
-          skipProcessing: true,
+          skipProcessing: false,
           shutterSound: false,
         });
         if (!fast?.uri) return undefined;

@@ -14,6 +14,9 @@ const STABILITY_TICKS = 3;
  * is met — with no digital zoom, the only way up from here is the teacher
  * physically moving closer. */
 const MIN_FILL_FRACTION = 0.50;
+const MIN_STABLE_MS = 1200;
+const MAX_SAMPLE_GAP_MS = 5000;
+const MAX_CORNER_DRIFT = 0.018;
 
 export type CaptureReadiness = {
   documentVisible: boolean;
@@ -45,27 +48,51 @@ export function evaluateReadiness(tick: OmrLiveDetectionResult): CaptureReadines
     sharpnessOk &&
     stableOk &&
     exposureOk &&
-    !tooSmall;
+    !tooSmall &&
+    typeof tick.fillFraction === 'number' && tick.fillFraction >= MIN_FILL_FRACTION &&
+    (tick.confidence ?? 0) >= 0.35 &&
+    tick.sheetRecognized === true &&
+    Boolean(tick.overlay?.documentQuad?.length === 4 &&
+      tick.overlay.documentQuad.every(p => p.length === 2 && p.every(n => Number.isFinite(n) && n > 0.015 && n < 0.985)));
 
   return { documentVisible, sharpnessOk, stableOk, exposureOk, allCornersFound, fullyReady };
 }
 
 export class AutoCaptureEngine {
   private streak = 0;
+  private anchor: number[][] | null = null;
+  private startedAt = 0;
+  private lastAt = 0;
 
   /** Feed one live-detection tick; returns the per-condition readiness plus
    * whether this tick should trigger a capture (and resets the streak when
    * it does, so the next capture needs a fresh stability window). */
-  evaluate(tick: OmrLiveDetectionResult): { readiness: CaptureReadiness; shouldFire: boolean } {
+  evaluate(tick: OmrLiveDetectionResult, now = Date.now()): { readiness: CaptureReadiness; shouldFire: boolean } {
     const readiness = evaluateReadiness(tick);
-    this.streak = readiness.fullyReady ? this.streak + 1 : 0;
-    const shouldFire = this.streak >= STABILITY_TICKS;
-    if (shouldFire) this.streak = 0;
+    const quad = tick.overlay?.documentQuad;
+    if (!readiness.fullyReady || !quad) {
+      this.reset();
+      return { readiness, shouldFire: false };
+    }
+    const moved = !this.anchor || quad.some((p, i) =>
+      Math.hypot(p[0] - this.anchor![i][0], p[1] - this.anchor![i][1]) > MAX_CORNER_DRIFT);
+    if (moved || now - this.lastAt > MAX_SAMPLE_GAP_MS) {
+      this.anchor = quad.map(p => [...p]);
+      this.startedAt = now;
+      this.streak = 0;
+    }
+    this.lastAt = now;
+    this.streak += 1;
+    const shouldFire = this.streak >= STABILITY_TICKS && now - this.startedAt >= MIN_STABLE_MS;
+    if (shouldFire) this.reset();
     return { readiness, shouldFire };
   }
 
   reset() {
     this.streak = 0;
+    this.anchor = null;
+    this.startedAt = 0;
+    this.lastAt = 0;
   }
 }
 

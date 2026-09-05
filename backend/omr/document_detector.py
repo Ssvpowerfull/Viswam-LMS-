@@ -20,7 +20,6 @@ from .geometry import (
     order_quad_points,
     quad_area,
     scale_quad,
-    touches_frame_border,
 )
 
 # Downscale targets — detection accuracy barely changes below these widths
@@ -117,10 +116,21 @@ class DocumentDetector:
             if quad is None:
                 best_partial_points = max(best_partial_points, 3)
                 continue
-            if touches_frame_border(quad, w, h, document_area_frac=area_frac):
+            # A clipped sheet can still form a convincing rectangle. Require
+            # visible background around every edge before calling it complete.
+            margin = max(3, min(w, h) * 0.015)
+            if (quad[:, 0].min() <= margin or quad[:, 1].min() <= margin
+                    or quad[:, 0].max() >= w - margin or quad[:, 1].max() >= h - margin):
                 best_partial_points = max(best_partial_points, 3)
                 continue
             if not is_roughly_rectangular(quad):
+                best_partial_points = max(best_partial_points, 3)
+                continue
+            lengths = [float(np.linalg.norm(quad[(i + 1) % 4] - quad[i])) for i in range(4)]
+            # Interior angles alone miss severe foreshortening on a tall
+            # trapezoid. Tiny far-edge bubbles cannot be recovered by a warp.
+            if any(max(lengths[i], lengths[i + 2]) / max(1.0, min(lengths[i], lengths[i + 2])) > 1.6
+                   for i in (0, 1)):
                 best_partial_points = max(best_partial_points, 3)
                 continue
 
@@ -153,10 +163,6 @@ class DocumentDetector:
             if len(approx) == 4:
                 return order_quad_points(approx.reshape(4, 2))
 
-        rect = cv2.minAreaRect(contour)
-        box = cv2.boxPoints(rect)
-        quad = order_quad_points(box.astype(np.float32))
-        area_frac = quad_area(quad) / float(max(frame_w * frame_h, 1))
-        if area_frac < self.min_area_fraction:
-            return None
-        return quad
+        # Never invent missing corners from a bounding box around a torn,
+        # occluded or partial contour.
+        return None

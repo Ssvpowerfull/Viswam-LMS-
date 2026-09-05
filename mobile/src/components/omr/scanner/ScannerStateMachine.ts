@@ -11,6 +11,7 @@ import type { OmrScanResult } from '@/src/lib/omr-api';
 
 export type ScannerPhase =
   | 'idle'
+  | 'review-capture'
   | 'processing'
   | 'manual-adjust'
   | 'confirm-correction'
@@ -60,6 +61,7 @@ const initialState: ScannerState = {
 
 export type ScannerAction =
   | { type: 'CAPTURED'; uri: string }
+  | { type: 'REVIEW_CAPTURE'; uri: string }
   | { type: 'CORRECTION_READY'; correction: PendingCorrection }
   | { type: 'ACCEPT_CORRECTION' }
   | { type: 'SUCCESS'; uri: string; roll: string | null; studentFound: boolean | null; warning?: string }
@@ -78,6 +80,8 @@ function rollBanner(roll: string | null, studentFound: boolean | null): string {
 
 export function scannerReducer(state: ScannerState, action: ScannerAction): ScannerState {
   switch (action.type) {
+    case 'REVIEW_CAPTURE':
+      return { ...state, phase: 'review-capture', photoUri: action.uri, banner: null, pendingCorrection: null };
     case 'CAPTURED':
       return { ...state, phase: 'processing', photoUri: action.uri, banner: null, pendingCorrection: null };
     case 'CORRECTION_READY':
@@ -156,7 +160,6 @@ const AUTO_RESUME_DELAY_MS: Partial<Record<ScannerPhase, number>> = {
   success: 1600,
   invalid: 2600,
   duplicate: 2200,
-  failed: 2200,
 };
 
 /** Side-effect layer: watches the current phase and dispatches BACK_TO_IDLE

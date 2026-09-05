@@ -269,6 +269,12 @@ export function useSheetProcessing({
         return;
       }
 
+      // A raw-photo fallback would hide failed perspective correction.
+      if (!result.correctedImageUrl) {
+        dispatch({ type: 'FAILED', uri, message: 'Could not produce a corrected sheet. Retake with the full page visible.' });
+        return;
+      }
+
       dispatch({ type: 'CORRECTION_READY', correction: { result, previewUri, rawUri: uri } });
       // Dimension logging is diagnostic only and must not block the UI.
       void logCorrection(previewUri, Boolean(result.correctedImageUrl));

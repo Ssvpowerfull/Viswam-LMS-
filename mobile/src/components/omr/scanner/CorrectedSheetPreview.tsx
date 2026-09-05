@@ -6,6 +6,8 @@ type Props = {
   previewUri: string;
   onRetake: () => void;
   onScanSheet: () => void;
+  raw?: boolean;
+  onClose?: () => void;
 };
 
 /**
@@ -15,28 +17,28 @@ type Props = {
  * Sheet commits the result already returned alongside correction — it does
  * not capture again or call the server a second time.
  */
-export function CorrectedSheetPreview({ previewUri, onRetake, onScanSheet }: Props) {
+export function CorrectedSheetPreview({ previewUri, onRetake, onScanSheet, raw = false, onClose }: Props) {
   return (
     <View style={styles.root}>
-      <Image key={previewUri} source={{ uri: previewUri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
 
       <SafeAreaView style={styles.overlay} edges={['top', 'bottom']} pointerEvents="box-none">
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Sheet detected</Text>
-          <Text style={styles.headerSub}>Check all 4 corners and the full sheet are visible</Text>
+          <Text style={styles.headerTitle}>{raw ? 'Review capture' : 'Corrected OMR sheet'}</Text>
+          <Text style={styles.headerSub}>{raw ? 'Keep the header, student details and every answer bubble.' : 'Perspective corrected. Check every edge before continuing.'}</Text>
+          {onClose ? <Pressable onPress={onClose} accessibilityLabel="Close scanner" style={{ minHeight: 48, justifyContent: 'center' }}><Text style={styles.headerSub}>Close scanner</Text></Pressable> : null}
         </View>
 
         {/* Keeps the action bar pinned to the bottom without stretching the buttons. */}
-        <View style={styles.spacer} pointerEvents="none" />
+        <Image key={previewUri} source={{ uri: previewUri }} style={{ flex: 1, margin: 16 }} resizeMode="contain" accessibilityLabel={raw ? 'Captured full sheet' : 'Perspective corrected full sheet'} />
 
         <View style={styles.footer}>
           <Pressable style={styles.retakeBtn} onPress={onRetake} accessibilityLabel="Retake photo">
             <Ionicons name="camera-reverse-outline" size={20} color="#F8FAFC" />
             <Text style={styles.retakeBtnText}>Retake</Text>
           </Pressable>
-          <Pressable style={styles.scanBtn} onPress={onScanSheet} accessibilityLabel="Confirm and scan sheet">
+          <Pressable style={styles.scanBtn} onPress={onScanSheet} accessibilityLabel={raw ? 'Use image and process OMR' : 'Continue with validated results'}>
             <Ionicons name="checkmark-circle" size={20} color="#0B1220" />
-            <Text style={styles.scanBtnText}>Scan Sheet</Text>
+            <Text style={styles.scanBtnText}>{raw ? 'Use Image' : 'Continue'}</Text>
           </Pressable>
         </View>
       </SafeAreaView>

@@ -1,23 +1,24 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Props = {
   onRequest: () => void;
   onCancel: () => void;
+  canAskAgain?: boolean;
 };
 
 /** Camera-permission-not-granted screen — split out so OmrDocumentScanner's
  * main render path isn't cluttered with a one-time permission prompt. */
-export function PermissionGate({ onRequest, onCancel }: Props) {
+export function PermissionGate({ onRequest, onCancel, canAskAgain = true }: Props) {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <View style={styles.box}>
         <Ionicons name="camera-outline" size={36} color="#E8F1FF" />
         <Text style={styles.title}>Camera access</Text>
         <Text style={styles.text}>Allow the camera so teachers can scan OMR answer sheets.</Text>
-        <Pressable style={styles.allowBtn} onPress={onRequest}>
-          <Text style={styles.allowBtnText}>Allow camera</Text>
+        <Pressable style={styles.allowBtn} onPress={canAskAgain ? onRequest : () => void Linking.openSettings()}>
+          <Text style={styles.allowBtnText}>{canAskAgain ? 'Allow camera' : 'Open Settings'}</Text>
         </Pressable>
         <Pressable style={styles.cancel} onPress={onCancel}>
           <Text style={styles.cancelText}>Cancel</Text>

@@ -39,6 +39,7 @@ from .bubble_detector import (
     _metrics_at,
 )
 from .grid_align import AlignmentField, build_alignment
+from .quality_validator import QualityValidator
 from .grid_offset import (
     ANSWER_COLUMNS,
     calibrate_ring_radius,
@@ -268,6 +269,7 @@ def scan(
     expected_total_questions=None,
     debug_hook: Callable[[dict], None] | None = None,
     header_debug_hook: Callable[[dict], None] | None = None,
+    strict_quality: bool = False,
 ):
     """
     debug_hook: optional callback invoked with the question-scoped internals
@@ -322,6 +324,9 @@ def scan(
         _h0, _w0, _le0 = 0, 0, 0
     original_input_height = _h0
     original_input_width = _w0
+    if strict_quality and _le0 < 1600:
+        return {'ok': False, 'status': 'too-far',
+                'error': 'Image resolution is too low. Capture closer or import the original full-resolution image.'}
     low_res_input = 0 < _le0 < 2200
     if low_res_input:
         print(
@@ -392,6 +397,21 @@ def scan(
         }
 
     warped = loc['warped']
+    if strict_quality:
+        # Gate the unenhanced, rectified sheet. Enhancement must never turn
+        # an unreadable capture into apparently confident answers.
+        quality = QualityValidator().validate_full(
+            cv2.resize(warped, (707, 1000), interpolation=cv2.INTER_AREA),
+            alignment_confidence=float(loc.get('warpLock') or 0),
+            all_corners_found=not bool(loc.get('missingCorners')),
+        )
+        if not quality.ok:
+            return {'ok': False, 'status': quality.status, 'error': quality.message}
+        _, evidence = build_alignment(ink_emphasis_gray(warped), template)
+        if (int(evidence.get('inliers') or 0) < 40
+                or int(evidence.get('programFieldAnchors') or 0) < 2):
+            return {'ok': False, 'status': 'low-quality',
+                    'error': 'Invalid or incomplete OMR sheet. Include the header, registration area and all answer bubbles.'}
     geometry_source = warped.copy()
     aligned = bool(loc.get('aligned'))
     method = loc.get('method') or 'document+corners'

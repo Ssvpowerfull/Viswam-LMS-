@@ -1,5 +1,6 @@
+import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';

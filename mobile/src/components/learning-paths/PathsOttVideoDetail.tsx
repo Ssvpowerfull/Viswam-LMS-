@@ -107,6 +107,8 @@ export function PathsOttVideoDetail({
         row.fileUrl ||
         (Array.isArray(row.fileUrls) ? row.fileUrls.find((u) => String(u || '').trim()) : undefined),
       downloadUrl: row.downloadUrl,
+      subtitleUrl: row.subtitleUrl || null,
+      subtitleLanguage: row.subtitleLanguage || null,
     }),
     [row],
   );
@@ -216,6 +218,8 @@ export function PathsOttVideoDetail({
         data?: {
           alreadyDownloaded?: boolean;
           downloadUrl?: string;
+          subtitleUrl?: string | null;
+          subtitleLanguage?: string | null;
           bytes?: number;
           title?: string;
           content?: { title?: string };
@@ -247,6 +251,8 @@ export function PathsOttVideoDetail({
         {
           classNumber: row.classNumber,
           productCode: row.productCode,
+          subtitleUrl: payload?.subtitleUrl || row.subtitleUrl || null,
+          subtitleLanguage: payload?.subtitleLanguage || row.subtitleLanguage || null,
         },
       );
 
@@ -599,6 +605,7 @@ export function PathsOttVideoDetail({
             hlsUrl={streaming.hlsUrl}
             nativePlaybackUrl={streaming.nativePlaybackUrl}
             playbackUris={streaming.playbackUris}
+            subtitleUrl={streaming.subtitleUrl}
             screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
             allowCasting
             onClose={() => setStreaming(null)}

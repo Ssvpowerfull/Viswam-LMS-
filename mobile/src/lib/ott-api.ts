@@ -19,6 +19,9 @@ export type OttCatalogItem = {
   downloadUrl?: string;
   streamVideoId?: string;
   thumbnailUrl?: string;
+  /** Public URL of a .vtt/.srt sidecar, when the studio attached one. */
+  subtitleUrl?: string | null;
+  subtitleLanguage?: string | null;
   duration?: number;
   size?: number;
   classNumber?: string;
@@ -70,6 +73,9 @@ export type OttStreamPayload = {
   nativePlaybackUrl?: string | null;
   playbackUris?: string[];
   streamVideoId?: string;
+  /** Sidecar subtitles (.vtt/.srt) rendered as an overlay by the player. */
+  subtitleUrl?: string | null;
+  subtitleLanguage?: string | null;
   viewsUsed?: number;
   maxViews?: number | null;
   viewsRemaining?: number | null;
@@ -139,6 +145,8 @@ function mapOttCatalogRow(
     downloadUrl: row.downloadUrl,
     streamVideoId: row.streamVideoId,
     thumbnailUrl: row.thumbnailUrl,
+    subtitleUrl: row.subtitleUrl ? resolveMediaUrl(String(row.subtitleUrl)) : null,
+    subtitleLanguage: row.subtitleLanguage || null,
     duration: row.duration,
     size: row.size,
     classNumber,
@@ -251,10 +259,12 @@ export async function requestOttStream(contentId: string, audience: OttAudience 
 export async function resolveOttStreamSession(
   contentId: string,
   audience: OttAudience,
-  item: Pick<OttCatalogItem, 'title' | 'fileUrl' | 'downloadUrl'>,
+  item: Pick<OttCatalogItem, 'title' | 'fileUrl' | 'downloadUrl' | 'subtitleUrl' | 'subtitleLanguage'>,
   payload: OttStreamPayload,
 ): Promise<OttStreamPayload> {
   const title = payload.title || item.title || 'Video';
+  const subtitleRaw = payload.subtitleUrl || item.subtitleUrl || null;
+  const subtitleUrl = subtitleRaw ? resolveMediaUrl(String(subtitleRaw)) : null;
   const raw = item.downloadUrl || item.fileUrl || payload.fileUrl || payload.downloadUrl;
   const proxyPlaybackUrl = raw
     ? await getOttContentDownloadProxyUrl(resolveMediaUrl(String(raw)), title)
@@ -281,13 +291,15 @@ export async function resolveOttStreamSession(
     hlsUrl: payload.hlsUrl,
     nativePlaybackUrl: nativePlaybackUris[0] || null,
     playbackUris: nativePlaybackUris,
+    subtitleUrl,
+    subtitleLanguage: payload.subtitleLanguage || item.subtitleLanguage || null,
   };
 }
 
 export async function startOttStreamSession(
   contentId: string,
   audience: OttAudience,
-  item: Pick<OttCatalogItem, 'title' | 'fileUrl' | 'downloadUrl'>,
+  item: Pick<OttCatalogItem, 'title' | 'fileUrl' | 'downloadUrl' | 'subtitleUrl' | 'subtitleLanguage'>,
 ): Promise<{ ok: true; session: OttStreamPayload } | { ok: false; message: string; code?: string }> {
   const res = await requestOttStream(contentId, audience);
   const body = res.data as {
@@ -344,6 +356,8 @@ export async function startOttStreamSession(
           hlsUrl: uris.find((u) => u.toLowerCase().includes('.m3u8')) || null,
           nativePlaybackUrl: uris[0] || null,
           playbackUris: uris,
+          subtitleUrl: item.subtitleUrl ? resolveMediaUrl(String(item.subtitleUrl)) : null,
+          subtitleLanguage: item.subtitleLanguage || null,
         },
       };
     }

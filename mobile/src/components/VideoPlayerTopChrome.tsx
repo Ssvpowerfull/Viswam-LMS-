@@ -1,7 +1,7 @@
+import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
 import {
   Dimensions,
   Platform,
-  Pressable,
   StatusBar,
   StyleSheet,
   Text,

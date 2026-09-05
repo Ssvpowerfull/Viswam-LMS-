@@ -1,7 +1,7 @@
+import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
 import { useState } from 'react';
 import {
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,

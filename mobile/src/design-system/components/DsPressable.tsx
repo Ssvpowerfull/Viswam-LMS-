@@ -1,4 +1,5 @@
-import { Pressable, type PressableProps, type ViewStyle } from 'react-native';
+import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
+import { type PressableProps, type ViewStyle } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
 
 type Props = PressableProps & {

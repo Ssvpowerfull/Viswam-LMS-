@@ -16,6 +16,16 @@ BUBBLE_INK_VALUE = 140
 FALLBACK_ABS_THRESHOLD = 60.0
 MIN_REL_MARGIN = 12.0
 
+# Minimum fraction of the WHOLE bubble interior that must be inked for a mark
+# to count as an answer (see bubble_detector.bubble_area_coverage). The
+# intensity pass samples only the inner 55% of the radius, so a centre dot or
+# a small unintended pen touch could pass every intensity gate. A genuinely
+# filled bubble measures ~0.7-1.0 here; dots / ticks / specks stay below ~0.35.
+MIN_ANSWER_AREA_COVERAGE = 0.42
+# Softer floor for low-resolution phone captures where JPEG blur thins the
+# edge of a real fill.
+MIN_ANSWER_AREA_COVERAGE_LOW_RES = 0.38
+
 # Minimum printed-bubble-ring anchors (out of ~440 on the sheet) that must be
 # found somewhere on the warped page before a localization is trusted at all.
 # Corner-square detection can be fooled by cluttered backgrounds (e.g. a

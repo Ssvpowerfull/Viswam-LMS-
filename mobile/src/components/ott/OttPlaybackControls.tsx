@@ -1,6 +1,6 @@
+import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -23,6 +23,10 @@ type Props = {
   onSeek: (seconds: number) => void;
   /** Cast / AirPlay — faded with the same layer as title + track. */
   topRight?: React.ReactNode;
+  /** Show the CC button (a subtitle file exists for this video). */
+  subtitlesAvailable?: boolean;
+  subtitlesEnabled?: boolean;
+  onToggleSubtitles?: () => void;
 };
 
 /** How close the player must get before we drop the optimistic scrub thumb. */
@@ -51,6 +55,9 @@ export function OttPlaybackControls({
   onTogglePlay,
   onSeek,
   topRight,
+  subtitlesAvailable = false,
+  subtitlesEnabled = false,
+  onToggleSubtitles,
 }: Props) {
   const insets = useSafeAreaInsets();
   const { chromeVisible, showChrome, toggleChrome } = usePlayerChromeVisibility({
@@ -292,6 +299,22 @@ export function OttPlaybackControls({
                 durationSeconds > 0 ? Math.max(0, durationSeconds - displayPositionSeconds) : 0,
               )}
             </Text>
+
+            {subtitlesAvailable && onToggleSubtitles ? (
+              <Pressable
+                onPress={() => {
+                  onToggleSubtitles();
+                  showChrome();
+                }}
+                hitSlop={12}
+                style={[styles.ccBtn, subtitlesEnabled && styles.ccBtnOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: subtitlesEnabled }}
+                accessibilityLabel={subtitlesEnabled ? 'Hide subtitles' : 'Show subtitles'}
+              >
+                <Text style={[styles.ccText, subtitlesEnabled && styles.ccTextOn]}>CC</Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       </View>
@@ -389,6 +412,30 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     minWidth: 36,
     fontVariant: ['tabular-nums'],
+  },
+  ccBtn: {
+    minWidth: 40,
+    height: 30,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.7)',
+    backgroundColor: 'rgba(255,255,255,0.10)',
+  },
+  ccBtnOn: {
+    backgroundColor: '#fff',
+    borderColor: '#fff',
+  },
+  ccText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  ccTextOn: {
+    color: '#111',
   },
   trackHit: {
     flex: 1,

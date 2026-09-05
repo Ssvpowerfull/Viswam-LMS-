@@ -99,6 +99,8 @@ type OttRow = {
   fileUrl: string;
   downloadUrl?: string;
   streamVideoId?: string;
+  subtitleUrl?: string;
+  subtitleLanguage?: string;
   size?: number;
   fileSizeBytes?: number;
   maxStreamQuality?: string;
@@ -196,7 +198,6 @@ export default function SuperAdminOttStudio() {
     maxStreamQuality: "720p",
     schedule: { ...DEFAULT_OTT_PUBLISH_FORM },
   });
-
   const headers = () => ({
     Authorization: `Bearer ${localStorage.getItem("authToken") || ""}`,
   });
@@ -267,7 +268,11 @@ export default function SuperAdminOttStudio() {
         {
           method: "PUT",
           headers: jsonHeaders(),
-          body: JSON.stringify({ title: nextTitle, chapter: editingVideo.chapter.trim(), publishSchedule: buildPublishSchedulePayload(editingVideo.schedule) }),
+          body: JSON.stringify({
+            title: nextTitle,
+            chapter: editingVideo.chapter.trim(),
+            publishSchedule: buildPublishSchedulePayload(editingVideo.schedule),
+          }),
         },
       );
       const json = await res.json().catch(() => ({}));
@@ -283,7 +288,7 @@ export default function SuperAdminOttStudio() {
         setPreviewVideo((prev) => (prev ? { ...prev, title: nextTitle } : null));
       }
       setEditingVideo(null);
-      toast({ title: "Video name updated" });
+      toast({ title: "Video updated" });
       await loadVideosAndSchools();
     } finally {
       setSavingTitle(false);

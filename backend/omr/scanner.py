@@ -25,6 +25,7 @@ from .bubble_shape import (
     question_spacing_anomaly,
 )
 from .bubble_detector import (
+    bubble_area_coverage,
     bubble_fill_score,
     bubble_metrics,
     bubble_metrics_fast,
@@ -63,6 +64,8 @@ from .header_decode import (
 from .confidence import pick_header_single, pick_single, pick_winner, finalize_roll_number
 from .constants import (
     FALLBACK_ABS_THRESHOLD,
+    MIN_ANSWER_AREA_COVERAGE,
+    MIN_ANSWER_AREA_COVERAGE_LOW_RES,
     LOW_RES_INPUT_ERROR,
     LOW_SCAN_CONFIDENCE_ERROR,
     MIN_ROLL_CONFIDENCE,
@@ -1939,6 +1942,9 @@ def scan(
             completeness_min=min(shape_params.completeness_min, 0.22),
             position_tol_factor=max(shape_params.position_tol_factor, 0.85),
         )
+    min_answer_area_coverage = (
+        MIN_ANSWER_AREA_COVERAGE_LOW_RES if low_res_input else MIN_ANSWER_AREA_COVERAGE
+    )
 
     # Under a shaky registration (soft fallback / weak warp lock / column
     # offset), grid drift and ink bleed from a neighboring bubble can look
@@ -2096,6 +2102,59 @@ def scan(
             # Shape validation must never abort a scan that would otherwise
             # have succeeded — any failure here just leaves the intensity-only
             # decision in place.
+            pass
+
+        # Final "is the bubble actually filled?" gate. Intensity + shape can
+        # both be satisfied by a dot covering roughly half the bubble's
+        # diameter (intensity samples only the inner 55% radius; the shape
+        # pass needs just 3 of its 4 secondary gates). Teachers reported that
+        # a small dot or an accidental pen touch was being read as an answer,
+        # so require that a real share of the WHOLE interior is inked. This
+        # only ever narrows an accepted mark — it never invents one.
+        try:
+            if decision['status'] in ('answered', 'multi') and decision.get('marked'):
+                anchors = question_anchors.get(qnum) or question_centers.get(qnum) or []
+                anchor_xy = {lbl: (int(ax), int(ay)) for lbl, ax, ay in anchors}
+                bubbles = decision.get('bubbles') or {}
+                kept = []
+                too_small = []
+                for lbl in list(decision['marked']):
+                    if lbl not in anchor_xy:
+                        kept.append(lbl)
+                        continue
+                    ax, ay = anchor_xy[lbl]
+                    cov = bubble_area_coverage(gray, ax, ay, radius_px)
+                    if isinstance(bubbles.get(lbl), dict):
+                        bubbles[lbl]['areaCoverage'] = round(cov, 4)
+                    if cov >= min_answer_area_coverage:
+                        kept.append(lbl)
+                    else:
+                        too_small.append(f'{lbl}:{cov:.2f}')
+                        if isinstance(bubbles.get(lbl), dict):
+                            bubbles[lbl]['finalState'] = 'invalid'
+                            reasons = list(bubbles[lbl].get('shapeReasons') or [])
+                            reasons.append('mark-too-small')
+                            bubbles[lbl]['shapeReasons'] = reasons
+                if too_small:
+                    warnings.append(f"q{qnum}-mark-too-small:{','.join(too_small)}")
+                    if not kept:
+                        decision['status'] = 'blank'
+                        decision['marked'] = []
+                        decision['answer'] = None
+                        decision['confidence'] = round(
+                            min(float(decision.get('confidence') or 0), 0.25), 4
+                        )
+                    elif len(kept) == 1:
+                        decision['status'] = 'answered'
+                        decision['marked'] = kept
+                        decision['answer'] = kept[0]
+                    else:
+                        decision['status'] = 'multi'
+                        decision['marked'] = kept
+                        decision['answer'] = None
+                    decisions[qnum] = decision
+        except Exception:
+            # Same contract as the shape gate: never abort the scan.
             pass
         status = decision['status']
         # Keep every clearly marked option. Grading awards marks only when the

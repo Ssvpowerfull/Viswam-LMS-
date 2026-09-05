@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
+import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
 import { formatBytes } from '@/src/lib/ott-offline';

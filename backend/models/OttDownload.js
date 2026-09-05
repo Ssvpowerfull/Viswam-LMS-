@@ -11,6 +11,9 @@ const ottDownloadSchema = new mongoose.Schema(
     title: { type: String, default: '' },
     fileUrl: { type: String, default: '' },
     thumbnailUrl: { type: String, default: '' },
+    /** Public subtitle sidecar URL captured at download time (may be ''). */
+    subtitleUrl: { type: String, default: '' },
+    subtitleLanguage: { type: String, default: 'en' },
     duration: { type: Number, default: 0 },
     locked: { type: Boolean, default: true },
   },

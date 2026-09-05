@@ -181,15 +181,28 @@ function buildDirectPlaybackPayload(content) {
   };
 }
 
+/** Subtitle sidecar (public URL + language) attached to every playback payload
+ * so student / teacher / admin players all get captions the same way. */
+function subtitleFieldsForContent(content) {
+  const mapped = mapContentMediaUrls(content);
+  const subtitleUrl = String(mapped?.subtitleUrl || '').trim();
+  if (!subtitleUrl) return { subtitleUrl: null, subtitleLanguage: null };
+  return {
+    subtitleUrl,
+    subtitleLanguage: String(content?.subtitleLanguage || 'en').trim() || 'en',
+  };
+}
+
 async function buildPlaybackForContent(content) {
+  const subtitles = subtitleFieldsForContent(content);
   if (contentHasStream(content)) {
-    return withStreamDeliveryUrls(
-      content,
-      await generateStreamPlaybackUrl(content.streamVideoId),
-    );
+    return {
+      ...withStreamDeliveryUrls(content, await generateStreamPlaybackUrl(content.streamVideoId)),
+      ...subtitles,
+    };
   }
   const fallback = buildDirectPlaybackPayload(content);
-  if (fallback) return fallback;
+  if (fallback) return { ...fallback, ...subtitles };
   throw Object.assign(
     new Error(
       'Streaming source is unavailable for this video. Sync it in Super Admin → OTT Studio and try again.',

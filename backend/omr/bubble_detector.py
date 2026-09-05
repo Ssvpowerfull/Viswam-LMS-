@@ -126,6 +126,41 @@ def _metrics_at(gray: np.ndarray, cx: int, cy: int, radius_px: float) -> tuple[f
     return fill_ratio, darkness, local_contrast
 
 
+def bubble_area_coverage(gray: np.ndarray, cx: int, cy: int, radius_px: float) -> float:
+    """Fraction of the WHOLE bubble interior (inside the printed ring) that is
+    inked, 0..1.
+
+    `fill_ratio` from `_metrics_at` only samples the inner 55% of the radius
+    (~30% of the bubble area) so that registration drift never clips a real
+    fill. The flip side is that a centre dot covering half the bubble's
+    diameter reads as a ~50% "fill" there and gets accepted as an answer.
+    This metric measures ink over the full interior disk instead, using the
+    same ring-relative ink cut as `_metrics_at`, so a proper pen fill scores
+    ~0.7-1.0 while a dot / tick / stray speck stays well under 0.4.
+    """
+    r = max(4, int(radius_px * 0.82))
+    x0, x1 = max(0, cx - r), min(gray.shape[1], cx + r)
+    y0, y1 = max(0, cy - r), min(gray.shape[0], cy + r)
+    if x1 <= x0 or y1 <= y0:
+        return 0.0
+    patch = gray[y0:y1, x0:x1]
+    yy, xx = np.ogrid[: patch.shape[0], : patch.shape[1]]
+    pcx, pcy = (x1 - x0) / 2.0, (y1 - y0) / 2.0
+    mask = (xx - pcx) ** 2 + (yy - pcy) ** 2 <= r**2
+    if not mask.any():
+        return 0.0
+    pixels = patch[mask].astype(np.float32)
+
+    ring = sample_ring_pixels(gray, cx, cy, radius_px)
+    if ring is None or ring.size == 0:
+        return float(np.mean(pixels < BUBBLE_INK_VALUE))
+    ring_mean = float(np.mean(ring))
+    ring_std = float(np.std(ring))
+    required_delta = float(np.clip(0.09 * ring_mean + 0.35 * ring_std, 14.0, 30.0))
+    ink_cut = ring_mean - required_delta
+    return float(np.mean(pixels < ink_cut))
+
+
 def bubble_metrics(
     gray: np.ndarray, cx: int, cy: int, radius_px: float, search: int | None = None
 ) -> tuple[float, float, float]:

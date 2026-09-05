@@ -42,6 +42,8 @@ export type AdminLearningPathRow = {
   fileUrls?: string[];
   downloadUrl?: string;
   streamVideoId?: string;
+  subtitleUrl?: string | null;
+  subtitleLanguage?: string | null;
   classNumber?: string;
   productCode?: string;
   contentChannel?: string;

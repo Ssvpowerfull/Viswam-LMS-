@@ -1,10 +1,10 @@
+import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
   Dimensions,
   Platform,
-  Pressable,
   StatusBar,
   StyleSheet,
   Text,
@@ -26,6 +26,7 @@ import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-ori
 import { pickCastMediaUrl } from '@/src/lib/ott-cast-media';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
+import { SubtitleOverlay, useSubtitleCues, useSubtitlePreference } from './SubtitleOverlay';
 import {
   buildBunnyEmbedHtml,
   dedupePlaybackUris,
@@ -57,6 +58,8 @@ type Props = {
   hlsUrl?: string | null;
   nativePlaybackUrl?: string | null;
   playbackUris?: string[];
+  /** Sidecar .vtt/.srt rendered as an overlay (see SubtitleOverlay). */
+  subtitleUrl?: string | null;
   onClose: () => void;
   onPlaybackStarted?: () => void;
   onPlaybackProgress?: (positionSeconds: number, durationSeconds: number) => void;
@@ -81,6 +84,7 @@ export function OttStreamPlayer({
   hlsUrl,
   nativePlaybackUrl,
   playbackUris,
+  subtitleUrl,
   onClose,
   onPlaybackStarted,
   onPlaybackProgress,
@@ -88,6 +92,8 @@ export function OttStreamPlayer({
   allowCasting = false,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { cues: subtitleCues } = useSubtitleCues(subtitleUrl);
+  const [subtitlesEnabled, setSubtitlesEnabled] = useSubtitlePreference();
   const safe = playbackSafeInsets(insets);
   const startedRef = useRef(false);
   const startedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -422,6 +428,14 @@ export function OttStreamPlayer({
         <View style={styles.mediaFrame}>
           {media}
           {useNative && nativeUri && !loadError ? (
+            <SubtitleOverlay
+              cues={subtitleCues}
+              positionSeconds={positionSeconds}
+              visible={subtitlesEnabled}
+              raised={!isPlaying}
+            />
+          ) : null}
+          {useNative && nativeUri && !loadError ? (
             <OttPlaybackControls
               title={title}
               playing={isPlaying}
@@ -429,6 +443,9 @@ export function OttStreamPlayer({
               durationSeconds={durationSeconds}
               resetKey={nativeUri}
               onClose={onClose}
+              subtitlesAvailable={subtitleCues.length > 0}
+              subtitlesEnabled={subtitlesEnabled}
+              onToggleSubtitles={() => setSubtitlesEnabled(!subtitlesEnabled)}
               onTogglePlay={() => {
                 if (isPlaying) {
                   setShouldPlay(false);

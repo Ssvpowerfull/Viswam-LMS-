@@ -85,6 +85,7 @@ export function mapContentMediaUrls(content) {
   const row = { ...content };
   if (row.fileUrl) row.fileUrl = toPublicMediaUrl(row.fileUrl);
   if (row.thumbnailUrl) row.thumbnailUrl = toPublicMediaUrl(row.thumbnailUrl);
+  if (row.subtitleUrl) row.subtitleUrl = toPublicMediaUrl(row.subtitleUrl);
   if (row.downloadUrl && row.contentChannel === 'ott') {
     row.downloadUrl = mapUrlToBunnyCdnDownload(row.downloadUrl);
   }

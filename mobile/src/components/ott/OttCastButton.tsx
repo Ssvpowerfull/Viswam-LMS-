@@ -1,4 +1,5 @@
-import { Alert, Dimensions, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
+import { Alert, Dimensions, Platform, StyleSheet, View } from 'react-native';
 import { useEffect } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';

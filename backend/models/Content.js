@@ -125,6 +125,19 @@ const contentSchema = new mongoose.Schema({
   thumbnailUrl: {
     type: String
   },
+  /** Optional sidecar subtitle file (WebVTT or SRT) for video content. Rendered
+   * by the mobile/TV player as an overlay, so it works for direct MP4, HLS and
+   * offline playback alike. Stored under /uploads/content/subtitles or cloud. */
+  subtitleUrl: {
+    type: String,
+    trim: true,
+  },
+  /** BCP-47-ish language tag for the subtitle file, e.g. "en", "hi", "te". */
+  subtitleLanguage: {
+    type: String,
+    trim: true,
+    default: 'en',
+  },
   duration: {
     type: Number, // in minutes (for videos)
     default: 0

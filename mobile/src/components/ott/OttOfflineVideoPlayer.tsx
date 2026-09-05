@@ -1,9 +1,9 @@
+import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   Dimensions,
   Platform,
-  Pressable,
   StatusBar,
   StyleSheet,
   Text,
@@ -25,6 +25,7 @@ import {
 import { resolveOfflineCastMediaUrl, stopOfflineCastServer } from '@/src/lib/ott-offline-cast';
 import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-orientation';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
+import { SubtitleOverlay, useSubtitleCues, useSubtitlePreference } from './SubtitleOverlay';
 import { useOttWatchProgress } from '@/src/hooks/useOttWatchProgress';
 import type { OttProgressAudience } from '@/src/lib/ott-api';
 
@@ -89,6 +90,13 @@ export function OttOfflineVideoPlayer({
   const positionSecondsRef = useRef(0);
   const recoverResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playbackUri = toPlaybackUri(file.localUri);
+  // Prefer the sidecar saved next to the video; fall back to the public URL
+  // (works when online, e.g. a download made before subtitles were attached).
+  const subtitleUri = file.subtitleLocalUri
+    ? toPlaybackUri(file.subtitleLocalUri)
+    : file.subtitleSourceUrl || null;
+  const { cues: subtitleCues } = useSubtitleCues(subtitleUri);
+  const [subtitlesEnabled, setSubtitlesEnabled] = useSubtitlePreference();
   const castingAllowed = allowCasting || !screenProtectionEnabled;
   useOttScreenProtection(screenProtectionEnabled);
   const progress = useOttWatchProgress({
@@ -308,6 +316,15 @@ export function OttOfflineVideoPlayer({
           />
 
           {!loadError && !ended ? (
+            <SubtitleOverlay
+              cues={subtitleCues}
+              positionSeconds={positionSeconds}
+              visible={subtitlesEnabled}
+              raised={!isPlaying}
+            />
+          ) : null}
+
+          {!loadError && !ended ? (
             <OttPlaybackControls
               title={file.title}
               playing={isPlaying}
@@ -315,6 +332,9 @@ export function OttOfflineVideoPlayer({
               durationSeconds={durationSeconds}
               resetKey={`${file.contentId}-${replayKey}`}
               onClose={onClose}
+              subtitlesAvailable={subtitleCues.length > 0}
+              subtitlesEnabled={subtitlesEnabled}
+              onToggleSubtitles={() => setSubtitlesEnabled(!subtitlesEnabled)}
               onTogglePlay={() => {
                 if (isPlaying) {
                   setShouldPlay(false);

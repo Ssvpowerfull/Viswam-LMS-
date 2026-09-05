@@ -61,12 +61,21 @@ export type OfflineOttFile = {
   classNumber?: string;
   subjectName?: string;
   productCode?: string;
+  /** Local .vtt/.srt saved next to the video (file:// uri), when available. */
+  subtitleLocalUri?: string;
+  subtitleFileName?: string;
+  /** Public subtitle URL the sidecar was fetched from (online fallback). */
+  subtitleSourceUrl?: string;
+  subtitleLanguage?: string;
 };
 
 export type OfflineDownloadMeta = {
   classNumber?: string;
   subjectName?: string;
   productCode?: string;
+  /** Public .vtt/.srt URL to save next to the video for offline captions. */
+  subtitleUrl?: string | null;
+  subtitleLanguage?: string | null;
 };
 
 type Index = Record<string, OfflineOttFile>;
@@ -280,6 +289,48 @@ function safeContentId(contentId: string): string {
 
 function expectedOfflineFileName(scope: OttOfflineStorageScope, contentId: string): string {
   return `${safeScopeKey(scope)}_${safeContentId(contentId)}.mp4`;
+}
+
+/** Subtitle sidecar saved beside the .mp4 (same prefix, .vtt/.srt extension). */
+function expectedOfflineSubtitleFileName(
+  scope: OttOfflineStorageScope,
+  contentId: string,
+  sourceUrl: string,
+): string {
+  const ext = String(sourceUrl || '').toLowerCase().split('?')[0].endsWith('.srt') ? 'srt' : 'vtt';
+  return `${safeScopeKey(scope)}_${safeContentId(contentId)}.${ext}`;
+}
+
+/**
+ * Best-effort sidecar download. Subtitles are tiny and optional, so any
+ * failure just means "no offline captions" — never a failed video download.
+ */
+async function downloadSubtitleSidecar(
+  contentId: string,
+  scope: OttOfflineStorageScope,
+  subtitleUrl: string | null | undefined,
+): Promise<{ localUri: string; fileName: string } | null> {
+  const url = String(subtitleUrl || '').trim();
+  if (!/^https?:\/\//i.test(url)) return null;
+  try {
+    const fileName = expectedOfflineSubtitleFileName(scope, contentId, url);
+    const dest = `${await ensureOttOfflineDir()}${fileName}`;
+    const result = await FileSystem.downloadAsync(url, dest);
+    if (!result || (result.status && result.status >= 400)) {
+      await FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => {});
+      return null;
+    }
+    const info = await FileSystem.getInfoAsync(dest);
+    if (!info.exists || (info.size != null && info.size < 8)) {
+      await FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => {});
+      return null;
+    }
+    return { localUri: dest, fileName };
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.warn('[ott-offline] subtitle sidecar download failed', contentId, err);
+    return null;
+  }
 }
 
 function legacyColonOfflineFileName(scope: OttOfflineStorageScope, contentId: string): string {
@@ -1411,6 +1462,11 @@ async function finalizeDownloadedFile(
     stableUri = resultUri;
   }
 
+  const subtitleSourceUrl = String(meta?.subtitleUrl || '').trim() || undefined;
+  const sidecar = subtitleSourceUrl
+    ? await downloadSubtitleSidecar(contentId, scope, subtitleSourceUrl)
+    : null;
+
   const row: OfflineOttFile = {
     contentId,
     localUri: stableUri,
@@ -1423,6 +1479,10 @@ async function finalizeDownloadedFile(
     classNumber: meta?.classNumber?.trim() || undefined,
     subjectName: meta?.subjectName?.trim() || undefined,
     productCode: meta?.productCode?.trim() || undefined,
+    subtitleLocalUri: sidecar?.localUri,
+    subtitleFileName: sidecar?.fileName,
+    subtitleSourceUrl,
+    subtitleLanguage: String(meta?.subtitleLanguage || '').trim() || undefined,
   };
 
   const index = await readIndex(scope);
@@ -2425,6 +2485,9 @@ export async function removeOfflineOtt(
     } catch {
       /* ignore */
     }
+  }
+  if (row.subtitleLocalUri) {
+    await FileSystem.deleteAsync(row.subtitleLocalUri, { idempotent: true }).catch(() => {});
   }
   delete index[contentId];
   await writeIndex(index, scope);

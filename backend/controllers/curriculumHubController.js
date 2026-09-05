@@ -58,7 +58,7 @@ export async function listChannelContentHandler(req, res) {
     if (req.query.productCode) q.productCode = normalizeProductCode(req.query.productCode);
     let rows = await Content.find(q)
       .select(
-        '_id title type fileUrl downloadUrl fileUrls streamVideoId thumbnailUrl classNumber productCode subject contentChannel catalogOrder createdAt maxStreamQuality chapter publishSchedule topic pathTopicFolderId',
+        '_id title type fileUrl downloadUrl fileUrls streamVideoId thumbnailUrl subtitleUrl subtitleLanguage classNumber productCode subject contentChannel catalogOrder createdAt maxStreamQuality chapter publishSchedule topic pathTopicFolderId',
       )
       .populate('subject', 'name classNumber productCode isActive')
       .sort({ catalogOrder: 1, createdAt: 1 })
@@ -315,6 +315,8 @@ export async function createChannelContentHandler(req, res) {
       date: req.body.date ? new Date(req.body.date) : new Date(),
       fileUrl,
       thumbnailUrl: req.body.thumbnailUrl || '',
+      subtitleUrl: normalizeStoredUploadPath(req.body.subtitleUrl) || undefined,
+      subtitleLanguage: String(req.body.subtitleLanguage || 'en').trim().slice(0, 12) || 'en',
       duration: Number(req.body.duration) || 0,
       size: fileSize,
       fileSizeBytes: fileSize,
@@ -451,6 +453,15 @@ export async function updateChannelContentHandler(req, res) {
 
     if (channel !== 'curriculum' && req.body.description !== undefined) {
       doc.description = String(req.body.description || '').trim();
+    }
+
+    // Subtitle sidecar: send "" / null to remove, a URL to set or replace.
+    if (req.body.subtitleUrl !== undefined) {
+      const subtitleUrl = normalizeStoredUploadPath(req.body.subtitleUrl);
+      doc.subtitleUrl = subtitleUrl || undefined;
+    }
+    if (req.body.subtitleLanguage !== undefined) {
+      doc.subtitleLanguage = String(req.body.subtitleLanguage || 'en').trim().slice(0, 12) || 'en';
     }
 
     if (channel !== 'curriculum' && (req.body.chapter !== undefined || req.body.chapterName !== undefined)) {

@@ -280,6 +280,8 @@ async function createOttDownloadEntitlement({
       title: mapped?.title || 'Video',
       fileUrl: mapped?.fileUrl || '',
       thumbnailUrl: mapped?.thumbnailUrl || '',
+      subtitleUrl: mapped?.subtitleUrl || '',
+      subtitleLanguage: mapped?.subtitleLanguage || 'en',
       duration: mapped?.duration || 0,
       locked: true,
     });
@@ -415,6 +417,8 @@ export async function requestAdminDownload(adminId, contentId) {
       alreadyDownloaded: true,
       download: existing,
       downloadUrl: buildAuthenticatedOttDownloadServePath('admin', contentId),
+      subtitleUrl: existing.subtitleUrl || null,
+      subtitleLanguage: existing.subtitleLanguage || 'en',
       bytes: existing.bytes,
       title: existing.title || 'Video',
     };
@@ -483,6 +487,8 @@ export async function requestAdminDownload(adminId, contentId) {
   return {
     alreadyDownloaded: false,
     downloadUrl,
+    subtitleUrl: mapped.subtitleUrl || null,
+    subtitleLanguage: mapped.subtitleLanguage || 'en',
     bytes,
     title: mapped.title || 'Video',
   };
@@ -541,6 +547,8 @@ export async function requestDownload(userId, contentId) {
       alreadyDownloaded: true,
       download: existing,
       downloadUrl: buildAuthenticatedOttDownloadServePath('student', contentId),
+      subtitleUrl: existing.subtitleUrl || null,
+      subtitleLanguage: existing.subtitleLanguage || 'en',
       bytes: existing.bytes,
       title: existing.title || 'Video',
     };
@@ -620,6 +628,8 @@ export async function requestDownload(userId, contentId) {
   return {
     alreadyDownloaded: false,
     downloadUrl,
+    subtitleUrl: mapped.subtitleUrl || null,
+    subtitleLanguage: mapped.subtitleLanguage || 'en',
     bytes: actualBytes || estimatedBytes,
     title: mapped.title || 'Video',
     content: {
@@ -944,6 +954,8 @@ export async function requestTeacherDownload(teacherId, contentId) {
       alreadyDownloaded: true,
       download: existing,
       downloadUrl: buildAuthenticatedOttDownloadServePath('teacher', contentId),
+      subtitleUrl: existing.subtitleUrl || null,
+      subtitleLanguage: existing.subtitleLanguage || 'en',
       bytes: existing.bytes,
       title: existing.title || 'Video',
     };
@@ -1011,6 +1023,8 @@ export async function requestTeacherDownload(teacherId, contentId) {
   return {
     alreadyDownloaded: false,
     downloadUrl,
+    subtitleUrl: mapped.subtitleUrl || null,
+    subtitleLanguage: mapped.subtitleLanguage || 'en',
     bytes: entitlementBytes,
     title: mapped.title || 'Video',
     content: {

@@ -346,6 +346,37 @@ const thumbnailUpload = multer({
   }
 });
 
+// Video subtitle sidecars (.vtt / .srt). Kept tiny and text-only; the mobile
+// player fetches and parses them itself, so any browser mimetype guess is fine.
+const SUBTITLE_EXTS = new Set(['.vtt', '.srt']);
+const subtitleStorage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    const uploadDir = path.join(__dirname, '../uploads/content/subtitles');
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+    cb(null, uploadDir);
+  },
+  filename: function (req, file, cb) {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, 'subtitle-' + uniqueSuffix + ext);
+  }
+});
+
+const subtitleUpload = multer({
+  storage: subtitleStorage,
+  limits: { fileSize: 2 * 1024 * 1024 }, // 2MB — a 3h film in WebVTT is ~300KB
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (SUBTITLE_EXTS.has(ext)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only .vtt or .srt subtitle files are allowed'), false);
+    }
+  }
+});
+
 // Configure multer for spreadsheet uploads (memory storage).
 // Accepts .csv, .xlsx, .xls — the controller auto-detects format from the
 // file's magic bytes. Uploading .xlsx is preferred because Excel's plain CSV
@@ -1222,10 +1253,74 @@ router.post('/content/upload-thumbnail', (req, res, next) => {
     });
   } catch (error) {
     console.error('Failed to upload thumbnail:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
       message: 'Failed to upload thumbnail',
-      error: error.message 
+      error: error.message
+    });
+  }
+});
+
+/**
+ * Upload a subtitle sidecar (.vtt / .srt) for a video. Returns `subtitleUrl`
+ * which the studio then saves onto the content row via the normal
+ * create/update channel-content endpoints.
+ */
+router.post('/content/upload-subtitle', (req, res, next) => {
+  subtitleUpload.single('subtitle')(req, res, (err) => {
+    if (err) {
+      console.error('Subtitle multer error:', err);
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({
+          success: false,
+          message: 'Subtitle file too large. Maximum size is 2MB.',
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        message: err.message || 'Subtitle upload error',
+      });
+    }
+    next();
+  });
+}, async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No subtitle file provided' });
+    }
+    const ext = path.extname(req.file.originalname || '').toLowerCase();
+    const mimeType = ext === '.vtt' ? 'text/vtt' : 'application/x-subrip';
+
+    const { uploadContentFileToConfiguredStorage } = await import('../services/cloud-storage.js');
+    const { toPublicMediaUrl } = await import('../utils/mediaUrl.js');
+    const localPath =
+      req.file.path || path.join(req.file.destination || '', req.file.filename);
+    const uploaded = await uploadContentFileToConfiguredStorage({
+      localPath,
+      originalName: req.file.originalname,
+      mimeType,
+      folder: 'content/subtitles',
+    });
+    if (uploaded.shouldDeleteLocal) {
+      await fs.promises.unlink(localPath).catch(() => {});
+    }
+    const subtitleUrl = toPublicMediaUrl(uploaded.fileUrl);
+
+    res.json({
+      success: true,
+      subtitleUrl,
+      format: ext.slice(1),
+      filename: req.file.filename,
+      originalName: req.file.originalname,
+      size: req.file.size,
+      storageProvider: uploaded.storageProvider,
+    });
+  } catch (error) {
+    console.error('Failed to upload subtitle:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to upload subtitle',
+      error: error.message,
     });
   }
 });

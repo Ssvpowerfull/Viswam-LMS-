@@ -1,6 +1,5 @@
-import { forwardRef, useCallback, useEffect, useRef } from 'react';
+import { forwardRef, useCallback, useState } from 'react';
 import {
-  Animated,
   Platform,
   Pressable,
   type PressableProps,
@@ -22,7 +21,7 @@ type Props = PressableProps & {
 };
 
 /**
- * D-pad focusable pressable with scale animation, glow border, and shadow on TV.
+ * D-pad focusable pressable with scale, glow border, and shadow on TV.
  * No-op styling changes on phones - use instead of raw Pressable on TV layouts.
  */
 export const TvFocusablePressable = forwardRef<View, Props>(function TvFocusablePressable(
@@ -38,21 +37,7 @@ export const TvFocusablePressable = forwardRef<View, Props>(function TvFocusable
   forwardedRef,
 ) {
   const { ref: pointerRef, onFocus: syncPointer, enabled: pointerEnabled } = useTvPointerOnFocus();
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const focusedRef = useRef(false);
-
-  const animateFocus = useCallback(
-    (focused: boolean) => {
-      if (!showFocusRing || !Platform.isTV) return;
-      Animated.spring(scaleAnim, {
-        toValue: focused ? focusScale : 1,
-        friction: 7,
-        tension: 120,
-        useNativeDriver: true,
-      }).start();
-    },
-    [focusScale, scaleAnim, showFocusRing],
-  );
+  const [focused, setFocused] = useState(false);
 
   const setRefs = useCallback(
     (node: View | null) => {
@@ -65,54 +50,47 @@ export const TvFocusablePressable = forwardRef<View, Props>(function TvFocusable
 
   const handleFocus: NonNullable<PressableProps['onFocus']> = useCallback(
     (event) => {
-      focusedRef.current = true;
-      animateFocus(true);
+      setFocused(true);
       if (pointerEnabled) syncPointer();
       onFocus?.(event);
     },
-    [animateFocus, onFocus, pointerEnabled, syncPointer],
+    [onFocus, pointerEnabled, syncPointer],
   );
 
   const handleBlur: NonNullable<PressableProps['onBlur']> = useCallback(
     (event) => {
-      focusedRef.current = false;
-      animateFocus(false);
+      setFocused(false);
       onBlur?.(event);
     },
-    [animateFocus, onBlur],
+    [onBlur],
   );
 
-  useEffect(() => () => scaleAnim.stopAnimation(), [scaleAnim]);
-
   return (
-    <Animated.View style={showFocusRing && Platform.isTV ? { transform: [{ scale: scaleAnim }] } : undefined}>
-      <Pressable
-        ref={setRefs}
-        focusable={Platform.isTV ? props.focusable !== false : props.focusable}
-        hasTVPreferredFocus={hasTVPreferredFocus}
-        onFocus={handleFocus}
-        onBlur={handleBlur}
-        style={(state) => {
-          const base = typeof style === 'function' ? style(state) : style;
-          if (!showFocusRing || !Platform.isTV) return base;
-          const focused =
-            focusedRef.current ||
-            ('focused' in state && Boolean((state as { focused?: boolean }).focused));
-          const focusStyle: ViewStyle = focused
-            ? {
-                borderColor: TV.focusColor,
-                borderWidth: TV.focusBorderWidth,
-                shadowColor: TV.focusColor,
-                shadowOpacity: 0.55,
-                shadowRadius: TV.focusShadowRadius,
-                shadowOffset: { width: 0, height: 0 },
-                elevation: 12,
-              }
-            : {};
-          return [base, focusStyle];
-        }}
-        {...props}
-      />
-    </Animated.View>
+    <Pressable
+      {...props}
+      ref={setRefs}
+      focusable={props.disabled ? false : Platform.isTV ? props.focusable !== false : props.focusable}
+      hasTVPreferredFocus={hasTVPreferredFocus}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+      style={(state) => {
+        const base = typeof style === 'function' ? style(state) : style;
+        if (!showFocusRing || !Platform.isTV) return base;
+        const focusStyle: ViewStyle = focused && !props.disabled
+          ? {
+              transform: [{ scale: focusScale }],
+              zIndex: 2,
+              borderColor: TV.focusColor,
+              borderWidth: TV.focusBorderWidth,
+              shadowColor: TV.focusColor,
+              shadowOpacity: 0.55,
+              shadowRadius: TV.focusShadowRadius,
+              shadowOffset: { width: 0, height: 0 },
+              elevation: 12,
+            }
+          : {};
+        return [base, focusStyle];
+      }}
+    />
   );
 });

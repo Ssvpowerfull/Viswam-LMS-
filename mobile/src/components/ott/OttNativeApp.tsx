@@ -1,3 +1,4 @@
+import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as FileSystem from 'expo-file-system/legacy';
 import {
@@ -5,7 +6,6 @@ import {
   Alert,
   AppState,
   FlatList,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -743,6 +743,8 @@ export function OttNativeApp({
         data?: {
           alreadyDownloaded?: boolean;
           downloadUrl?: string;
+          subtitleUrl?: string | null;
+          subtitleLanguage?: string | null;
           bytes?: number;
           title?: string;
           content?: { title?: string };
@@ -791,6 +793,8 @@ export function OttNativeApp({
           classNumber: item.classNumber,
           subjectName: item.subjectName,
           productCode: item.productCode,
+          subtitleUrl: payload?.subtitleUrl || item.subtitleUrl || null,
+          subtitleLanguage: payload?.subtitleLanguage || item.subtitleLanguage || null,
         },
       );
       const info = await FileSystem.getInfoAsync(local.localUri);
@@ -1220,6 +1224,7 @@ export function OttNativeApp({
             hlsUrl={streaming.hlsUrl}
             nativePlaybackUrl={streaming.nativePlaybackUrl}
             playbackUris={streaming.playbackUris}
+            subtitleUrl={streaming.subtitleUrl}
             screenProtectionEnabled={screenProtectionOn}
             allowCasting
             onClose={closeStreamPlayback}

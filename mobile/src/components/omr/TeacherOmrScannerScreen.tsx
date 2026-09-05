@@ -5,6 +5,7 @@ import {
   BackHandler,
   FlatList,
   Image,
+  InteractionManager,
   Modal,
   Pressable,
   ScrollView,
@@ -13,7 +14,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -334,6 +335,20 @@ export function TeacherOmrScannerScreen() {
     [submitRollConflict],
   );
 
+  /** Reset the wizard back to the program list (used when the screen is
+   * re-opened). Only called when there are no unsubmitted sheets, so a quick
+   * hop to "View results" and back never loses a teacher's scans. */
+  const resetToProgramStep = useCallback(() => {
+    setCameraOpen(false);
+    setPendingGalleryUris([]);
+    setAssessmentId(null);
+    setSection(null);
+    setClassNumber(null);
+    setProductCode(null);
+    setExistingScannedRolls([]);
+    setStep('program');
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
@@ -351,6 +366,25 @@ export function TeacherOmrScannerScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // This route lives inside the teacher Tabs navigator, so it stays mounted
+  // after "Done" / back. Without this, re-opening OMR Scanner from Account
+  // showed the stale (now empty) scan step instead of the program list.
+  const hasFocusedOnceRef = useRef(false);
+  const sheetsRef = useRef(sheets);
+  sheetsRef.current = sheets;
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasFocusedOnceRef.current) {
+        hasFocusedOnceRef.current = true;
+        return;
+      }
+      if (sheetsRef.current.length === 0) {
+        resetToProgramStep();
+        void load();
+      }
+    }, [load, resetToProgramStep]),
+  );
 
   const products = useMemo(() => {
     const byCode = new Map<
@@ -954,6 +988,10 @@ export function TeacherOmrScannerScreen() {
           let scanResult = await processDocument({
             uri,
             assessmentId: assessmentId || undefined,
+            // Same section the camera path sends — the server's "already
+            // scanned" check is per section, so the same roll in another
+            // section must not be flagged as a duplicate.
+            section: section || undefined,
           });
           await waitAtLeast(started);
           if (!scanResult.ok) {
@@ -1190,6 +1228,14 @@ export function TeacherOmrScannerScreen() {
       setCameraOpen(false);
       setSubmitting(false);
       setSubmitProgress(null);
+
+      // Let the camera view finish unmounting and the list re-layout settle
+      // before the native dialog animates in. Showing the alert in the same
+      // frame made the whole screen visibly judder on some low-end Android
+      // phones (reported on Infinix).
+      await new Promise<void>((resolve) => {
+        InteractionManager.runAfterInteractions(() => setTimeout(resolve, 250));
+      });
 
       Alert.alert(
         'Submitted & graded',

@@ -38,6 +38,7 @@ import {
   RollConflictModal,
   type RollConflictDecision,
 } from './scanner/RollConflictModal';
+import { withEditedRoll } from './scanner/rollNumberEdit';
 import { waitAtLeast } from './scanner/unsureQuestions';
 import {
   formatTestNameMismatchAlert,
@@ -117,8 +118,9 @@ function rollFromDigitBoxes(boxes: string[]): { rollNumber: string; complete: bo
 function rollProblemPositions(digits: RollNumberDigit[] | undefined): number[] {
   if (!digits?.length) return [];
   const used = digits.filter((d) => d.status !== 'unmarked').map((d) => d.position);
-  // Nothing read at all — the whole field needs attention.
-  if (!used.length) return digits.map((d) => d.position);
+  // Nothing read at all — don't list every empty column (that made
+  // "Check digits 1, 2, … 10" flash behind the submit dialog).
+  if (!used.length) return [];
   const first = Math.min(...used);
   const last = Math.max(...used);
   // Columns outside the roll's span are blanks the student never filled. On a
@@ -163,12 +165,26 @@ function RollDigitStrip({
   isDark: boolean;
 }) {
   const count = digits?.length || 10;
-  const [boxes, setBoxes] = useState<string[]>(() => {
-    if (digits?.length) return digits.map((d) => d.digit ?? '');
+  const seed = (): string[] => {
     const chars = value.replace(/[^0-9]/g, '').split('');
+    const ocr = digits?.length === count ? digits.map((d) => d.digit ?? '') : null;
+    const ocrRoll = ocr ? rollFromDigitBoxes(ocr).rollNumber : '';
+    if (ocr && ocrRoll === chars.join('')) return ocr;
     return Array.from({ length: count }, (_, i) => chars[i] ?? '');
-  });
+  };
+  const [boxes, setBoxes] = useState<string[]>(seed);
   const refs = useRef<Array<TextInput | null>>([]);
+
+  useEffect(() => {
+    setBoxes((prev) => {
+      const fromBoxes = rollFromDigitBoxes(prev).rollNumber;
+      const fromValue = value.replace(/[^0-9]/g, '');
+      if (fromValue === fromBoxes) return prev;
+      return seed();
+    });
+    // Only re-seed when the roll string changes from outside (conflict modal).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
 
   const setDigit = (i: number, char: string) => {
     setBoxes((prev) => {
@@ -179,11 +195,21 @@ function RollDigitStrip({
     });
   };
 
+  const firstFilled = boxes.findIndex((d) => d !== '');
+  let lastFilled = firstFilled;
+  boxes.forEach((d, i) => {
+    if (d !== '') lastFilled = i;
+  });
+
   return (
     <View style={digitBoxStyles.row}>
       {boxes.map((d, i) => {
         const status = digits?.[i]?.status;
-        const flagged = status === 'ambiguous' || status === 'low-confidence' || (status === 'unmarked' && !d);
+        const inSpan = firstFilled >= 0 && i >= firstFilled && i <= lastFilled;
+        const flagged =
+          status === 'ambiguous' ||
+          status === 'low-confidence' ||
+          (status === 'unmarked' && inSpan && !d);
         const borderColor = flagged
           ? status === 'unmarked'
             ? colors.danger
@@ -974,13 +1000,7 @@ export function TeacherOmrScannerScreen() {
               }
               continue;
             }
-            scanResult = {
-              ...scanResult,
-              rollNumber: edited,
-              rollNumberComplete: true,
-              alreadyScanned: false,
-              studentFound: null,
-            };
+            scanResult = withEditedRoll(scanResult, edited);
           }
           handleScanned(scanResult, uri);
           const keptRoll = (scanResult.rollNumber || '').trim().toUpperCase();
@@ -1047,8 +1067,15 @@ export function TeacherOmrScannerScreen() {
         setSheets((prev) => prev.filter((s) => s.id !== dupSheet.id));
       } else {
         const edited = decision.roll.trim();
-        next = next.map((s) => (s.id === dupSheet.id ? { ...s, rollNumber: edited } : s));
-        updateSheet(dupSheet.id, { rollNumber: edited });
+        next = next.map((s) =>
+          s.id === dupSheet.id
+            ? { ...s, rollNumber: edited, scanResult: withEditedRoll(s.scanResult, edited) }
+            : s,
+        );
+        updateSheet(dupSheet.id, {
+          rollNumber: edited,
+          scanResult: withEditedRoll(dupSheet.scanResult, edited),
+        });
       }
     }
     return next;
@@ -1157,6 +1184,13 @@ export function TeacherOmrScannerScreen() {
         ]);
       };
 
+      // Clear the list and camera before the native alert, otherwise the
+      // live preview / red digit boxes keep flashing through the dim overlay.
+      markSubmittedLocally();
+      setCameraOpen(false);
+      setSubmitting(false);
+      setSubmitProgress(null);
+
       Alert.alert(
         'Submitted & graded',
         `${result.sheets.length} sheet(s) uploaded.${
@@ -1168,14 +1202,12 @@ export function TeacherOmrScannerScreen() {
           {
             text: 'View results',
             onPress: () => {
-              markSubmittedLocally();
               router.push('/teacher/omr-results');
             },
           },
           {
             text: 'Done',
             onPress: () => {
-              markSubmittedLocally();
               if (fromAccount) router.replace('/teacher/profile');
               else router.back();
             },
@@ -1598,7 +1630,17 @@ export function TeacherOmrScannerScreen() {
                               <RollDigitStrip
                                 digits={item.scanResult.rollNumberDigits}
                                 value={item.rollNumber}
-                                onChange={(next) => updateSheet(item.id, { rollNumber: next })}
+                                onChange={(next) =>
+                                  updateSheet(item.id, {
+                                    rollNumber: next,
+                                    scanResult: {
+                                      ...item.scanResult,
+                                      rollNumber: next,
+                                      rollNumberComplete: Boolean(next.trim()),
+                                      rollNeedsReview: !next.trim(),
+                                    },
+                                  })
+                                }
                                 colors={colors}
                                 isDark={isDark}
                               />
@@ -1606,7 +1648,12 @@ export function TeacherOmrScannerScreen() {
                               <TextInput
                                 style={styles.rollInput}
                                 value={item.rollNumber}
-                                onChangeText={(text) => updateSheet(item.id, { rollNumber: text })}
+                                onChangeText={(text) =>
+                                  updateSheet(item.id, {
+                                    rollNumber: text,
+                                    scanResult: withEditedRoll(item.scanResult, text),
+                                  })
+                                }
                                 placeholder="Roll number"
                                 placeholderTextColor={colors.textMuted}
                                 autoCapitalize="characters"

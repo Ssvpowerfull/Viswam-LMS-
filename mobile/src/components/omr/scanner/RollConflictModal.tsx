@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -40,47 +43,69 @@ export function RollConflictModal({
     : `Roll ${roll || '—'} was already scanned in this batch.`;
 
   const trimmed = draft.trim();
-  const canSave = Boolean(trimmed);
+  const unchanged = trimmed.toUpperCase() === String(roll || '').trim().toUpperCase();
+  const canSave = Boolean(trimmed) && !unchanged;
+
+  const save = () => {
+    if (!canSave) return;
+    onSaveRoll(trimmed);
+  };
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onDiscard}>
       <View style={styles.backdrop}>
-        <SafeAreaView edges={['bottom']} style={styles.safe}>
-          <View style={styles.card}>
-            <View style={styles.head}>
-              <Ionicons name="alert-circle" size={22} color="#B45309" />
-              <Text style={styles.title}>Already scanned</Text>
-            </View>
-            <Text style={styles.body}>{detail}</Text>
-            <Text style={styles.hint}>
-              If the bubbles were misread, edit the roll number below and keep this sheet.
-            </Text>
-            <Text style={styles.label}>Roll number</Text>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder="Enter roll number"
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              keyboardType="default"
-              style={styles.input}
-              selectTextOnFocus
-            />
-            <View style={styles.actions}>
-              <Pressable style={styles.secondaryBtn} onPress={onDiscard}>
-                <Text style={styles.secondaryText}>Discard sheet</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.primaryBtn, !canSave && styles.btnDisabled]}
-                disabled={!canSave}
-                onPress={() => onSaveRoll(trimmed)}
-              >
-                <Text style={styles.primaryText}>Keep with this roll</Text>
-              </Pressable>
-            </View>
-          </View>
-        </SafeAreaView>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
+        >
+          <SafeAreaView edges={['bottom']} style={styles.safe}>
+            <ScrollView
+              keyboardShouldPersistTaps="always"
+              contentContainerStyle={styles.scroll}
+              bounces={false}
+            >
+              <View style={styles.card}>
+                <View style={styles.head}>
+                  <Ionicons name="alert-circle" size={22} color="#B45309" />
+                  <Text style={styles.title}>Already scanned</Text>
+                </View>
+                <Text style={styles.body}>{detail}</Text>
+                <Text style={styles.hint}>
+                  If the bubbles were misread, type the correct roll number below, then tap Keep.
+                </Text>
+                <Text style={styles.label}>Roll number</Text>
+                <TextInput
+                  value={draft}
+                  onChangeText={setDraft}
+                  placeholder="Enter roll number"
+                  placeholderTextColor={colors.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="number-pad"
+                  style={styles.input}
+                  selectTextOnFocus
+                  returnKeyType="done"
+                  onSubmitEditing={save}
+                />
+                {unchanged ? (
+                  <Text style={styles.warn}>Change the roll number before keeping this sheet.</Text>
+                ) : null}
+                <View style={styles.actions}>
+                  <Pressable style={styles.secondaryBtn} onPress={onDiscard}>
+                    <Text style={styles.secondaryText}>Discard sheet</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.primaryBtn, !canSave && styles.btnDisabled]}
+                    disabled={!canSave}
+                    onPress={save}
+                  >
+                    <Text style={styles.primaryText}>Keep with this roll</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </ScrollView>
+          </SafeAreaView>
+        </KeyboardAvoidingView>
       </View>
     </Modal>
   );
@@ -91,9 +116,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(5,10,20,0.55)',
     justifyContent: 'center',
-    padding: spacing.lg,
   },
+  flex: { flex: 1, justifyContent: 'center' },
   safe: { width: '100%' },
+  scroll: { flexGrow: 1, justifyContent: 'center', padding: spacing.lg },
+  warn: { fontSize: 12, fontWeight: '600', color: '#B45309' },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,

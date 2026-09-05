@@ -8,6 +8,7 @@ import type { ScannerAction } from './ScannerStateMachine';
 import type { Quad } from './useCornerDrag';
 import { waitAtLeast } from './unsureQuestions';
 import type { RollConflictDecision } from './RollConflictModal';
+import { withEditedRoll } from './rollNumberEdit';
 
 /** Statuses where document/corner detection itself is what failed — the
  * teacher needs a framing-specific message, not a generic quality one. */
@@ -161,13 +162,7 @@ export function useSheetProcessing({
 
         roll = edited;
         rollKey = editedKey;
-        finalResult = {
-          ...finalResult,
-          rollNumber: edited,
-          rollNumberComplete: true,
-          alreadyScanned: false,
-          studentFound: null,
-        };
+        finalResult = withEditedRoll(finalResult, edited);
         alreadyCaptured = false;
         alreadyOnServer = false;
       }

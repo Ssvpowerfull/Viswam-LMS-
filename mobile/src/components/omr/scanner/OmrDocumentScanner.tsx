@@ -330,7 +330,7 @@ export function OmrDocumentScanner({
       }}
       statusBarTranslucent
     >
-      {body}
+      {visible ? body : null}
     </Modal>
   );
 }

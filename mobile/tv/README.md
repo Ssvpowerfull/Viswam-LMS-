@@ -55,6 +55,19 @@ Install on Android TV / Google TV via USB sideload or Play Store (Android TV cat
 
 Use `mobile/tv/useAndroidTvRemote.ts` in OTT screens for D-pad key handling.
 
+## D-pad focus validation
+
+Use `TvFocusablePressable` for TV buttons and cards, and `TvFocusTextInput` for
+editable fields. The green border, glow, and scale identify the selected control
+and remain visible until focus moves. Focus styling must not depend on the
+optional pointer overlay.
+
+On an Android TV device or emulator, use only the remote to check login fields,
+home cards, navigation tabs, OTT filters and cards, downloads, player controls,
+and error/retry actions. Move in all four directions, confirm each selected
+control has a visible highlight, wait over five seconds, then press OK. Check
+that the old highlight clears and disabled controls are skipped.
+
 ## On-screen pointer (TV only)
 
 When installed from Play Store on Android TV / Google TV (`Platform.isTV`), the app shows a

@@ -9,6 +9,7 @@
 
 # Installed fresh on EAS workers (.easignore replaces .gitignore)
 **/node_modules/
+**/yarn.lock
 
 # Obsolete malformed patch from an earlier static-server experiment. It is not
 # used by the app and must never enter an EAS build archive.

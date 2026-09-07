@@ -3,6 +3,7 @@
   "main": "expo-router/entry",
   "version": "1.1.9",
   "dependencies": {
+    "@dr.pogodin/react-native-fs": "^2.39.0",
     "@dr.pogodin/react-native-static-server": "^0.27.0",
     "@expo/vector-icons": "^15.0.3",
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -33,6 +34,7 @@
     "expo-status-bar": "~57.0.1",
     "expo-video": "~57.0.3",
     "expo-web-browser": "~57.0.2",
+    "hermes-compiler": "250829098.0.17",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
@@ -43,6 +45,7 @@
     "react-native-svg": "15.15.4",
     "react-native-web": "~0.21.0",
     "react-native-webview": "13.16.1",
+    "react-native-worklets": "0.12.1",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
@@ -50,7 +53,6 @@
     "@types/react": "~19.2.4",
     "babel-plugin-transform-remove-console": "^6.9.4",
     "babel-preset-expo": "~57.0.0",
-    "eas-cli": "^20.1.0",
     "patch-package": "^8.0.1",
     "typescript": "~6.0.3"
   },

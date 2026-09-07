@@ -6,7 +6,7 @@
   },
   "build": {
     "development": {
-      "node": "20.19.4",
+      "node": "22.14.0",
       "developmentClient": true,
       "distribution": "internal",
       "credentialsSource": "remote",
@@ -16,7 +16,7 @@
       }
     },
     "preview": {
-      "node": "20.19.4",
+      "node": "22.14.0",
       "distribution": "internal",
       "credentialsSource": "remote",
       "android": {
@@ -41,7 +41,7 @@
       }
     },
     "production": {
-      "node": "20.19.4",
+      "node": "22.14.0",
       "credentialsSource": "remote",
       "autoIncrement": true,
       "distribution": "store",

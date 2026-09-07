@@ -157,6 +157,7 @@ export default ({ config }: ConfigContext) => ({
         },
       },
     ],
+    './plugins/withHermesCompilerPath.js',
     // Last so it can strip Expo's adaptive-icon XML after icon generation.
     './tv/withAndroidTv.js',
   ],

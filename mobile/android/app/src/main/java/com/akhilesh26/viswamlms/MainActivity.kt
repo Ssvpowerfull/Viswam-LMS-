@@ -71,7 +71,7 @@ class MainActivity : ReactActivity() {
           putInt("keyCode", event.keyCode)
           putInt("repeatCount", event.repeatCount)
         }
-        reactNativeHost.reactInstanceManager.currentReactContext
+        reactHost?.currentReactContext
           ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
           ?.emit("AndroidTvRemoteKey", payload)
       }

@@ -12,6 +12,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { TvPointerProvider } from '@/src/components/tv/TvPointerContext';
 import { TvPointerRoot } from '@/src/components/tv/TvPointerOverlay';
 import { AuthProvider } from '@/src/lib/auth';
+import { ModuleUsageTracker } from '@/src/components/ModuleUsageTracker';
 import { ThemeProvider } from '@/src/design-system';
 import { defaultScreenOptions } from '../App';
 import { Colors } from '@/constants/Colors';
@@ -137,17 +138,19 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <ThemeProvider>
           <AuthProvider>
-            <PushNotificationsBootstrap />
-            <MobilePendingProvider>
-              <TvPointerProvider>
-                <TvPointerRoot>
-                  <AppUpdateGate>
-                    <DeviceOrientationManager />
-                    <RootNavigation />
-                  </AppUpdateGate>
-                </TvPointerRoot>
-              </TvPointerProvider>
-            </MobilePendingProvider>
+            <ModuleUsageTracker>
+              <PushNotificationsBootstrap />
+              <MobilePendingProvider>
+                <TvPointerProvider>
+                  <TvPointerRoot>
+                    <AppUpdateGate>
+                      <DeviceOrientationManager />
+                      <RootNavigation />
+                    </AppUpdateGate>
+                  </TvPointerRoot>
+                </TvPointerProvider>
+              </MobilePendingProvider>
+            </ModuleUsageTracker>
           </AuthProvider>
         </ThemeProvider>
       </SafeAreaProvider>

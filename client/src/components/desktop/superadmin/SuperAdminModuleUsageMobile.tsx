@@ -16,6 +16,8 @@ import {
   fetchModuleUsageSummary,
   fetchModuleUsageUserDetail,
   fetchModuleUsageUsers,
+  isAbortLike,
+  moduleUsageRowsForDisplay,
   rangeForPreset,
   type ModuleUsageDatePreset,
   type ModuleUsageFilters,
@@ -95,6 +97,8 @@ export function SuperAdminModuleUsageMobile() {
     [range.from, range.to, schoolId, role, moduleId, search],
   );
 
+  const moduleRows = useMemo(() => moduleUsageRowsForDisplay(summary), [summary]);
+
   const load = useCallback(async () => {
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -110,7 +114,7 @@ export function SuperAdminModuleUsageMobile() {
       setSummary(summaryData);
       setUsers(usersData.users);
     } catch (err) {
-      if (controller.signal.aborted) return;
+      if (isAbortLike(err, controller.signal)) return;
       setError(err instanceof Error ? err.message : "Could not load module usage");
       setSummary(null);
       setUsers([]);
@@ -375,7 +379,7 @@ export function SuperAdminModuleUsageMobile() {
 
           <SaPanel title="Time by module" subtitle={`Active time only · ${summary?.timezone || "Asia/Kolkata"}`}>
             <div className="space-y-3">
-              {(summary?.modules || []).map((m) => (
+              {(moduleRows).map((m) => (
                 <div key={m.moduleId} className="space-y-1.5">
                   <div className="flex items-center justify-between text-sm">
                     <span className="font-bold" style={{ color: "var(--m-text)" }}>
@@ -391,7 +395,7 @@ export function SuperAdminModuleUsageMobile() {
                   </p>
                 </div>
               ))}
-              {!summary?.modules?.length ? (
+              {!moduleRows.length ? (
                 <p className="py-6 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
                   No active time recorded for these filters.
                 </p>

@@ -164,6 +164,12 @@ export function onProfileIncomplete(handler: () => void | Promise<void>): void {
 }
 
 async function clearAuthSession(): Promise<void> {
+  try {
+    const { stopModuleUsageTracking } = await import('./module-usage-lifecycle');
+    await stopModuleUsageTracking('superseded');
+  } catch {
+    /* tracking must never block sign-out */
+  }
   await clearToken();
   await clearStoredUser();
 }

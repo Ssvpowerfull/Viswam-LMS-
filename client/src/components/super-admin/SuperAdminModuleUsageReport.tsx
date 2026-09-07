@@ -43,6 +43,8 @@ import {
   fetchModuleUsageSummary,
   fetchModuleUsageUserDetail,
   fetchModuleUsageUsers,
+  isAbortLike,
+  moduleUsageRowsForDisplay,
   rangeForPreset,
   type ModuleUsageDatePreset,
   type ModuleUsageFilters,
@@ -124,6 +126,8 @@ export default function SuperAdminModuleUsageReport() {
     [range.from, range.to, schoolId, role, moduleId, search],
   );
 
+  const moduleRows = useMemo(() => moduleUsageRowsForDisplay(summary), [summary]);
+
   const load = useCallback(async () => {
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -139,7 +143,7 @@ export default function SuperAdminModuleUsageReport() {
       setSummary(summaryData);
       setUsers(usersData.users);
     } catch (err) {
-      if (controller.signal.aborted) return;
+      if (isAbortLike(err, controller.signal)) return;
       const message = err instanceof Error ? err.message : "Could not load module usage";
       setError(message);
       setSummary(null);
@@ -519,7 +523,7 @@ export default function SuperAdminModuleUsageReport() {
             description={`Active time only — idle, hidden and unfocused time is not counted (${summary?.timezone || "Asia/Kolkata"})`}
           >
             <div className="space-y-4">
-              {(summary?.modules || []).map((m) => (
+              {moduleRows.map((m) => (
                 <div key={m.moduleId} className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-slate-900">{m.moduleName}</span>
@@ -534,7 +538,7 @@ export default function SuperAdminModuleUsageReport() {
                   <ModuleBar percent={m.percentageOfTrackedTime} />
                 </div>
               ))}
-              {!summary?.modules?.length ? (
+              {!moduleRows.length ? (
                 <SuperAdminEmptyState
                   icon={LayoutGrid}
                   title="No module usage yet"

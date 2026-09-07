@@ -136,6 +136,30 @@ function toQuery(filters: ModuleUsageFilters, extra: Record<string, string> = {}
   return params.toString();
 }
 
+/** When nobody has time yet, still list every registered module at 0s (Abacus included). */
+export function moduleUsageRowsForDisplay(
+  summary: ModuleUsageSummary | null,
+): ModuleUsageModuleRow[] {
+  const tracked = summary?.modules || [];
+  if (tracked.length) return tracked;
+  return (summary?.availableModules || []).map((m) => ({
+    moduleId: m.moduleId,
+    moduleName: m.moduleName,
+    totalActiveSeconds: 0,
+    totalActiveMinutes: 0,
+    formattedDuration: "0s",
+    sessionCount: 0,
+    percentageOfTrackedTime: 0,
+    activeUsers: 0,
+  }));
+}
+
+export function isAbortLike(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  const name = err && typeof err === "object" ? String((err as { name?: string }).name || "") : "";
+  return name === "AbortError" || name === "CanceledError";
+}
+
 async function readJson<T>(res: Response, fallback: string): Promise<T> {
   const payload = await res.json().catch(() => ({}));
   if (!res.ok || payload?.success === false) {

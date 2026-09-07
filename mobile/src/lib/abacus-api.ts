@@ -149,6 +149,12 @@ import { invalidateAbacusPortalProfileCache } from '@/src/lib/abacus/portal';
 
 /** Clear stored credentials after Abacus API rejects the JWT. */
 export async function clearAbacusAuthSession(): Promise<void> {
+  try {
+    const { stopModuleUsageTracking } = await import('@/src/lib/module-usage-lifecycle');
+    await stopModuleUsageTracking('logout');
+  } catch {
+    /* tracking must never block sign-out */
+  }
   invalidateAbacusPortalProfileCache();
   await clearToken();
   await clearStoredUser();

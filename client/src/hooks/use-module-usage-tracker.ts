@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import {
   endModuleUsage,
   endModuleUsageOnUnload,
@@ -18,6 +18,7 @@ import {
   getModuleName,
   resolveModuleForPath,
 } from "@/lib/module-registry";
+import { isDesktopApp } from "@/lib/is-desktop-app";
 
 export type ModuleUsageSnapshot = {
   moduleId: string | null;
@@ -197,10 +198,12 @@ class ModuleUsageController {
     if (now - this.lastActivityWriteAt < ACTIVITY_THROTTLE_MS) return;
     this.lastActivityWriteAt = now;
     const wasIdle = this.isIdle(now);
+    this.windowFocused = true;
     this.lastActivityAt = now;
     this.armIdleTimer();
-    // Coming back from idle starts a brand new session for the same module.
-    if (wasIdle) void this.sync();
+    // Idle resume, or a first click after the window loaded unfocused (common
+    // in the desktop EXE: Electron shows the window after JS has already run).
+    if (wasIdle || !this.session) void this.sync();
   };
 
   private onVisibilityChange = (): void => {
@@ -220,6 +223,9 @@ class ModuleUsageController {
   };
 
   private onBlur = (): void => {
+    // Electron fires blur for DevTools, the title bar, and native menus while
+    // the app is still on screen. Pause only when the document is actually hidden.
+    if (isDesktopApp()) return;
     this.windowFocused = false;
     void this.stop("hidden");
   };
@@ -308,7 +314,7 @@ class ModuleUsageController {
     if (!this.desiredModuleId) return false;
     if (!hasAuthToken()) return false;
     if (document.visibilityState !== "visible") return false;
-    if (!this.windowFocused) return false;
+    if (!isDesktopApp() && !this.windowFocused) return false;
     if (this.isIdle()) return false;
     if (this.standbyModuleId === this.desiredModuleId) return false;
     return true;
@@ -556,6 +562,7 @@ function getController(): ModuleUsageController {
  */
 export function useModuleUsageTracker(): void {
   const [location] = useLocation();
+  const search = useSearch();
 
   useEffect(() => {
     const instance = getController();
@@ -568,8 +575,9 @@ export function useModuleUsageTracker(): void {
   }, []);
 
   useEffect(() => {
-    getController().setLocation(location);
-  }, [location]);
+    const qs = search ? (search.startsWith("?") ? search : `?${search}`) : "";
+    getController().setLocation(`${location}${qs}`);
+  }, [location, search]);
 }
 
 /** Live elapsed display: last server total + locally active time. */

@@ -34,6 +34,7 @@ import {
   readCachedSession,
   setStaySignedIn,
 } from './session-persistence';
+import { stopModuleUsageTracking } from './module-usage-lifecycle';
 
 type AuthState = {
   user: AuthUser | null;
@@ -327,6 +328,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    await stopModuleUsageTracking('logout');
     try {
       const { unregisterPushTokenFromBackend } = await import('@/src/lib/push-notifications');
       await unregisterPushTokenFromBackend();

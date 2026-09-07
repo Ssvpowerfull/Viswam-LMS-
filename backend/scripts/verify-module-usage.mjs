@@ -94,7 +94,21 @@ function verifyRouteResolution() {
     ['/teacher/abacus/reports', 'abacus'],
     ['/admin/abacus/videos', 'abacus'],
     ['/abacus', 'abacus'],
-    ['/edu-ott/watch/123', 'edu-ott'],
+    ['/teacher/dashboard?tab=content', 'learning-paths'],
+    ['/teacher/dashboard?tab=ott', 'edu-ott'],
+    ['/admin/dashboard?tab=eduott', 'edu-ott'],
+    ['/admin/dashboard?tab=timetable', 'timetable'],
+    ['/admin/omr', 'omr'],
+    ['/student/omr', 'omr'],
+    ['/teacher/content', 'learning-paths'],
+    ['/tv/ott', 'edu-ott'],
+    ['/student/ott', 'edu-ott'],
+    ['/student/watch/abc', 'edu-ott'],
+    ['/student/exams', 'exams'],
+    ['/student/learn', 'learning-paths'],
+    ['/admin/paths', 'learning-paths'],
+    ['/teacher/periods', 'periods'],
+    ['/student/subject/1', 'subjects'],
     ['/vishwam-edu-content', 'vishwam-edu'],
     ['/student/daily-dose/word', 'daily-dose'],
     ['/teacher/omr-leaderboard', 'omr'],
@@ -110,7 +124,7 @@ function verifyRouteResolution() {
     check(`${route} → ${expected}`, resolved?.id === expected, `got ${resolved?.id ?? 'null'}`);
   }
 
-  for (const route of ['/dashboard', '/profile', '/super-admin/dashboard', '/nope', '']) {
+  for (const route of ['/dashboard', '/profile', '/super-admin/dashboard', '/teacher/dashboard', '/admin/dashboard?tab=overview', '/nope', '']) {
     check(`${route || '(empty)'} is untracked`, resolveModuleForPath(route) === null);
   }
 

@@ -31,7 +31,16 @@ export const LMS_MODULES: LmsModule[] = [
   {
     id: "edu-ott",
     name: "Vishwam OTT",
-    routes: ["/edu-ott"],
+    routes: [
+      "/edu-ott",
+      "/student/ott",
+      "/teacher/ott",
+      "/admin/ott",
+      "/student/watch",
+      "/tv/ott",
+      "/teacher/downloads",
+      "/admin/downloads",
+    ],
   },
   {
     id: "daily-dose",
@@ -50,17 +59,27 @@ export const LMS_MODULES: LmsModule[] = [
       "/admin/omr-leaderboard",
       "/student/omr-results",
       "/student/omr-leaderboard",
+      "/admin/omr",
+      "/student/omr",
     ],
   },
   {
     id: "exams",
     name: "Exams",
-    routes: ["/exams", "/student-exams"],
+    routes: ["/exams", "/student-exams", "/student/exams"],
   },
   {
     id: "learning-paths",
     name: "Learning Paths",
-    routes: ["/learning-paths"],
+    routes: [
+      "/learning-paths",
+      "/student/learn",
+      "/teacher/learning-paths",
+      "/admin/learning-paths",
+      "/teacher/paths",
+      "/admin/paths",
+      "/teacher/content",
+    ],
   },
   {
     id: "timetable",
@@ -70,12 +89,25 @@ export const LMS_MODULES: LmsModule[] = [
   {
     id: "periods",
     name: "Periods",
-    routes: ["/periods", "/student/periods", "/admin/period", "/teacher/period"],
+    routes: [
+      "/periods",
+      "/student/periods",
+      "/admin/period",
+      "/teacher/period",
+      "/admin/periods",
+      "/teacher/periods",
+    ],
   },
   {
     id: "subjects",
     name: "Subjects",
-    routes: ["/subjects", "/subject", "/admin/subject", "/teacher/subject"],
+    routes: [
+      "/subjects",
+      "/subject",
+      "/admin/subject",
+      "/teacher/subject",
+      "/student/subject",
+    ],
   },
   {
     id: "practice-tests",
@@ -101,10 +133,35 @@ function normalizePath(pathname: string): string {
   return prefixed.length > 1 ? prefixed.replace(/\/+$/, "") : prefixed;
 }
 
+function moduleIdForDashboardTab(path: string, search: string): string | null {
+  const tab = String(new URLSearchParams(search).get("tab") || "").trim();
+  if (path === "/teacher/dashboard") {
+    if (tab === "content" || tab === "learning-paths") return "learning-paths";
+    if (tab === "ott" || tab === "eduott") return "edu-ott";
+    if (tab === "periods") return "periods";
+    return null;
+  }
+  if (path === "/admin/dashboard") {
+    if (tab === "learning-paths" || tab === "content") return "learning-paths";
+    if (tab === "eduott" || tab === "ott") return "edu-ott";
+    if (tab === "periods") return "periods";
+    if (tab === "timetable") return "timetable";
+    return null;
+  }
+  return null;
+}
+
 /** Resolve a Wouter location to a registered module, or null for untracked routes. */
 export function resolveModuleForPath(pathname: string): LmsModule | null {
-  const path = normalizePath(pathname);
+  const raw = String(pathname || "").trim();
+  const withoutOrigin = raw.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]+/i, "");
+  const [pathPart, queryPart = ""] = withoutOrigin.split("?");
+  const path = normalizePath(pathPart.split("#")[0]);
   if (!path) return null;
+
+  const fromTab = moduleIdForDashboardTab(path, queryPart.split("#")[0]);
+  if (fromTab) return getModule(fromTab);
+
   for (const rule of ROUTE_RULES) {
     if (path === rule.route || path.startsWith(`${rule.route}/`)) return rule.module;
   }

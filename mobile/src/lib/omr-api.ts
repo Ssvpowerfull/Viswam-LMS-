@@ -205,6 +205,8 @@ export type OmrLiveOverlay = {
  * cheap, no file writes, drives the live polygon overlay + auto-capture. */
 export type OmrLiveDetectionResult = {
   ok: boolean;
+  /** Coarse aligned bubble appearance; used only to detect a new physical page. */
+  markSignature?: string;
   sheetRecognized?: boolean;
   status?: OmrValidationStatus;
   message?: string;
@@ -987,4 +989,40 @@ export async function adminGetOmrTestReport(
   const data = unwrapApiData<OmrTestReport>(res.data);
   if (!data) throw new Error('Failed to load test report');
   return { ...data, rows: Array.isArray(data.rows) ? data.rows : [] };
+}
+
+export type OmrJob = {
+  id: string; sessionId: string; captureId: string;
+  updatedAt?: string;
+  state: 'CAPTURED' | 'QUEUED' | 'PROCESSING' | 'VALIDATING' | 'COMPLETED' | 'NEEDS_REVIEW' | 'FAILED';
+  progress: number; stage: string; result?: OmrScanResult; error?: string;
+  timings?: Record<string, number>;
+};
+async function omrJobRequest<T>(route: string, init?: RequestInit): Promise<T> {
+  const token = await getToken();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 25000);
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/teacher/omr/jobs${route}`, {
+      ...init, signal: controller.signal, headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    const json = await response.json();
+    if (!response.ok) throw new Error(json.message || `Job request failed (${response.status})`);
+    return json.data as T;
+  } finally { clearTimeout(timeout); }
+}
+export function enqueueOmrJob(opts: { uri: string; sessionId: string; captureId: string; assessmentId?: string; section?: string; manualQuad?: number[][] }): Promise<OmrJob> {
+  const body = new FormData();
+  body.append('sessionId', opts.sessionId); body.append('captureId', opts.captureId);
+  if (opts.assessmentId) body.append('assessmentId', opts.assessmentId);
+  if (opts.section) body.append('section', opts.section);
+  if (opts.manualQuad) body.append('manualQuad', JSON.stringify(opts.manualQuad));
+  body.append('sheet', { uri: opts.uri, name: 'sheet.jpg', type: 'image/jpeg' } as unknown as Blob);
+  return omrJobRequest('', { method: 'POST', body });
+}
+export function listOmrJobs(sessionId: string, ids?: string[]): Promise<OmrJob[]> {
+  return omrJobRequest(`?sessionId=${encodeURIComponent(sessionId)}${ids?.length ? `&ids=${encodeURIComponent(ids.join(','))}` : ''}`);
+}
+export function retryOmrJob(id: string): Promise<OmrJob> {
+  return omrJobRequest(`/${encodeURIComponent(id)}/retry`, { method: 'POST' });
 }

@@ -1,0 +1,71 @@
+diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
+index 8bae522..d2d4c9e 100644
+--- a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
++++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
+@@ -361,33 +361,45 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+ 
+   @kotlin.OptIn(DelicateCoroutinesApi::class)
+   override fun close() {
+-    // Releases the listeners from VideoPlayerKeepAwake
+-    keepScreenOnWhilePlaying = false
++    // ExoPlayer must only be touched on the main looper. Reload/destroy often
++    // invokes SharedObject release from a background pool thread.
++    val releaseOnMain = Runnable {
++      try {
++        // Releases the listeners from VideoPlayerKeepAwake
++        keepScreenOnWhilePlaying = false
+ 
+-    intervalUpdateClock.interval = 0L
++        intervalUpdateClock.interval = 0L
+ 
+-    synchronized(listeners) {
+-      listeners.clear()
+-    }
++        synchronized(listeners) {
++          listeners.clear()
++        }
+ 
+-    if (serviceConnection.isConnected) {
+-      appContext?.reactContext?.unbindService(serviceConnection)
++        if (serviceConnection.isConnected) {
++          appContext?.reactContext?.unbindService(serviceConnection)
++        }
++        serviceConnection.playbackServiceBinder?.service?.unregisterPlayer(player)
++        mediaSession.release()
++
++        VideoManager.unregisterVideoPlayer(this@VideoPlayer)
++
++        firstFrameEventGenerator.release()
++        player.removeListener(playerListener)
++        player.removeAnalyticsListener(analyticsListener)
++        player.release()
++      } catch (_: Throwable) {
++        // Ignore teardown races during fast refresh / host destroy.
++      } finally {
++        uncommittedSource = null
++        commitedSource = null
++      }
+     }
+-    serviceConnection.playbackServiceBinder?.service?.unregisterPlayer(player)
+-    mediaSession.release()
+-
+-    VideoManager.unregisterVideoPlayer(this@VideoPlayer)
+ 
+-    // Run on global scope (not appContext.mainQueue) so that reloading doesn't cancel the release process
+-    // https://github.com/expo/expo/blob/cdf592a7fea56fc01b0149e9b2e5dbd294bcdc4c/packages/expo-modules-core/android/src/main/java/expo/modules/kotlin/AppContext.kt#L277-L279
+-    GlobalScope.launch(Dispatchers.Main) {
+-      firstFrameEventGenerator.release()
+-      player.removeListener(playerListener)
+-      player.removeAnalyticsListener(analyticsListener)
+-      player.release()
++    val mainLooper = context.mainLooper
++    if (android.os.Looper.myLooper() == mainLooper) {
++      releaseOnMain.run()
++    } else {
++      android.os.Handler(mainLooper).post(releaseOnMain)
+     }
+-    uncommittedSource = null
+-    commitedSource = null
+   }
+ 
+   override fun sharedObjectDidRelease() {

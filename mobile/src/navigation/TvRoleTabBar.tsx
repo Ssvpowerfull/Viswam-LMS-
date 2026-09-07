@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { TvFocusablePressable } from '@/src/components/tv/TvFocusablePressable';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { Colors } from '@/constants/Colors';
 
 const TV_FOCUS = '#34d399';

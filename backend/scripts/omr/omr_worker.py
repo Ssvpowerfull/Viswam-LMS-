@@ -25,6 +25,8 @@ _processor = OmrProcessor()
 def _handle(request: dict) -> dict:
     req_id = request.get('id')
     try:
+        def progress(percent, stage):
+            print(json.dumps({'id': req_id, 'event': 'progress', 'progress': percent, 'stage': stage}), flush=True)
         mode = request.get('mode') or 'process'
         image_path = request['image_path']
         if mode == 'detect':
@@ -40,6 +42,7 @@ def _handle(request: dict) -> dict:
                 expected_roll_length=request.get('roll_length'),
                 roll_alignment=request.get('roll_alignment') or 'left',
                 expected_total_questions=request.get('total_questions'),
+                progress_hook=progress,
             )
         result['id'] = req_id
         return result

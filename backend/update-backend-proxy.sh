@@ -5,7 +5,7 @@
 
 echo "Updating backend proxy endpoint..."
 
-cd /root/asli-backend
+cd /root/viswam-lms-backend
 
 # Pull latest code or upload the fixed index.js
 # If using git:
@@ -15,8 +15,8 @@ cd /root/asli-backend
 
 # Restart the application
 echo "Restarting backend..."
-pm2 restart asli-backend
+pm2 restart viswam-lms-backend
 
 echo "✅ Backend restarted!"
 echo ""
-echo "Check logs: pm2 logs asli-backend --lines 20"
+echo "Check logs: pm2 logs viswam-lms-backend --lines 20"

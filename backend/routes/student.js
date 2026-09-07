@@ -782,7 +782,7 @@ router.get('/videos', async (req, res) => {
             isActive: true,
             difficulty: 'Medium', // Default for exclusive content
             language: 'English',
-            source: 'asli-prep-exclusive',
+            source: 'vishwam-edu-exclusive',
             createdAt: content.createdAt,
             topic: content.topic || ''
           };
@@ -4022,7 +4022,7 @@ function downloadWithNodeHttp(targetUrl, timeoutMs = PDF_FETCH_TIMEOUT_MS, redir
           'Accept-Language': 'en-US,en;q=0.9',
           'Cache-Control': 'no-cache',
           Pragma: 'no-cache',
-          'User-Agent': 'Mozilla/5.0 ASLI-PDF-Proxy/1.0',
+          'User-Agent': 'Mozilla/5.0 Viswam-LMS-PDF-Proxy/1.0',
         },
         timeout: timeoutMs,
         // Prefer IPv4 in production environments where IPv6 routes are flaky.

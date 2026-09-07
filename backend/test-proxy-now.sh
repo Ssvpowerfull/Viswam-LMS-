@@ -19,5 +19,5 @@ curl -I "http://localhost:5000/api/proxy/content?url=$ENCODED_URL" 2>&1 | head -
 echo ""
 echo "---"
 echo "If you see HTTP/1.1 200 OK, the proxy is working ✅"
-echo "If you see 500, check: pm2 logs asli-backend --lines 20"
+echo "If you see 500, check: pm2 logs viswam-lms-backend --lines 20"
 echo ""

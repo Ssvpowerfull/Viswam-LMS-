@@ -37,6 +37,7 @@ from .bubble_detector import (
     ring_emphasis_gray,
     px_from_norm,
     _metrics_at,
+    metrics_batch,
 )
 from .grid_align import AlignmentField, build_alignment
 from .quality_validator import QualityValidator
@@ -270,6 +271,7 @@ def scan(
     debug_hook: Callable[[dict], None] | None = None,
     header_debug_hook: Callable[[dict], None] | None = None,
     strict_quality: bool = False,
+    progress_hook=None,
 ):
     """
     debug_hook: optional callback invoked with the question-scoped internals
@@ -290,6 +292,8 @@ def scan(
         print(f'[omr-debug] FAILURE_REASON=image-not-found path={image_path}', file=sys.stderr, flush=True)
         return {'ok': False, 'error': f'Image not found: {image_path}'}
 
+    progress = progress_hook or (lambda percent, stage: None)
+    progress(15, 'Loading image and template')
     # OpenCV RANSAC consumes process RNG state. Reset per image so a warm
     # worker's previous scans cannot change this photo's fitted geometry.
     cv2.setRNGSeed(0)
@@ -322,6 +326,7 @@ def scan(
         _le0 = max(_h0, _w0)
     except Exception:
         _h0, _w0, _le0 = 0, 0, 0
+    progress(20, 'Image loaded; normalizing perspective')
     original_input_height = _h0
     original_input_width = _w0
     if strict_quality and _le0 < 1600:
@@ -481,6 +486,7 @@ def scan(
     # Clarity boost on the warped page (phone noise / soft focus) before
     # bubble sampling — stronger for low-res in-app stills.
     warped = clarity_boost_bgr(warped, strong=low_res_input)
+    progress(40, 'Perspective normalized; aligning OMR regions')
     enhanced = enhance_for_bubbles(warped, compute_diagnostics=False)
     # Prefer blue-ink emphasis plane for pen marks on cool-lit paper.
     ink_gray = ink_emphasis_gray(warped)
@@ -1165,26 +1171,24 @@ def scan(
             return center
         best = center
         best_score = center[1] * (0.45 + 0.55 * center[2]) + center[0] * 40.0
-        for dy in range(-search, search + 1, 3):
-            for dx in range(-search, search + 1, 3):
-                if dx == 0 and dy == 0:
-                    continue
-                fr, d, lc = _metrics_at(header_gray, cx + dx, cy + dy, radius)
-                # Never slide onto printed digit glyphs from an empty center
-                if center[2] < 0.18 and lc < 0.50:
-                    continue
-                # Absolute darkness floor was calibrated against clean/synthetic
-                # renders (marks reliably >=200). Real photocopies and faint
-                # pen strokes can legitimately peak much lower (~110-130) while
-                # still being clearly ink relative to their own ring background
-                # (lc requirement below is what actually guards against
-                # snapping onto printed structure, not this floor).
-                if d < FALLBACK_ABS_THRESHOLD * 1.2 or lc < 0.40:
-                    continue
-                sc = d * (0.45 + 0.55 * lc) + fr * 40.0
-                if sc > best_score + 15:
-                    best_score = sc
-                    best = (fr, d, lc)
+        centers = [(cx + dx, cy + dy) for dy in range(-search, search + 1, 3)
+                   for dx in range(-search, search + 1, 3) if dx != 0 or dy != 0]
+        for fr, d, lc in metrics_batch(header_gray, centers, radius):
+            # Never slide onto printed digit glyphs from an empty center
+            if center[2] < 0.18 and lc < 0.50:
+                continue
+            # Absolute darkness floor was calibrated against clean/synthetic
+            # renders (marks reliably >=200). Real photocopies and faint
+            # pen strokes can legitimately peak much lower (~110-130) while
+            # still being clearly ink relative to their own ring background
+            # (lc requirement below is what actually guards against
+            # snapping onto printed structure, not this floor).
+            if d < FALLBACK_ABS_THRESHOLD * 1.2 or lc < 0.40:
+                continue
+            sc = d * (0.45 + 0.55 * lc) + fr * 40.0
+            if sc > best_score + 15:
+                best_score = sc
+                best = (fr, d, lc)
         return best
 
     def header_metrics(nx, ny, search: int = 0, zone: str = 'roll', position: int | None = None):
@@ -1330,6 +1334,7 @@ def scan(
     # Where the intensity metrics were ACTUALLY sampled after the ink search.
     # Shape validation must run on these, not on question_centers — see
     # bubble_metrics_fast_located()'s docstring.
+    progress(60, 'OMR regions aligned; measuring bubbles')
     question_anchors: dict[int, list[tuple[str, int, int]]] = {}
     for q in questions_to_scan:
         opts = []
@@ -2000,6 +2005,7 @@ def scan(
     # diagnostic only, never used to reclassify a bubble.
     expected_spacing_px = median_question_spacing(question_centers)
 
+    progress(80, 'Bubble measurements complete; interpreting answers')
     for qnum in sorted(question_metrics.keys()):
         decision = pick_winner(question_metrics[qnum], threshold, lc_gate=lc_gate)
         if (
@@ -2412,6 +2418,7 @@ def scan(
         file=sys.stderr,
         flush=True,
     )
+    progress(88, 'Answer interpretation complete')
     return build_success_payload(
         roll_number=roll_number,
         roll_mean_conf=roll_mean_conf,

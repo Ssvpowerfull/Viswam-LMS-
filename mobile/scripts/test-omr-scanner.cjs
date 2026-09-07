@@ -51,3 +51,69 @@ test('review requires explicit use-image before processing', () => {
   assert.equal(scannerReducer(review,{type:'RETAKE'}).photoUri,null);
 });
 console.log(`${passed} scanner tests passed`);
+
+test('same paper stays latched through readiness, blur and API errors', () => {
+  const engine = new AutoCaptureEngine(); engine.markCaptured();
+  for (let n = 0; n < 100; n++) {
+    const tick = n % 3 ? valid() : {ok:false,status:'error'};
+    assert.equal(engine.evaluate(tick, 1000+n*600).shouldFire, false);
+  }
+  engine.reset(); // App background/foreground must not release paper latch.
+  assert.equal(engine.waitingForRemoval, true);
+});
+test('twelve consecutive sheets need confirmed removal and a fresh hold', () => {
+  const engine = new AutoCaptureEngine(); let now = 1000;
+  const absent = {ok:true,status:'no-document',cornersFound:0};
+  for (let sheet=0; sheet<12; sheet++) {
+    assert.equal(engine.evaluate(valid(),now).shouldFire,false);
+    assert.equal(engine.evaluate(valid(),now+600).shouldFire,false);
+    assert.equal(engine.evaluate(valid(),now+1200).shouldFire,true);
+    engine.markCaptured();
+    assert.equal(engine.evaluate(valid(),now+1800).shouldFire,false);
+    engine.evaluate(absent,now+2400);
+    assert.equal(engine.waitingForRemoval,true);
+    engine.evaluate(absent,now+3000);
+    assert.equal(engine.waitingForRemoval,false);
+    now += 4000;
+  }
+});
+test('one missing frame or a long network gap cannot unlock a captured sheet', () => {
+  const engine = new AutoCaptureEngine(); engine.markCaptured();
+  const absent = {ok:true,status:'no-document',cornersFound:0};
+  engine.evaluate(absent,1000); engine.evaluate(valid(),1600); engine.evaluate(absent,2200);
+  assert.equal(engine.waitingForRemoval,true);
+  engine.evaluate(absent,12000);
+  assert.equal(engine.waitingForRemoval,true);
+});
+console.log(`${passed} scanner tests passed including batch removal cases`);
+
+test('different bubble marks rearm a quick swap without empty camera frames', () => {
+  const engine = new AutoCaptureEngine();
+  engine.markCaptured('0'.repeat(400));
+  const next = {...valid(), markSignature: '2'.repeat(40) + '0'.repeat(360)};
+  assert.equal(engine.evaluate(next,1000).shouldFire,false);
+  assert.equal(engine.evaluate(next,1600).shouldFire,false);
+  assert.equal(engine.evaluate(next,2200).shouldFire,true);
+  assert.equal(engine.waitingForRemoval,false);
+  engine.markCaptured(next.markSignature);
+  for(let n=0;n<10;n++) assert.equal(engine.evaluate(next,3000+n*600).shouldFire,false);
+});
+test('ambiguous, small, missing or low quality mark changes never rearm', () => {
+  for(const markSignature of [undefined, 'bad', '1'.repeat(400), '2'.repeat(10)+'0'.repeat(390), '0'.repeat(400)]) {
+    const engine = new AutoCaptureEngine(); engine.markCaptured('0'.repeat(400));
+    for(let n=0;n<6;n++) assert.equal(engine.evaluate({...valid(),markSignature},1000+n*600).shouldFire,false);
+  }
+  const engine = new AutoCaptureEngine(); engine.markCaptured('0'.repeat(400));
+  for(let n=0;n<6;n++) assert.equal(engine.evaluate({...valid(),status:'blurry',markSignature:'2'.repeat(400)},1000+n*600).shouldFire,false);
+});
+test('replacement movement resets the hold and errors preserve the captured latch', () => {
+  const engine = new AutoCaptureEngine(); engine.markCaptured('0'.repeat(400));
+  const next = {...valid(),markSignature:'2'.repeat(400)};
+  engine.evaluate(next,1000); engine.evaluate(next,1600);
+  engine.evaluate({ok:false,status:'error'},2200);
+  assert.equal(engine.waitingForRemoval,true);
+  assert.equal(engine.evaluate(next,2800).shouldFire,false);
+  assert.equal(engine.evaluate(next,3400).shouldFire,false);
+  assert.equal(engine.evaluate(next,4000).shouldFire,true);
+});
+console.log(`${passed} scanner tests passed including fast sheet swaps`);

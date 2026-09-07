@@ -2,7 +2,7 @@
 # Run on the droplet (after git pull) so content uploads can be written.
 set -euo pipefail
 
-APP_ROOT="${1:-/var/www/ASLI-STUD-BACK}"
+APP_ROOT="${1:-/var/www/viswam-lms-backend}"
 CONTENT="$APP_ROOT/uploads/content"
 
 mkdir -p "$CONTENT"

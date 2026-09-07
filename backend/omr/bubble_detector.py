@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
+from functools import lru_cache
 
 from .constants import BUBBLE_INK_VALUE, FALLBACK_ABS_THRESHOLD
 
@@ -124,6 +125,56 @@ def _metrics_at(gray: np.ndarray, cx: int, cy: int, radius_px: float) -> tuple[f
         local_contrast = float(np.clip(delta / 90.0, 0.0, 1.0))
 
     return fill_ratio, darkness, local_contrast
+
+
+@lru_cache(maxsize=64)
+def _sampling_offsets(radius_px: float):
+    """Cache geometry only. No image pixels or student data are cached."""
+    r = max(3, int(radius_px * 0.55))
+    r_in = max(3, int(radius_px * 0.72))
+    r_out = max(r_in + 2, int(radius_px * 1.35))
+    yy, xx = np.mgrid[-r:r, -r:r]
+    disk = xx**2 + yy**2 <= r**2
+    ry, rx = np.mgrid[-r_out:r_out, -r_out:r_out]
+    dist = rx**2 + ry**2
+    ring = (dist >= r_in**2) & (dist <= r_out**2)
+    return yy[disk], xx[disk], ry[ring], rx[ring], r_out
+
+
+def metrics_batch(gray: np.ndarray, centers, radius_px: float):
+    """Exact _metrics_at sampling for a small batch of interior points.
+
+    Header searches previously rebuilt disks and annuli for every offset.
+    Evaluate the same pixels together; preserve point order and scalar edge
+    clipping. The caller's score thresholds and sequential selection remain
+    unchanged. Float64 arithmetic matches the scalar Python thresholds.
+    """
+    if not centers:
+        return []
+    points = np.asarray(centers, dtype=np.intp)
+    dy, dx, ry, rx, extent = _sampling_offsets(float(radius_px))
+    h, w = gray.shape[:2]
+    safe = ((points[:, 0] >= extent) & (points[:, 0] + extent <= w)
+            & (points[:, 1] >= extent) & (points[:, 1] + extent <= h))
+    result = [None] * len(centers)
+    indices = np.flatnonzero(safe)
+    if indices.size:
+        x, y = points[indices, 0, None], points[indices, 1, None]
+        pixels = gray[y + dy, x + dx].astype(np.float32)
+        ring = gray[y + ry, x + rx].astype(np.float32)
+        darkness = np.mean(255.0 - pixels, axis=1).astype(np.float64)
+        interior_mean = np.mean(pixels, axis=1).astype(np.float64)
+        ring_mean = np.mean(ring, axis=1).astype(np.float64)
+        ring_std = np.std(ring, axis=1).astype(np.float64)
+        delta = np.clip(0.09 * ring_mean + 0.35 * ring_std, 14.0, 30.0)
+        fill = np.mean(pixels < (ring_mean - delta)[:, None], axis=1)
+        contrast = np.clip((ring_mean - interior_mean) / 90.0, 0.0, 1.0)
+        for index, fr, dark, lc in zip(indices, fill, darkness, contrast):
+            result[int(index)] = (float(fr), float(dark), float(lc))
+    for index in np.flatnonzero(~safe):
+        x, y = points[index]
+        result[int(index)] = _metrics_at(gray, int(x), int(y), radius_px)
+    return result
 
 
 def bubble_area_coverage(gray: np.ndarray, cx: int, cy: int, radius_px: float) -> float:

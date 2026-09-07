@@ -1,0 +1,153 @@
+import fs from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import mongoose from 'mongoose';
+import OmrScanJob from '../models/OmrScanJob.js';
+import { processTeacherOmrSheet } from './omrController.js';
+
+const terminal = ['COMPLETED', 'NEEDS_REVIEW', 'FAILED'];
+const ownerOf = req => String(req.user?._id || req.user?.id || req.user?.userId || req.teacherId || '');
+const view = job => ({ id: String(job._id), sessionId: job.sessionId, captureId: job.captureId,
+  state: job.state, progress: job.progress, stage: job.stage, result: job.result,
+  error: job.error, timings: job.timings, createdAt: job.createdAt, updatedAt: job.updatedAt });
+const remove = file => file?.path && fs.unlink(file.path).catch(() => {});
+let indexes;
+function ensureIndexes() {
+  if (!indexes) indexes = OmrScanJob.createIndexes().catch(error => { indexes = null; throw error; });
+  return indexes;
+}
+
+export async function createOmrJob(req, res) {
+  let retained = false;
+  try {
+    const owner = ownerOf(req);
+    const { sessionId, captureId } = req.body || {};
+    if (!owner || !req.file || !/^[\w-]{1,100}$/.test(sessionId || '') || !/^[\w-]{1,100}$/.test(captureId || '')) {
+      return res.status(400).json({ message: 'Image, sessionId and captureId are required' });
+    }
+    const key = { owner, sessionId, captureId };
+    await ensureIndexes();
+    let job = await OmrScanJob.findOne(key).lean();
+    if (!job) {
+      if (await OmrScanJob.countDocuments({ owner, state: { $nin: terminal } }) >= 200) {
+        return res.status(429).json({ message: 'Queue full. Keep the capture and retry after some jobs finish.' });
+      }
+      try {
+        job = await OmrScanJob.create({ ...key, input: { file: req.file,
+          body: { assessmentId: req.body.assessmentId, section: req.body.section, manualQuad: req.body.manualQuad },
+          user: req.user, protocol: req.protocol, host: req.get('host') } });
+        retained = true;
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+        job = await OmrScanJob.findOne(key).lean();
+      }
+    }
+    return res.status(202).json({ data: view(job) });
+  } catch (error) { return res.status(500).json({ message: error.message }); }
+  finally { if (!retained) await remove(req.file); }
+}
+
+export async function listOmrJobs(req, res) {
+  try {
+    const ids = String(req.query.ids || '').split(',').filter(id => mongoose.isValidObjectId(id)).slice(0, 200);
+    const jobs = await OmrScanJob.find({ owner: ownerOf(req), sessionId: String(req.query.sessionId || ''),
+      ...(req.query.ids ? { _id: { $in: ids } } : {}) })
+      .sort({ createdAt: 1 }).limit(1000).lean();
+    res.set('Cache-Control', 'no-store').json({ data: jobs.map(view) });
+  } catch (error) { res.status(500).json({ message: error.message }); }
+}
+
+export async function retryOmrJob(req, res) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.jobId)) return res.status(400).json({ message: 'Invalid job ID' });
+    const job = await OmrScanJob.findOneAndUpdate({ _id: req.params.jobId, owner: ownerOf(req),
+      state: { $in: ['FAILED', 'NEEDS_REVIEW'] } }, { $set: { state: 'QUEUED', progress: 0,
+      stage: 'Retry queued', error: null, result: null, timings: {} } }, { new: true }).lean();
+    if (!job) return res.status(409).json({ message: 'Job is unavailable or already processing' });
+    res.json({ data: view(job) });
+  } catch (error) { res.status(500).json({ message: error.message }); }
+}
+
+let running = 0;
+let claiming = false;
+const concurrency = Math.max(1, Math.min(4, Number(process.env.OMR_JOB_CONCURRENCY) || 2));
+async function execute(job) {
+  const start = Date.now();
+  let writes = Promise.resolve();
+  const timings = {};
+  const update = (progress, stage) => {
+    timings[stage] = Date.now() - start;
+    writes = writes.then(() => OmrScanJob.updateOne({ _id: job._id, lease: job.lease }, { $set: {
+      progress, stage, state: progress >= 90 ? 'VALIDATING' : 'PROCESSING', timings,
+    } }));
+    // Keep progress write failures from becoming unhandled rejections.
+    writes = writes.catch(error => console.error('[omr-job] progress persistence', error.message));
+  };
+  const heartbeat = setInterval(() => {
+    void OmrScanJob.updateOne({ _id: job._id, lease: job.lease },
+      { $set: { leaseUntil: new Date(Date.now() + 120000) } }).catch(() => {});
+  }, 20000);
+  try {
+    let response, status = 200;
+    await processTeacherOmrSheet({ ...job.input, preserveOmrInput: true, onOmrProgress: update,
+      get: name => name === 'host' ? job.input.host : undefined }, {
+      status(code) { status = code; return this; }, json(body) { response = body; return this; },
+    });
+    update(95, 'Validation complete; storing result');
+    await writes;
+    const result = response?.data;
+    const failed = status >= 400 || !result;
+    // Phone photos always emit routine alignment/quality warnings
+    // (low-res-input, column-offset, blank-rescue, …). Those must not force
+    // NEEDS_REVIEW or auto-captured sheets never reach the teacher's list.
+    const routineWarning = (warning) =>
+      /^(low-res-input|q\d+-blank-rescue|q\d+-shape-rejected|q\d+-spacing-anomaly|column-offset|column-shear|grid-offset|ring-align|answer-zone|answer-row-shift|roll-|program-test|header-offset|soft-fallback|clarity|upscale)/i.test(
+        String(warning || ''),
+      );
+    const reviewWarnings = Array.isArray(result?.warnings)
+      ? result.warnings.filter((warning) => !routineWarning(warning))
+      : [];
+    const needsReview = Boolean(
+      result &&
+        (!result.ok ||
+          !result.correctedImageUrl ||
+          !result.rollNumberComplete ||
+          result.alreadyScanned ||
+          result.programMismatch ||
+          (Array.isArray(result.uncertain) && result.uncertain.length > 0) ||
+          (Array.isArray(result.multiMarkedQuestions) && result.multiMarkedQuestions.length > 0) ||
+          reviewWarnings.length > 0),
+    );
+    await OmrScanJob.updateOne({ _id: job._id, lease: job.lease }, { $set: {
+      state: failed ? 'FAILED' : needsReview ? 'NEEDS_REVIEW' : 'COMPLETED',
+      progress: 100, stage: 'Result stored', result, error: response?.message || result?.error,
+      finishedAt: new Date(), timings: { ...timings, totalMs: Date.now() - start },
+    }, $unset: { lease: 1, leaseUntil: 1 } });
+  } catch (error) {
+    await writes;
+    await OmrScanJob.updateOne({ _id: job._id, lease: job.lease }, { $set: {
+      state: 'FAILED', error: error.message, stage: 'Processing failed', finishedAt: new Date(),
+    }, $unset: { lease: 1, leaseUntil: 1 } }).catch(() => {});
+  } finally { clearInterval(heartbeat); running--; }
+}
+
+// Mongo-backed atomic claims survive restarts. Shared upload storage is required
+// when running multiple API instances; each lease fences stale status writes.
+const timer = setInterval(async () => {
+  if (claiming || running >= concurrency || mongoose.connection.readyState !== 1) return;
+  claiming = true;
+  try {
+    await ensureIndexes();
+    while (running < concurrency) {
+      const job = await OmrScanJob.findOneAndUpdate({ $or: [{ state: 'QUEUED' }, {
+        state: { $in: ['PROCESSING', 'VALIDATING'] }, leaseUntil: { $lt: new Date() },
+      }] }, { $set: { state: 'PROCESSING', progress: 5, stage: 'Image validation',
+        lease: randomUUID(), leaseUntil: new Date(Date.now() + 120000), startedAt: new Date() } },
+      { sort: { createdAt: 1 }, new: true }).lean();
+      if (!job) break;
+      running++;
+      void execute(job);
+    }
+  } catch (error) { console.error('[omr-job] claim failed', error.message); }
+  finally { claiming = false; }
+}, 500);
+timer.unref();

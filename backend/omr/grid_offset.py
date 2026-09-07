@@ -111,12 +111,13 @@ def _best_ring_translation(
     else:
         pts = points
 
-    origin = _mean_ring_score(gray, kernel, pts, 0, 0)
+    ring_score = _ring_score_lookup(gray, kernel, pts, search + 6)
+    origin = ring_score(0, 0)
     if origin is None:
         origin = -1.0
 
     def _score_at(tx: int, ty: int) -> float | None:
-        sc = _mean_ring_score(gray, kernel, pts, tx, ty)
+        sc = ring_score(tx, ty)
         if sc is None:
             return None
         # Mild magnitude prior — far false peaks (grid lines / wrong column)
@@ -148,8 +149,39 @@ def _best_ring_translation(
                 best = (sc, tx, ty)
 
     # Return raw ring score (without magnitude prior) for accept/reject checks
-    raw = _mean_ring_score(gray, kernel, pts, best[1], best[2])
+    raw = ring_score(best[1], best[2])
     return best[1], best[2], float(raw if raw is not None else best[0])
+
+
+def _ring_score_lookup(gray, kernel, points, padding):
+    """Compute ring correlation once for the searched region, not thousands
+    of overlapping single-position OpenCV calls. Keep the original exclusions,
+    point order, minimum evidence and translation search unchanged.
+    """
+    half = kernel.shape[0] // 2
+    xs, ys = np.asarray(points, dtype=np.intp).T
+    h, w = gray.shape[:2]
+    x0 = max(0, int(xs.min()) - padding - half)
+    y0 = max(0, int(ys.min()) - padding - half)
+    x1 = min(w, int(xs.max()) + padding + half + 1)
+    y1 = min(h, int(ys.max()) + padding + half + 1)
+    crop = gray[y0:y1, x0:x1]
+    if crop.shape[0] < kernel.shape[0] or crop.shape[1] < kernel.shape[1]:
+        return lambda tx, ty: _mean_ring_score(gray, kernel, points, tx, ty)
+    response = cv2.matchTemplate(crop, kernel, cv2.TM_CCOEFF_NORMED)
+    cr = max(3, half // 3)
+    size = 2 * cr + 1
+    means = cv2.boxFilter(crop, cv2.CV_64F, (size, size), normalize=False) / (size * size)
+    def score(tx, ty):
+        x, y = xs + tx - x0, ys + ty - y0
+        rx, ry = x - half, y - half
+        inside = (rx >= 0) & (ry >= 0) & (rx < response.shape[1]) & (ry < response.shape[0])
+        x, y, rx, ry = x[inside], y[inside], rx[inside], ry[inside]
+        unfilled = means[y, x] >= 130.0
+        if int(unfilled.sum()) < max(6, len(points) // 4):
+            return None
+        return float(response[ry[unfilled], rx[unfilled]].mean(dtype=np.float64))
+    return score
 
 
 def estimate_grid_offset(

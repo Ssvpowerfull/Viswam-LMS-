@@ -2118,7 +2118,9 @@ export async function processTeacherOmrSheet(req, res) {
     }
 
     console.log(`[omr-debug] API_REQUEST_START file=${file.path} size=${file.size} manualQuad=${manualQuad ? 'yes' : 'no'}`);
+    req.onOmrProgress?.(10, 'Upload and assessment loaded');
     scan = await processOmrSheet(file.path, {
+      onProgress: req.onOmrProgress,
       manualQuad,
       correctedOutputPath: correctedPath,
       rollLength: Number.isInteger(assessmentForScan?.rollNumberLength)
@@ -2134,6 +2136,7 @@ export async function processTeacherOmrSheet(req, res) {
         `answeredCount=${scan?.answeredCount ?? '-'} uncertainCount=${Array.isArray(scan?.uncertain) ? scan.uncertain.length : '-'}`,
     );
 
+    req.onOmrProgress?.(90, scan?.ok ? 'Recognition complete; validating student and assessment' : 'Scan rejected; preparing review result');
     const correctedImageUrl = scan?.correctedImageSaved
       ? absoluteUploadUrl(req, `/uploads/omr/corrected/${correctedFilename}`)
       : undefined;
@@ -2253,7 +2256,7 @@ export async function processTeacherOmrSheet(req, res) {
     console.error('processTeacherOmrSheet', err);
     return res.status(500).json({ message: err.message || 'Failed to scan sheet' });
   } finally {
-    if (file?.path) {
+    if (file?.path && !req.preserveOmrInput) {
       if (scanLooksProblematic(scan, assessmentTotalQuestions, assessmentForScan?.questions)) {
         keepRawForReview(file.path);
       } else {

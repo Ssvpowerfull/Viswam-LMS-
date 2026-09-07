@@ -187,7 +187,7 @@ const contentStorage = multer.diskStorage({
       console.error('[content upload] Cannot use uploads directory:', uploadDir, e?.code || e?.message);
       return cb(
         new Error(
-          'Upload directory is missing or not writable on the server. Ensure ASLI-STUD-BACK/uploads/content exists and the Node process can write to it (see deployment docs).'
+          'Upload directory is missing or not writable on the server. Ensure backend/uploads/content exists and the Node process can write to it (see deployment docs).'
         )
       );
     }

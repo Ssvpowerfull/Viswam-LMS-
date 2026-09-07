@@ -1,6 +1,6 @@
 /**
  * Deduplicate ExamResult rows (double-submit / race duplicates).
- * Logic aligned with asli-frontend/src/lib/dedupe-exam-results.ts
+ * Logic aligned with client/src/lib/dedupe-exam-results.ts
  */
 
 function getExamIdString(row) {

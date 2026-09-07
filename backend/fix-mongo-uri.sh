@@ -3,7 +3,7 @@
 # Fix MongoDB URI in .env file on DigitalOcean server
 # Run this on your server: bash fix-mongo-uri.sh
 
-ENV_FILE="/root/asli-backend/.env"
+ENV_FILE="/root/viswam-lms-backend/.env"
 
 if [ ! -f "$ENV_FILE" ]; then
     echo "Error: .env file not found at $ENV_FILE"
@@ -24,7 +24,7 @@ echo "Updated .env file:"
 grep "MONGO_URI" "$ENV_FILE"
 echo ""
 echo "Restarting application..."
-pm2 restart asli-backend
+pm2 restart viswam-lms-backend
 
 echo ""
-echo "✅ Done! Check logs with: pm2 logs asli-backend --lines 20"
+echo "✅ Done! Check logs with: pm2 logs viswam-lms-backend --lines 20"

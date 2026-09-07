@@ -8,7 +8,7 @@ set -e
 echo "Fixing Nginx configuration..."
 
 # Create Nginx configuration
-cat > /etc/nginx/sites-available/asli-backend << 'EOF'
+cat > /etc/nginx/sites-available/viswam-lms-backend << 'EOF'
 server {
     listen 80;
     server_name 139.59.44.174;
@@ -51,7 +51,7 @@ EOF
 
 # Enable site
 echo "Enabling Nginx site..."
-ln -sf /etc/nginx/sites-available/asli-backend /etc/nginx/sites-enabled/
+ln -sf /etc/nginx/sites-available/viswam-lms-backend /etc/nginx/sites-enabled/
 rm -f /etc/nginx/sites-enabled/default
 
 # Test configuration

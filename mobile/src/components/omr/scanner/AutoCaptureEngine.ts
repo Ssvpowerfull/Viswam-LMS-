@@ -18,6 +18,15 @@ const MIN_STABLE_MS = 1200;
 const MAX_SAMPLE_GAP_MS = 5000;
 const MAX_CORNER_DRIFT = 0.018;
 
+/** Only strong light-to-dark differences count. Ambiguous samples and small
+ * lighting changes cannot identify a replacement sheet. Not an answer read. */
+export function differentSheetMarks(a?: string | null, b?: string | null): boolean {
+  if (!a || !b || a.length !== b.length || a.length < 100 || !/^[012]+$/.test(a + b)) return false;
+  let differences = 0;
+  for (let i = 0; i < a.length; i++) if ((a[i] === '0' && b[i] === '2') || (a[i] === '2' && b[i] === '0')) differences++;
+  return differences >= Math.max(24, Math.ceil(a.length * 0.06));
+}
+
 export type CaptureReadiness = {
   documentVisible: boolean;
   sharpnessOk: boolean;
@@ -59,6 +68,17 @@ export function evaluateReadiness(tick: OmrLiveDetectionResult): CaptureReadines
 }
 
 export class AutoCaptureEngine {
+  private captured = false;
+  private absentAt: number | null = null;
+  private absentTicks = 0;
+  private capturedMarks: string | null = null;
+  private replacementMarks: string | null = null;
+  private lastReadyMarks: string | null = null;
+  get waitingForRemoval() { return this.captured; }
+  isReplacement(tick: OmrLiveDetectionResult) {
+    return evaluateReadiness(tick).fullyReady && differentSheetMarks(this.capturedMarks, tick.markSignature);
+  }
+  markCaptured(marks?: string) { this.capturedMarks = marks || this.lastReadyMarks; this.captured = true; this.absentAt = null; this.absentTicks = 0; this.reset(); }
   private streak = 0;
   private anchor: number[][] | null = null;
   private startedAt = 0;
@@ -69,6 +89,29 @@ export class AutoCaptureEngine {
    * it does, so the next capture needs a fresh stability window). */
   evaluate(tick: OmrLiveDetectionResult, now = Date.now()): { readiness: CaptureReadiness; shouldFire: boolean } {
     const readiness = evaluateReadiness(tick);
+    if (readiness.fullyReady) this.lastReadyMarks = tick.markSignature || null;
+    if (this.captured) {
+      // Confirmed empty frames or stable changed marks rearm capture. Blur,
+      // a network error or moving the same page cannot release the latch.
+      if (tick.ok === true && tick.status === 'no-document' && (tick.cornersFound ?? 0) === 0) {
+        if (this.absentAt === null || now - this.lastAt > MAX_SAMPLE_GAP_MS) {
+          this.absentAt = now; this.absentTicks = 0;
+        }
+        this.absentTicks++;
+        if (this.absentTicks >= 2 && now - this.absentAt >= 600) {
+          this.captured = false; this.absentAt = null; this.absentTicks = 0;
+        }
+      } else { this.absentAt = null; this.absentTicks = 0; }
+      const replacement = this.isReplacement(tick);
+      if (!replacement) {
+        this.reset();
+        this.lastAt = now;
+        return { readiness, shouldFire: false };
+      }
+      if (differentSheetMarks(this.replacementMarks, tick.markSignature)) this.reset();
+      this.replacementMarks = tick.markSignature || null;
+      // The replacement still has to pass the same geometry/stability window.
+    }
     const quad = tick.overlay?.documentQuad;
     if (!readiness.fullyReady || !quad) {
       this.reset();
@@ -84,11 +127,12 @@ export class AutoCaptureEngine {
     this.lastAt = now;
     this.streak += 1;
     const shouldFire = this.streak >= STABILITY_TICKS && now - this.startedAt >= MIN_STABLE_MS;
-    if (shouldFire) this.reset();
+    if (shouldFire) { this.captured = false; this.reset(); }
     return { readiness, shouldFire };
   }
 
   reset() {
+    this.replacementMarks = null;
     this.streak = 0;
     this.anchor = null;
     this.startedAt = 0;

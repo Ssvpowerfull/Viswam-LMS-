@@ -96,6 +96,15 @@ class DocumentDetector:
         edges = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
 
         contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        # Patterned desks can connect to the page through dilated Canny edges.
+        # An independent bright-paper contour recovers the outer boundary;
+        # it must pass the same geometry, margin and downstream OMR-grid gates.
+        _, paper = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        # Opening separates thin bright background patterns from the broad
+        # page; closing would instead join those patterns to its perimeter.
+        paper = cv2.morphologyEx(paper, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+        paper_contours, _ = cv2.findContours(paper, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        contours = list(contours) + list(paper_contours)
         if not contours:
             return None, 0.0, 0
 

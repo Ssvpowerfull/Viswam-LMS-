@@ -147,7 +147,7 @@ export async function detectLive(imagePath) {
  */
 export async function processOmrSheet(
   imagePath,
-  { manualQuad, correctedOutputPath, rollLength, rollAlignment, totalQuestions } = {},
+  { manualQuad, correctedOutputPath, rollLength, rollAlignment, totalQuestions, onProgress } = {},
 ) {
   const manualQuadArg = Array.isArray(manualQuad) && manualQuad.length === 4
     ? manualQuad.map(([x, y]) => `${x},${y}`).join(',')
@@ -157,7 +157,7 @@ export async function processOmrSheet(
     console.log('[omr-debug] PROCESS_START path=warm-worker');
     const result = await processViaWorker(
       imagePath,
-      { manualQuad: manualQuadArg ? manualQuad : null, correctedOutputPath, rollLength, rollAlignment, totalQuestions },
+      { manualQuad: manualQuadArg ? manualQuad : null, correctedOutputPath, rollLength, rollAlignment, totalQuestions, onProgress },
       PROCESS_TIMEOUT_MS,
     );
     console.log(
@@ -168,8 +168,9 @@ export async function processOmrSheet(
       !result ||
       workerError === 'OMR worker not available' ||
       workerError === 'OMR worker process exited' ||
-      workerError === 'OMR worker request timed out' ||
       workerError.startsWith('Failed to write to OMR worker:');
+    // A timeout is returned for explicit job retry, rather than immediately
+    // repeating the same expensive image in another 30-second process.
     // A valid scanner rejection (bad corners, unreadable roll, etc.) is a
     // completed result. Running the same image again in a cold Python process
     // only doubles the teacher's wait and cannot improve that deterministic

@@ -69,7 +69,7 @@ function formatExclusiveVideo(content) {
     isActive: true,
     difficulty: 'Medium',
     language: 'English',
-    source: 'asli-prep-exclusive',
+    source: 'vishwam-edu-exclusive',
     createdAt: content.createdAt,
     topic: content.topic || '',
   };

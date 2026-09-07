@@ -31,7 +31,7 @@ fi
 # Step 3: Check if .env exists
 echo ""
 echo "3️⃣  Checking .env file..."
-cd ~/ASLI-STUD-BACK || exit 1
+cd ~/viswam-lms-backend || exit 1
 
 if [ ! -f .env ]; then
     echo "⚠️  .env file not found. Creating it..."

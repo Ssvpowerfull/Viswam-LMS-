@@ -9,9 +9,8 @@ import {
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { BottomTabBarHeightCallbackContext } from '@react-navigation/bottom-tabs';
-import { StackActions } from '@react-navigation/native';
+import { type BottomTabBarProps, BottomTabBarHeightCallbackContext } from "expo-router/js-tabs";
+import { StackActions } from "expo-router/react-navigation";
 import { useRouter, type Href } from 'expo-router';
 import { emitTabReset } from '@/src/navigation/tab-reset';
 import { useAuth } from '@/src/lib/auth';

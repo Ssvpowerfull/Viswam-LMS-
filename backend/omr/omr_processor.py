@@ -21,10 +21,33 @@ from .perspective_correction import warp_to_document
 from .quality_validator import QualityValidator, ValidationResult
 from .constants import VALIDATION_MESSAGES
 from .scanner import scan
-from .template_loader import load_template, read_image_any, template_size
+from .template_loader import load_template, read_image_any, template_size, bubble_radius_px
 from .template_io import write_jpeg
 from .grid_align import build_alignment
 from .bubble_detector import ink_emphasis_gray
+
+
+def live_mark_signature(gray, template, alignment):
+    """Coarse bubble appearance for page replacement, never answer grading."""
+    if alignment is None:
+        return None
+    cw, ch = template_size(template)
+    radius = max(2, int(bubble_radius_px(template) * 0.45))
+    h, w = gray.shape[:2]
+    marks = []
+    for question in template.get('questions', []):
+        for option in question.get('options', []):
+            x, y = alignment.map_point(option['x'] * cw, option['y'] * ch)
+            outer = radius * 3
+            if x < outer or y < outer or x + outer >= w or y + outer >= h:
+                marks.append('1')
+                continue
+            center = gray[y-radius:y+radius+1, x-radius:x+radius+1]
+            patch = gray[y-outer:y+outer+1, x-outer:x+outer+1]
+            background = float(np.percentile(patch, 85))
+            contrast = (background - float(center.mean())) / max(background, 1)
+            marks.append('2' if contrast >= 0.40 else '0' if contrast <= 0.15 else '1')
+    return ''.join(marks)
 
 
 class OmrProcessor:
@@ -50,17 +73,21 @@ class OmrProcessor:
             page, corners_found=detection.corners_found, fill_fraction=detection.fill_fraction,
         )
         recognized = False
+        mark_signature = None
         if validation.ok and detection.quad is not None:
             cw, ch = template_size(self.live_template)
             canonical = warp_to_document(img, detection.quad, cw, ch)
-            _, diag = build_alignment(ink_emphasis_gray(canonical), self.live_template)
+            gray = ink_emphasis_gray(canonical)
+            alignment, diag = build_alignment(gray, self.live_template)
             # The Viswam printed ring grid, including its registration region,
             # distinguishes an answer sheet from ordinary rectangular paper.
             recognized = (int(diag.get('inliers') or 0) >= 40
                           and int(diag.get('programFieldAnchors') or 0) >= 2
                           and float(diag.get('medianResidual') or 999) <= 3.5
                           and float(diag.get('medianOffset') or 0) <= 30)
-            if not recognized:
+            if recognized:
+                mark_signature = live_mark_signature(gray, self.live_template, alignment)
+            else:
                 validation = ValidationResult('low-quality',
                     'Viswam OMR not recognized. Show the full sheet, including the header and all bubbles.', False)
 
@@ -81,6 +108,7 @@ class OmrProcessor:
             'confidence': round(detection.confidence, 3),
             'fillFraction': round(detection.fill_fraction, 3),
             'sheetRecognized': recognized,
+            'markSignature': mark_signature,
             'overlay': overlay,
         }
 
@@ -94,6 +122,7 @@ class OmrProcessor:
         expected_roll_length: int | None = None,
         roll_alignment: str = 'left',
         expected_total_questions: int | None = None,
+        progress_hook=None,
     ) -> dict:
         """`template` may be a path (str) or an already-loaded dict."""
         if isinstance(template, dict):
@@ -153,6 +182,7 @@ class OmrProcessor:
                 roll_alignment=roll_alignment,
                 expected_total_questions=expected_total_questions,
                 strict_quality=True,
+                progress_hook=progress_hook,
             )
             print(
                 f"[omr-debug] SCAN_RAW_RESULT ok={result.get('ok')} status={result.get('status', '-')} "

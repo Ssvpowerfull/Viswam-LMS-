@@ -32,7 +32,7 @@ import {
   type RollNumberDigit,
 } from '@/src/lib/omr-api';
 import { productCodesMatchCatalog } from '@/src/lib/product-catalog';
-import { OmrDocumentScanner } from './scanner/OmrDocumentScanner';
+import { OmrDocumentScanner, type OmrQueueActions, type OmrQueueJob } from './scanner/OmrDocumentScanner';
 import { processDocument } from './scanner/OmrProcessor';
 import { networkErrorMessage } from './scanner/QualityValidator';
 import {
@@ -70,6 +70,11 @@ type CapturedSheet = {
   detectedProgram: string | null;
   detectedTestName: string | null;
 };
+
+type CapturedListRow =
+  | { key: string; kind: 'ready'; sheetNumber: number; sheet: CapturedSheet }
+  | { key: string; kind: 'processing'; sheetNumber: number; job: OmrQueueJob }
+  | { key: string; kind: 'failed'; sheetNumber: number; job: OmrQueueJob };
 
 function formatExamDate(value?: string) {
   if (!value) return null;
@@ -278,6 +283,22 @@ export function TeacherOmrScannerScreen() {
   const [assessments, setAssessments] = useState<OmrAssessment[]>([]);
   const [assessmentsLoading, setAssessmentsLoading] = useState(false);
   const [sheets, setSheets] = useState<CapturedSheet[]>([]);
+  const [queueJobs, setQueueJobs] = useState<OmrQueueJob[]>([]);
+  const discardByUriRef = useRef<(uri: string) => void>(() => {});
+  const handleQueueChange = useCallback((jobs: OmrQueueJob[]) => {
+    setQueueJobs((prev) => {
+      const nextSig = jobs
+        .map((j) => `${j.captureId}:${j.state}:${j.progress}:${j.stage}:${j.delivered ? 1 : 0}:${j.discarded ? 1 : 0}`)
+        .join('|');
+      const prevSig = prev
+        .map((j) => `${j.captureId}:${j.state}:${j.progress}:${j.stage}:${j.delivered ? 1 : 0}:${j.discarded ? 1 : 0}`)
+        .join('|');
+      return nextSig === prevSig ? prev : jobs;
+    });
+  }, []);
+  const bindQueueActions = useCallback((actions: OmrQueueActions | null) => {
+    discardByUriRef.current = actions?.discardByUri || (() => {});
+  }, []);
   /** Rolls already submitted for this assessment at this school (hard-block duplicates). */
   const [existingScannedRolls, setExistingScannedRolls] = useState<string[]>([]);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -735,6 +756,18 @@ export function TeacherOmrScannerScreen() {
         sheetMeta: { flex: 1, gap: 6 },
         sheetTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
         sheetSub: { color: colors.textMuted, fontSize: 12 },
+        progressTrack: {
+          height: 8,
+          borderRadius: 999,
+          backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)',
+          overflow: 'hidden',
+          marginTop: 4,
+        },
+        progressFill: {
+          height: '100%',
+          borderRadius: 999,
+          backgroundColor: colors.accent,
+        },
         rollInput: {
           minHeight: 40,
           borderRadius: 10,
@@ -882,7 +915,7 @@ export function TeacherOmrScannerScreen() {
    * failed/misaligned capture. */
   /** Camera stays open after each successful scan (batch mode) — it
    * auto-resumes polling for the next sheet on its own. */
-  const handleScanned = (scanResult: OmrScanResult, uri: string) => {
+  const handleScanned = useCallback((scanResult: OmrScanResult, uri: string) => {
     // The teacher chose the paper before opening the scanner. That selection
     // is the canonical identity used for grading; header OCR is only an
     // independent validation signal and must never overwrite it.
@@ -890,7 +923,7 @@ export function TeacherOmrScannerScreen() {
       selectedAssessment?.program || scanResult.assessmentProgram || scanResult.program || null;
     const paperTestName =
       selectedAssessment?.testName || scanResult.assessmentTestName || scanResult.testName || null;
-    setSheets((prev) => [
+    setSheets((prev) => prev.some(sheet => sheet.uri === uri) ? prev : [
       ...prev,
       {
         id: `${Date.now()}-${prev.length + 1}`,
@@ -906,7 +939,12 @@ export function TeacherOmrScannerScreen() {
         detectedTestName: scanResult.detectedTestName ?? null,
       },
     ]);
-  };
+  }, [selectedAssessment?.program, selectedAssessment?.testName]);
+
+  const capturedRollNumbers = useMemo(
+    () => sheets.map((s) => s.rollNumber).filter(Boolean),
+    [sheets],
+  );
 
   /** Open gallery with multi-select → review sheet → OK to scan. */
   const uploadFromGallery = async () => {
@@ -1085,8 +1123,47 @@ export function TeacherOmrScannerScreen() {
   };
 
   const removeSheet = (id: string) => {
+    const sheet = sheets.find((s) => s.id === id);
     setSheets((prev) => prev.filter((s) => s.id !== id));
+    if (sheet?.uri) discardByUriRef.current(sheet.uri);
   };
+
+  const removeQueueJob = (uri: string) => {
+    setSheets((prev) => prev.filter((s) => s.uri !== uri));
+    discardByUriRef.current(uri);
+  };
+
+  const capturedListRows = useMemo((): CapturedListRow[] => {
+    const rows: CapturedListRow[] = [];
+    const queueUris = new Set<string>();
+    let sheetNumber = 0;
+    for (const job of queueJobs) {
+      if (job.discarded) continue;
+      queueUris.add(job.uri);
+      sheetNumber += 1;
+      const ready = sheets.find((sheet) => sheet.uri === job.uri);
+      if (ready) {
+        rows.push({ key: ready.id, kind: 'ready', sheetNumber, sheet: ready });
+        continue;
+      }
+      if (job.state === 'FAILED' && !job.delivered) {
+        rows.push({ key: job.captureId, kind: 'failed', sheetNumber, job });
+        continue;
+      }
+      // NEEDS_REVIEW still auto-delivers into the batch — show as saving % until ready.
+      rows.push({ key: job.captureId, kind: 'processing', sheetNumber, job });
+    }
+    for (const sheet of sheets) {
+      if (queueUris.has(sheet.uri)) continue;
+      sheetNumber += 1;
+      rows.push({ key: sheet.id, kind: 'ready', sheetNumber, sheet });
+    }
+    return rows;
+  }, [queueJobs, sheets]);
+
+  const readySheetCount = sheets.length;
+  const scanningCount = capturedListRows.filter((row) => row.kind === 'processing').length;
+  const failedCount = capturedListRows.filter((row) => row.kind === 'failed').length;
 
   /** Walks each conflicting sheet through the discard-or-edit-roll modal
    * (same UX as the gallery-review flow) against a local working copy, so
@@ -1615,21 +1692,74 @@ export function TeacherOmrScannerScreen() {
               </View>
 
               <Text style={styles.sectionLabel}>
-                Captured · {sheets.length} sheet{sheets.length === 1 ? '' : 's'}
+                Captured · {readySheetCount} ready
+                {scanningCount ? ` · ${scanningCount} scanning` : ''}
+                {failedCount ? ` · ${failedCount} failed` : ''}
               </Text>
-              {sheets.length === 0 ? (
+              {capturedListRows.length === 0 ? (
                 <View style={styles.empty}>
                   <Text style={styles.emptySub}>
-                    No sheets yet. Start scan — each successful capture is processed automatically.
+                    No sheets yet. Start scan — each capture appears here with a save %, then check roll and answers in this list.
                   </Text>
                 </View>
               ) : (
                 <FlatList
-                  data={sheets}
-                  keyExtractor={(item) => item.id}
+                  data={capturedListRows}
+                  keyExtractor={(item) => item.key}
                   scrollEnabled={false}
                   ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
-                  renderItem={({ item, index }) => {
+                  renderItem={({ item: row }) => {
+                    if (row.kind === 'processing' || row.kind === 'failed') {
+                      const pct = Math.max(
+                        0,
+                        Math.min(
+                          100,
+                          Number(row.job.progress) || (row.kind === 'failed' ? 100 : 0),
+                        ),
+                      );
+                      const title =
+                        row.kind === 'failed'
+                          ? `Sheet ${row.sheetNumber} · Failed`
+                          : `Sheet ${row.sheetNumber} · ${pct}% saved`;
+                      const subtitle =
+                        row.kind === 'failed'
+                          ? row.job.error || row.job.stage || 'Processing failed — remove and rescan'
+                          : row.job.stage || 'Saving & reading OMR…';
+                      return (
+                        <View style={styles.sheetBlock}>
+                          <View style={styles.sheetRow}>
+                            <Image source={{ uri: row.job.uri }} style={[styles.thumb, { opacity: 0.75 }]} />
+                            <View style={styles.sheetMeta}>
+                              <Text style={styles.sheetTitle}>{title}</Text>
+                              <Text style={[styles.sheetSub, row.kind === 'failed' && { color: colors.danger }]}>
+                                {subtitle}
+                              </Text>
+                              {row.kind === 'processing' ? (
+                                <>
+                                  <View style={styles.progressTrack}>
+                                    <View style={[styles.progressFill, { width: `${pct}%` }]} />
+                                  </View>
+                                  <Text style={[styles.sheetSub, { fontWeight: '700', color: colors.accent }]}>
+                                    {pct}%
+                                  </Text>
+                                  <ActivityIndicator
+                                    style={{ alignSelf: 'flex-start', marginTop: 2 }}
+                                    color={colors.accent}
+                                  />
+                                </>
+                              ) : null}
+                            </View>
+                          </View>
+                          <View style={styles.sheetActions}>
+                            <Pressable onPress={() => removeQueueJob(row.job.uri)}>
+                              <Text style={styles.dangerText}>Remove</Text>
+                            </Pressable>
+                          </View>
+                        </View>
+                      );
+                    }
+
+                    const item = row.sheet;
                     const marked = answeredCount(item.answers, totalQuestions);
                     // Blank count (paper total − answered) — these read as
                     // unmarked, not as ambiguous. Genuinely ambiguous reads
@@ -1664,7 +1794,7 @@ export function TeacherOmrScannerScreen() {
                         <View style={styles.sheetRow}>
                           <Image source={{ uri: item.uri }} style={styles.thumb} />
                           <View style={styles.sheetMeta}>
-                            <Text style={styles.sheetTitle}>Sheet {index + 1}</Text>
+                            <Text style={styles.sheetTitle}>Sheet {row.sheetNumber}</Text>
                             <Text
                               style={[styles.sheetSub, showGapWarning && { color: colors.danger }]}
                             >
@@ -1897,7 +2027,9 @@ export function TeacherOmrScannerScreen() {
         section={section || undefined}
         onScanned={handleScanned}
         existingScannedRolls={existingScannedRolls}
-        capturedRollNumbers={sheets.map((s) => s.rollNumber).filter(Boolean)}
+        capturedRollNumbers={capturedRollNumbers}
+        onQueueChange={handleQueueChange}
+        onBindQueueActions={bindQueueActions}
       />
 
       <RollConflictModal

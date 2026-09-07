@@ -7,12 +7,12 @@ import {
   normalizeSchoolBoard,
 } from '../constants/boards.js';
 
-/** Boards shown in performance comparison (curriculum only — not Asli Exclusive hub). */
+/** Boards shown in performance comparison (curriculum only — not Vishwam Edu hub). */
 export const COMPARISON_BOARDS = [...CURRICULUM_BOARDS];
 
 /** Human-readable labels for comparison UI */
 export const BOARD_DISPLAY_NAMES = {
-  ASLI_EXCLUSIVE_SCHOOLS: 'ASLI EXCLUSIVE SCHOOLS',
+  ASLI_EXCLUSIVE_SCHOOLS: 'Vishwam Edu',
   CBSE: 'CBSE',
   STATE: 'State Board',
   SSC: 'SSC',

@@ -14,13 +14,11 @@ export function ScannerFooter(p: Props) {
   return <View style={styles.root}>
     {p.busy ? <ActivityIndicator color="#5EEAD4" /> : null}
     {p.showShutter ? <>
-      <Text style={styles.hint}>AUTO CAPTURE · Keep the entire sheet visible</Text>
       <View style={styles.row}>
-        <Pressable style={styles.action} onPress={p.onImportImage} accessibilityLabel="Import image from photos"><Ionicons name="images-outline" size={26} color="#fff" /><Text style={styles.label}>Import Image</Text></Pressable>
-        <Pressable disabled={!p.ready} accessibilityRole="button" accessibilityState={{ disabled: !p.ready }} style={[styles.shutter, !p.ready && { opacity: 0.45 }]} onPress={p.onShutter} accessibilityLabel="Capture aligned OMR sheet"><View style={[styles.inner, p.ready && { backgroundColor: '#5EEAD4' }]} /></Pressable>
-        <Pressable style={styles.action} onPress={p.onImportFile} accessibilityLabel="Import an image file"><Ionicons name="document-outline" size={26} color="#fff" /><Text style={styles.label}>Import File</Text></Pressable>
+        <Pressable disabled={p.busy} style={styles.action} onPress={p.onImportImage} accessibilityLabel="Import image from photos"><Ionicons name="images-outline" size={26} color="#fff" /><Text style={styles.label}>Import Image</Text></Pressable>
+        <Pressable disabled={!p.ready || p.busy} accessibilityRole="button" accessibilityLabel="Capture sheet manually" accessibilityState={{ disabled: !p.ready || p.busy }} onPress={p.onShutter} style={[styles.shutter, (!p.ready || p.busy) && { opacity: 0.45 }]}><View style={styles.inner}><Ionicons name="camera" size={28} color="#0F172A" /></View></Pressable>
+        <Pressable disabled={p.busy} style={styles.action} onPress={p.onImportFile} accessibilityLabel="Import an image file"><Ionicons name="document-outline" size={26} color="#fff" /><Text style={styles.label}>Import File</Text></Pressable>
       </View>
-      <Text style={styles.sub}>Flat sheet · Even light · No cropped edges</Text>
     </> : null}
   </View>;
 }
@@ -32,5 +30,5 @@ const styles = StyleSheet.create({
   hint: { color: '#CBD5E1', fontSize: 11, letterSpacing: 0.8, textAlign: 'center' },
   sub: { color: '#94A3B8', fontSize: 12, textAlign: 'center' },
   shutter: { width: 80, height: 80, borderRadius: 40, borderWidth: 3, borderColor: '#fff', padding: 6 },
-  inner: { flex: 1, borderRadius: 36, backgroundColor: '#fff' },
+  inner: { flex: 1, borderRadius: 36, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
 });

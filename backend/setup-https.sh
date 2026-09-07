@@ -43,7 +43,7 @@ certbot certonly --standalone \
 
 # Create Nginx SSL configuration
 echo "📝 Creating Nginx SSL configuration..."
-cat > /etc/nginx/sites-available/asli-backend <<EOF
+cat > /etc/nginx/sites-available/viswam-lms-backend <<EOF
 # HTTP - Redirect to HTTPS
 server {
     listen 80;
@@ -126,7 +126,7 @@ EOF
 
 # Enable site
 echo "🔗 Enabling Nginx site..."
-ln -sf /etc/nginx/sites-available/asli-backend /etc/nginx/sites-enabled/
+ln -sf /etc/nginx/sites-available/viswam-lms-backend /etc/nginx/sites-enabled/
 rm -f /etc/nginx/sites-enabled/default
 
 # Test Nginx configuration

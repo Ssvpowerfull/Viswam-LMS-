@@ -42,6 +42,20 @@ def _brightness_and_glare(gray: np.ndarray) -> tuple[float, float]:
     return float(np.mean(gray)), float(np.mean(gray >= 250))
 
 
+def dark_region_fraction(gray: np.ndarray) -> float:
+    """Flag a substantial dark obstruction/shadow, not individual marks.
+
+    The page must already be perspective-normalized. Exclude its title and
+    border so registration squares cannot trigger the content-region gate.
+    """
+    h, w = gray.shape[:2]
+    content = gray[int(h*.12):int(h*.88), int(w*.05):int(w*.95)]
+    if not content.size:
+        return 1.0
+    return max(float(np.mean(tile < 50)) for row in np.array_split(content, 8, axis=0)
+               for tile in np.array_split(row, 8, axis=1) if tile.size)
+
+
 @dataclass
 class ValidationResult:
     status: str
@@ -77,6 +91,9 @@ class QualityValidator:
             return self._result(STATUS_DARK, scores)
         if glare > LIVE_MAX_GLARE_FRACTION or brightness > LIVE_MAX_BRIGHTNESS:
             return self._result(STATUS_GLARE, scores)
+        scores['darkRegionFraction'] = round(dark_region_fraction(gray), 3)
+        if scores['darkRegionFraction'] > 0.65:
+            return ValidationResult(STATUS_LOW_QUALITY, 'Remove the obstruction or strong shadow across the bubbles.', False, scores)
         return self._result(STATUS_READY, scores)
 
     def validate_full(
@@ -107,6 +124,9 @@ class QualityValidator:
             return self._result(STATUS_GLARE, scores)
         if contrast < FULL_MIN_CONTRAST:
             return self._result(STATUS_LOW_QUALITY, scores)
+        scores['darkRegionFraction'] = round(dark_region_fraction(gray), 3)
+        if scores['darkRegionFraction'] > 0.65:
+            return ValidationResult(STATUS_LOW_QUALITY, 'A dark obstruction or strong shadow covers part of the sheet. Retake it.', False, scores)
         return self._result(STATUS_READY, scores)
 
     def _result(self, status: str, scores: dict) -> ValidationResult:

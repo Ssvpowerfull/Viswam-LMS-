@@ -88,6 +88,11 @@ export default ({ config }: ConfigContext) => ({
   },
   plugins: [
     'expo-router',
+    'expo-font',
+    'expo-image',
+    'expo-sharing',
+    'expo-status-bar',
+    'expo-web-browser',
     [
       'expo-image-picker',
       {

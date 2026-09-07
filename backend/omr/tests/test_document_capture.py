@@ -31,6 +31,26 @@ def test_complete_omr_is_ready(processor, sheet, tmp_path):
     assert result['status'] == 'ready', result
     assert result['sheetRecognized']
     assert len(result['overlay']['documentQuad']) == 4
+    assert len(result['markSignature']) == 400
+
+
+def test_live_signature_distinguishes_marks_but_not_exposure(processor, sheet, tmp_path):
+    pages = []
+    h, w = sheet.shape[:2]
+    for choice in (0, 1):
+        marked = sheet.copy()
+        for question in processor.live_template['questions']:
+            option = question['options'][choice]
+            cv2.circle(marked, (round(option['x'] * w), round(option['y'] * h)), 10, (0, 0, 0), -1)
+        pages.append(marked)
+    results = [detect(processor, tmp_path, frame(page)) for page in pages]
+    results.append(detect(processor, tmp_path, frame((pages[0] * .80).astype(np.uint8))))
+    assert all(result['status'] == 'ready' for result in results), results
+    def differences(a, b):
+        return sum({x, y} == {'0', '2'} for x, y in zip(a, b))
+    a, b, dimmed = [result['markSignature'] for result in results]
+    assert differences(a, b) >= 24
+    assert differences(a, dimmed) < 24
 
 @pytest.mark.parametrize('condition', ['blank', 'dark', 'blur', 'clipped', 'distant', 'glare'])
 def test_unsafe_frames_never_ready(processor, sheet, tmp_path, condition):
@@ -79,6 +99,28 @@ def test_marked_sheet_end_to_end(processor, sheet, tmp_path):
     assert all(not result['answers'][str(q)] for q in range(11,101))
     assert read_image_any(str(corrected)).shape == sheet.shape
 
+@pytest.mark.parametrize('question_count', [80, 100])
+def test_every_assessment_answer_row_is_read(processor, sheet, tmp_path, question_count):
+    marked = sheet.copy()
+    h, w = marked.shape[:2]
+    expected = {}
+    for question in processor.live_template['questions']:
+        number = question['number']
+        choice = (number - 1) % 4
+        option = question['options'][choice]
+        cv2.circle(marked, (round(option['x'] * w), round(option['y'] * h)), 10, (0, 0, 0), -1)
+        if number <= question_count:
+            expected[str(number)] = ['ABCD'[choice]]
+    source = tmp_path / 'all-rows.jpg'
+    cv2.imwrite(str(source), marked)
+    result = processor.process(str(source), str(ROOT / 'scripts/omr/omr_template.json'),
+                               expected_total_questions=question_count)
+    assert result['ok'], result.get('error')
+    assert result['answers'] == expected
+    assert set(result['answerDetails']) == set(expected)
+    assert result['answeredCount'] == question_count
+
+
 @pytest.mark.parametrize('corners', [
     [[0,0],[1,1],[1,0],[0,1]],
     [[-1,0],[1,0],[1,1],[0,1]],
@@ -95,3 +137,23 @@ def test_excessive_tilt_never_ready(processor, sheet, tmp_path):
     dst = np.float32([[850,250],[1150,250],[1900,2600],[100,2600]])
     image = cv2.warpPerspective(sheet, cv2.getPerspectiveTransform(src,dst), (2000,2800), borderValue=(80,80,80))
     assert detect(processor,tmp_path,image)['status'] != 'ready'
+
+@pytest.mark.parametrize('name', ['sheet_arjun_42.jpg', 'sheet_yashodha_49.jpg'])
+def test_patterned_background_does_not_merge_with_paper(processor, name):
+    result = processor.detect_live(str(ROOT / 'scripts/omr/_test_fixtures/user_sheets' / name))
+    assert result['status'] == 'ready', result
+    assert result['sheetRecognized'] and result['allCornersFound']
+
+def test_slight_rotation_keeps_complete_document(processor, sheet, tmp_path):
+    image = frame(sheet)
+    h, w = image.shape[:2]
+    matrix = cv2.getRotationMatrix2D((w/2, h/2), 4, 1)
+    rotated = cv2.warpAffine(image, matrix, (w,h), borderValue=(80,80,80))
+    result = detect(processor, tmp_path, rotated)
+    assert result['status'] == 'ready', result
+
+def test_dark_obstruction_cannot_be_hidden_by_bright_page(processor, sheet, tmp_path):
+    blocked = sheet.copy()
+    h, w = blocked.shape[:2]
+    cv2.rectangle(blocked, (int(w*.3), int(h*.4)), (int(w*.7), int(h*.65)), (15,15,15), -1)
+    assert detect(processor, tmp_path, frame(blocked))['status'] != 'ready'

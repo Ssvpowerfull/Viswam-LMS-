@@ -9,7 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { OmrScanResult } from '@/src/lib/omr-api';
 import { CAMERA_ZOOM, useCameraEngine } from './CameraEngine';
-import { detectDocument } from './DocumentDetector';
+import { useBatchSession } from './useBatchSession';
 import { useLiveDetectionLoop } from './useLiveDetectionLoop';
 import { evaluateReadiness, isDocumentTooSmall, useAutoCaptureEngine } from './AutoCaptureEngine';
 import { liveMessage, MOVE_CLOSER_TEXT, networkErrorMessage } from './QualityValidator';
@@ -20,9 +20,23 @@ import { PermissionGate } from './PermissionGate';
 import { ScannerBanners } from './ScannerBanners';
 import { ScannerFooter } from './ScannerFooter';
 import { useAutoResume, useScannerState } from './ScannerStateMachine';
-import { useSheetProcessing } from './useSheetProcessing';
-import { RollConflictModal, type RollConflictDecision } from './RollConflictModal';
 import type { Quad } from './useCornerDrag';
+
+export type OmrQueueJob = {
+  captureId: string;
+  uri: string;
+  state: string;
+  progress: number;
+  stage: string;
+  delivered?: boolean;
+  discarded?: boolean;
+  error?: string;
+  sheetNumber: number;
+};
+
+export type OmrQueueActions = {
+  discardByUri: (uri: string) => void;
+};
 
 type Props = {
   visible: boolean;
@@ -33,20 +47,14 @@ type Props = {
   onScanned: (result: OmrScanResult, uri: string) => void;
   capturedRollNumbers?: string[];
   existingScannedRolls?: string[];
+  /** Live capture queue so the batch list can show Sheet N · Scanning · %. */
+  onQueueChange?: (jobs: OmrQueueJob[]) => void;
+  onBindQueueActions?: (actions: OmrQueueActions | null) => void;
 };
 
-type RollConflictReview = {
-  roll: string;
-  alreadyOnServer: boolean;
-  resolve: (decision: RollConflictDecision) => void;
-};
-
-/**
- * Composition root: wires CameraEngine (device), the live detection loop +
- * AutoCaptureEngine (when to fire), OmrProcessor (the server pipeline, via
- * useSheetProcessing), and ScannerStateMachine (phase/result
- * classification) into the capture UI. Owns no image-processing logic.
- */
+/** Camera ownership and persistent batch processing are independent. Live
+ * detection feeds the readiness/stability gate; saved captures enter the
+ * durable journal and server queue. Review never changes camera state. */
 export function OmrDocumentScanner({
   visible,
   title,
@@ -56,7 +64,83 @@ export function OmrDocumentScanner({
   onScanned,
   capturedRollNumbers,
   existingScannedRolls,
+  onQueueChange,
+  onBindQueueActions,
 }: Props) {
+  const { batch, capture: enqueueCapture, error: batchError } = useBatchSession(assessmentId, section);
+  const [captureNotice, setCaptureNotice] = useState('');
+  const [capturedAt, setCapturedAt] = useState(0);
+  useEffect(() => {
+    if (!capturedAt) return;
+    const timer = setTimeout(() => setCapturedAt(0), 1500);
+    return () => clearTimeout(timer);
+  }, [capturedAt]);
+  const committing = useRef(new Set<string>());
+  const queueSig = batch?.jobs
+    .map((job) => `${job.captureId}:${job.state}:${job.progress}:${job.stage}:${job.delivered ? 1 : 0}:${job.discarded ? 1 : 0}:${job.error || ''}`)
+    .join('|') || '';
+  useEffect(() => {
+    if (!onQueueChange || !batch) {
+      onQueueChange?.([]);
+      return;
+    }
+    let sheetNumber = 0;
+    onQueueChange(
+      batch.jobs.map((job) => {
+        if (!job.discarded) sheetNumber += 1;
+        return {
+          captureId: job.captureId,
+          uri: job.uri,
+          state: job.state,
+          progress: Math.max(0, Math.min(100, Number(job.progress) || 0)),
+          stage: job.stage || '',
+          delivered: job.delivered,
+          discarded: job.discarded,
+          error: job.error,
+          sheetNumber: job.discarded ? 0 : sheetNumber,
+        };
+      }),
+    );
+  }, [batch, onQueueChange, queueSig]);
+  useEffect(() => {
+    if (!onBindQueueActions) return;
+    if (!batch) {
+      onBindQueueActions(null);
+      return;
+    }
+    onBindQueueActions({
+      discardByUri: (uri: string) => {
+        void batch.discardByUri(uri).catch((e) => setCaptureNotice(String(e)));
+      },
+    });
+    return () => onBindQueueActions(null);
+  }, [batch, onBindQueueActions]);
+  useEffect(() => {
+    if (!batch) return;
+    for (const job of batch.jobs) {
+      if (job.discarded || job.delivered || !job.result || committing.current.has(job.captureId)) continue;
+      // Always push successful reads into the Captured batch. Teachers review
+      // roll/answers there — no separate Queue / Needs-review screen.
+      const canDeliver =
+        (job.state === 'COMPLETED' || job.state === 'NEEDS_REVIEW' || job.state === 'FAILED') &&
+        job.result.ok &&
+        Boolean(job.result.correctedImageUrl);
+      if (!canDeliver) continue;
+      committing.current.add(job.captureId);
+      void batch
+        .deliver(job, onScanned)
+        .catch((e) => setCaptureNotice(String(e)))
+        .finally(() => committing.current.delete(job.captureId));
+    }
+  }, [batch, queueSig, onScanned]);
+  useEffect(() => {
+    if (!visible || !batch) return;
+    for (const job of batch.jobs) {
+      if (!job.discarded && job.delivered && job.result) {
+        onScanned(job.result, job.uri);
+      }
+    }
+  }, [batch, visible, queueSig, onScanned]);
   const insets = useSafeAreaInsets();
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const [cameraReady, setCameraReady] = useState(false);
@@ -88,90 +172,55 @@ export function OmrDocumentScanner({
   const cancelledRef = useMemo(() => ({ current: !visible }), [visible]);
   const shutterLockRef = useMemo(() => ({ current: false }), [visible]);
   const evaluatedTickRef = useRef<object | null>(null);
-  const [rollConflict, setRollConflict] = useState<RollConflictReview | null>(null);
 
   useEffect(() => {
     cancelledRef.current = !visible;
+    setCapturedAt(0);
     if (visible) { shutterLockRef.current = false; dispatch({ type: 'RETAKE' }); setCameraReady(false); }
     return () => {
       cancelledRef.current = true;
     };
   }, [visible]);
 
-  const reviewRollConflict = useCallback((roll: string, alreadyOnServer: boolean) => {
-    return new Promise<RollConflictDecision>((resolve) => {
-      setRollConflict({ roll, alreadyOnServer, resolve });
-    });
-  }, []);
-
-  const finishRollConflict = useCallback((decision: RollConflictDecision) => {
-    const pending = rollConflict;
-    setRollConflict(null);
-    pending?.resolve(decision);
-  }, [rollConflict]);
-
-  useEffect(() => {
-    if (!visible && rollConflict) finishRollConflict('discard');
-  }, [visible, rollConflict, finishRollConflict]);
-
   useEffect(() => {
     if (!visible) return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (rollConflict) {
-        finishRollConflict('discard');
-        return true;
-      }
       cancelledRef.current = true;
       onClose();
       return true;
     });
     return () => sub.remove();
-  }, [visible, rollConflict, finishRollConflict, onClose]);
-
-  const { runCapture, confirmCorrection } = useSheetProcessing({
-    assessmentId,
-    section,
-    capturedRollNumbers,
-    existingScannedRolls,
-    onScanned,
-    dispatch,
-    isCancelled: () => cancelledRef.current,
-    reviewRollConflict,
-  });
+  }, [visible, onClose]);
 
   const detectionEnabled =
-    visible && appActive && cameraReady && !importing && !capturing && state.phase === 'idle' && Boolean(permission?.granted);
+    visible && appActive && cameraReady && !importing && !capturing && state.phase === 'idle' && Boolean(batch) && Boolean(permission?.granted);
   const { tick, stop: stopDetection } = useLiveDetectionLoop({ enabled: detectionEnabled, camera });
 
-  const ready = Boolean(tick && evaluateReadiness(tick).fullyReady);
-  const captureAndProcess = useCallback(async () => {
-    if (shutterLockRef.current || state.phase !== 'idle' || !ready) return;
+  const ready = Boolean(tick && evaluateReadiness(tick).fullyReady && (!autoCapture.waitingForRemoval || autoCapture.isReplacement(tick)));
+  const captureAndProcess = useCallback(async (manual = false) => {
+    if (shutterLockRef.current || state.phase !== 'idle' || !detectionEnabled) return;
+    if (!manual && (!tick || !evaluateReadiness(tick).fullyReady || autoCapture.waitingForRemoval)) return;
     shutterLockRef.current = true;
     setCapturing(true);
-    await stopDetection();
-    autoCapture.reset();
     try {
+      await stopDetection();
+      autoCapture.reset();
       const photo = await camera.captureOmrStill();
       if (cancelledRef.current) return;
       if (!photo?.uri) throw new Error('Capture failed. Try again.');
-      // Final still must be re-detected: live corners may be stale or use a different orientation.
-      const controller = new AbortController();
-      const deadline = setTimeout(() => controller.abort(), 12000);
-      let finalCheck;
-      try { finalCheck = await detectDocument(photo.uri, controller.signal); }
-      finally { clearTimeout(deadline); }
-      if (cancelledRef.current) return;
-      if (!evaluateReadiness(finalCheck).fullyReady) {
-        dispatch({ type: 'FAILED', uri: photo.uri,
-          message: finalCheck.message || 'The sheet moved or became unclear. Retake with all edges visible.' });
-        return;
+      await enqueueCapture(photo.uri);
+      autoCapture.markCaptured(tick?.markSignature);
+      if (!cancelledRef.current) {
+        setCapturedAt(Date.now());
+        setCaptureNotice('');
       }
-      dispatch({ type: 'REVIEW_CAPTURE', uri: photo.uri });
+      // The strict server pipeline validates the final still independently.
+
     } catch (e) {
       if (!cancelledRef.current) dispatch({ type: 'FAILED', uri: null,
         message: e instanceof Error ? e.message : 'Capture failed. Try again.' });
     } finally { shutterLockRef.current = false; setCapturing(false); }
-  }, [autoCapture, camera, cancelledRef, dispatch, ready, shutterLockRef, state.phase, stopDetection]);
+  }, [autoCapture, camera, cancelledRef, dispatch, detectionEnabled, tick, shutterLockRef, state.phase, stopDetection, enqueueCapture]);
 
   const importSheet = async (source: 'image' | 'file') => {
     if (shutterLockRef.current || state.phase !== 'idle') return;
@@ -199,7 +248,7 @@ export function OmrDocumentScanner({
     if (!state.photoUri || shutterLockRef.current) return;
     shutterLockRef.current = true;
     dispatch({ type: 'CAPTURED', uri: state.photoUri });
-    void runCapture(state.photoUri).finally(() => { shutterLockRef.current = false; });
+    void enqueueCapture(state.photoUri).then(() => dispatch({ type: 'RETAKE' })).catch(e => dispatch({ type: 'FAILED', uri: state.photoUri, message: String(e) })).finally(() => { shutterLockRef.current = false; });
   };
 
   useEffect(() => {
@@ -227,17 +276,24 @@ export function OmrDocumentScanner({
     if (!state.photoUri || shutterLockRef.current) return;
     shutterLockRef.current = true;
     dispatch({ type: 'CAPTURED', uri: state.photoUri });
-    void runCapture(state.photoUri, quad).finally(() => { shutterLockRef.current = false; });
+    void enqueueCapture(state.photoUri, quad).then(() => dispatch({ type: 'RETAKE' })).catch(e => dispatch({ type: 'FAILED', uri: state.photoUri, message: String(e) })).finally(() => { shutterLockRef.current = false; });
   };
 
   const busy = state.phase === 'processing' || capturing;
   const reviewing = state.phase === 'review-capture';
   const manualAdjusting = state.phase === 'manual-adjust';
-  const showingCorrection = state.phase === 'confirm-correction' && Boolean(state.pendingCorrection);
   const tooSmall = isDocumentTooSmall(tick?.fillFraction ?? null);
   const liveText = tick ? (tick.status === 'error' ? networkErrorMessage(tick.message) : tooSmall ? MOVE_CLOSER_TEXT : tick.message || liveMessage(tick.status)) : null;
-  const statusText = busy ? (capturing ? 'Capturing…' : 'Correcting and reading sheet…')
-    : ready ? 'Document detected · Hold steady' : liveText || 'Searching for document…';
+  const activeJob = batch?.jobs.find((job) => !job.discarded && !job.delivered && !['FAILED'].includes(job.state));
+  const activeSheetNumber = batch
+    ? batch.jobs.filter((job) => !job.discarded).findIndex((job) => job === activeJob) + 1
+    : 0;
+  const capturedCount = batch?.jobs.filter((job) => !job.discarded).length || 0;
+  const statusText = busy ? 'Saving sheet…'
+    : activeJob ? `Sheet ${activeSheetNumber || capturedCount} · Scanning ${Math.max(0, Math.min(100, Number(activeJob.progress) || 0))}%`
+    : capturedAt ? `Sheet ${capturedCount} saved · Scanning…`
+    : batchError || captureNotice || (ready ? 'Auto capture · Hold steady'
+    : autoCapture.waitingForRemoval ? 'Ready for next sheet · Replace the paper' : liveText || 'Auto scan · Place OMR sheet');
 
   let body = null;
   if (!permission) {
@@ -279,13 +335,13 @@ export function OmrDocumentScanner({
           />
         ) : null}
         </View>
-        {state.photoUri || showingCorrection || manualAdjusting ? (
+        {state.photoUri || manualAdjusting ? (
           <View style={[StyleSheet.absoluteFill, styles.stillCover]} pointerEvents="none" />
         ) : null}
 
 
 
-        {state.photoUri && !manualAdjusting && !showingCorrection && !reviewing ? (
+        {state.photoUri && !manualAdjusting && !reviewing ? (
           <Image
             key={state.photoUri}
             source={{ uri: state.photoUri }}
@@ -294,12 +350,12 @@ export function OmrDocumentScanner({
           />
         ) : null}
 
-        {busy ? (
+        {state.phase === 'processing' ? (
           <View style={styles.busyCover} pointerEvents="none">
             <View style={styles.busyCard}>
               <ActivityIndicator color="#fff" size="large" />
-              <Text style={styles.busyCardText}>Reading your sheet…</Text>
-              <Text style={styles.busyCardSub}>Checking every answer and required field</Text>
+              <Text style={styles.busyCardText}>Saving sheet…</Text>
+              <Text style={styles.busyCardSub}>It will show with progress in Captured</Text>
             </View>
           </View>
         ) : null}
@@ -319,19 +375,6 @@ export function OmrDocumentScanner({
           raw previewUri={state.photoUri} onRetake={() => dispatch({ type: 'RETAKE' })}
           onScanSheet={useImage} onClose={() => { cancelledRef.current = true; onClose(); }}
         /> : null}
-        {showingCorrection && state.pendingCorrection ? (
-          <CorrectedSheetPreview
-            previewUri={state.pendingCorrection.previewUri}
-            onClose={() => { cancelledRef.current = true; onClose(); }}
-            onRetake={() => dispatch({ type: 'RETAKE' })}
-            onScanSheet={() => {
-              if (!state.pendingCorrection || shutterLockRef.current) return;
-              shutterLockRef.current = true;
-              void confirmCorrection(state.pendingCorrection).finally(() => { shutterLockRef.current = false; });
-            }}
-          />
-        ) : null}
-
         <LinearGradient
           colors={['rgba(5,10,20,0.72)', 'transparent', 'transparent', 'rgba(5,10,20,0.78)']}
           locations={[0, 0.22, 0.72, 1]}
@@ -339,21 +382,35 @@ export function OmrDocumentScanner({
           pointerEvents="none"
         />
 
-        {!manualAdjusting && !showingCorrection && !reviewing ? (
+        {!manualAdjusting && !reviewing ? (
           <SafeAreaView style={StyleSheet.absoluteFill} edges={['bottom']} pointerEvents="box-none">
             <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 10 }]}>
               <Pressable
-                style={styles.closeBtn}
+                style={styles.reviewBatchBtn}
                 onPress={() => { cancelledRef.current = true; onClose(); }}
-                accessibilityLabel="Close camera"
+                accessibilityRole="button"
+                accessibilityLabel="Done — review captured batch"
               >
-                <Ionicons name="close" size={22} color="#fff" />
+                <Text style={{ color: '#fff', fontWeight: '700' }}>Done</Text>
               </Pressable>
               <View style={styles.headerText}>
                 <Text style={styles.headerTitle} numberOfLines={1}>
                   {title || 'OMR Scanner'}
                 </Text>
+                {capturedCount > 0 ? (
+                  <Text style={{ color: '#CBD5E1', fontSize: 11, fontWeight: '600', textAlign: 'center' }}>
+                    {capturedCount} in batch
+                  </Text>
+                ) : null}
               </View>
+              <Pressable
+                style={styles.closeBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Close scanner"
+                onPress={() => { cancelledRef.current = true; onClose(); }}
+              >
+                <Ionicons name="close" size={22} color="#fff" />
+              </Pressable>
             </View>
 
             <View style={[styles.status, ready && styles.statusReady]} accessibilityLiveRegion="polite">
@@ -365,15 +422,15 @@ export function OmrDocumentScanner({
 
             <View style={styles.footer}>
               <ScannerFooter
-                ready={ready && !busy}
+                ready={detectionEnabled}
                 canAdjust={Boolean(state.photoUri)}
                 onImportImage={() => void importSheet('image')}
                 onImportFile={() => void importSheet('file')}
                 needsRetake={state.phase === 'failed'}
                 showShutter={state.phase === 'idle'}
-                busy={busy}
+                busy={busy || importing}
                 statusText={statusText}
-                onShutter={() => void captureAndProcess()}
+                onShutter={() => void captureAndProcess(true)}
                 onRetake={() => dispatch({ type: 'RETAKE' })}
                 onAdjustCorners={openManualAdjust}
               />
@@ -381,13 +438,13 @@ export function OmrDocumentScanner({
           </SafeAreaView>
         ) : null}
 
-        <RollConflictModal
-          visible={Boolean(rollConflict)}
-          roll={rollConflict?.roll || ''}
-          alreadyOnServer={Boolean(rollConflict?.alreadyOnServer)}
-          onDiscard={() => finishRollConflict('discard')}
-          onSaveRoll={(next) => finishRollConflict({ roll: next })}
-        />
+        {capturedAt && state.phase === 'idle' ? <View pointerEvents="none" style={styles.captureFlash} accessibilityLiveRegion="assertive">
+          <View style={styles.captureToast}>
+            <Ionicons name="checkmark-circle" size={48} color="#4ADE80" />
+            <Text style={styles.captureTitle}>Sheet {capturedCount || 1} saved</Text>
+            <Text style={styles.captureNext}>Check it in Captured when done</Text>
+          </View>
+        </View> : null}
       </View>
     );
   }
@@ -409,13 +466,17 @@ export function OmrDocumentScanner({
 }
 
 const styles = StyleSheet.create({
+  captureFlash: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(34,197,94,0.16)', borderWidth: 5, borderColor: '#4ADE80', alignItems: 'center', justifyContent: 'center', zIndex: 21 },
+  captureToast: { backgroundColor: 'rgba(5,46,22,0.94)', borderRadius: 24, paddingHorizontal: 40, paddingVertical: 24, alignItems: 'center', gap: 8 },
+  captureTitle: { color: '#fff', fontSize: 26, fontWeight: '800' },
+  captureNext: { color: '#BBF7D0', fontSize: 18, fontWeight: '600' },
   status: { marginHorizontal: 24, marginTop: 12, padding: 14, borderRadius: 24, backgroundColor: 'rgba(8,14,28,0.88)', flexDirection: 'row', gap: 10, alignItems: 'center', alignSelf: 'center' },
   statusReady: { borderWidth: 1, borderColor: '#5EEAD4' },
   statusText: { color: '#fff', fontSize: 14, fontWeight: '600', flexShrink: 1 },
   root: { flex: 1, backgroundColor: '#050A14' },
   stillCover: { backgroundColor: '#050A14' },
   busyCover: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     backgroundColor: '#050A14',
     alignItems: 'center',
     justifyContent: 'center',
@@ -433,6 +494,7 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   closeBtnDisabled: { opacity: 0.35 },
+  reviewBatchBtn: { minHeight: 48, paddingHorizontal: 16, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#166534' },
   closeBtn: {
     width: 48,
     height: 48,

@@ -65,7 +65,7 @@ export function decodeCsvBuffer(buffer) {
 
 /**
  * Recover √ and θ from lossy Excel "CSV (Comma delimited)" / ANSI exports and
- * common mis-encodings. Kept in sync with asli-frontend/src/lib/exam-text-normalize.ts.
+ * common mis-encodings. Kept in sync with client/src/lib/exam-text-normalize.ts.
  * @param {string} s
  * @returns {string}
  */

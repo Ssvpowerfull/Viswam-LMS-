@@ -105,7 +105,7 @@ function findActiveSubjectByCatalogIdentity(peers, identityKey, excludeId) {
 export const initializeBoards = async () => {
   try {
     const boards = [
-      { code: 'ASLI_EXCLUSIVE_SCHOOLS', name: 'ASLI EXCLUSIVE SCHOOLS', description: 'ASLI Exclusive Schools - All Boards Content' },
+      { code: 'ASLI_EXCLUSIVE_SCHOOLS', name: 'Vishwam Edu', description: 'Vishwam Edu - All Boards Content (legacy board code)' },
       { code: 'CBSE', name: 'CBSE', description: 'Central Board of Secondary Education' },
       { code: 'STATE', name: 'State Board', description: 'State board curriculum' },
     ];

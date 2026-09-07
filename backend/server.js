@@ -29,6 +29,7 @@ const PORT = process.env.PORT || 3001;
 // Middleware - Allow multiple origins including custom domain
 const allowedOrigins = [
   process.env.FRONTEND_URL,
+  // Legacy Vercel frontend hostnames (kept for old preview URLs)
   'https://asli-frontend.vercel.app',
   'http://localhost:5173'
 ].filter(Boolean);
@@ -43,8 +44,7 @@ app.use(cors({
       return callback(null, true);
     }
     
-    // Allow custom domain
-    // Allow Vercel domains
+    // Legacy asli-frontend Vercel preview URLs
     if (origin && origin.match(/^https:\/\/asli-frontend.*\.vercel\.app$/)) {
       return callback(null, true);
     }
@@ -70,7 +70,7 @@ app.get('/api/health', (req, res) => {
   res.json({ 
     status: 'OK', 
     timestamp: new Date().toISOString(),
-    service: 'Super Admin Backend',
+    service: 'Viswam LMS Backend',
     version: '1.0.0'
   });
 });

@@ -297,10 +297,9 @@ const allowedOrigins = [
   'http://localhost:5175',
   'http://localhost:5176',
   'http://localhost:5177',
-  // New Vercel frontend URL
+  // Legacy Vercel frontend hostnames (kept for old preview URLs)
   'https://asli-frontend.vercel.app',
-  // Custom domain (api subdomain included for tools / same-site checks)
-  // Old Vercel URLs (keeping for backward compatibility)
+  // Older alsi-stud preview deployments (legacy spelling kept for CORS)
   'https://alsi-stud-frontend-mf3r-ampkob5el-akhilesh2006s-projects.vercel.app',
   'https://alsi-stud-frontend-mf3r-es6c3f5aq-akhilesh2006s-projects.vercel.app',
   'https://alsi-stud-frontend-mf3r-ea1jir1t6-akhilesh2006s-projects.vercel.app',
@@ -330,13 +329,13 @@ app.use(cors({
     
     
     // Allow new Vercel frontend domain and its preview deployments
-    // Matches: asli-frontend.vercel.app, asli-frontend-*.vercel.app, asli-frontend-*-*.vercel.app
+    // Legacy: asli-frontend.vercel.app and asli-frontend-*.vercel.app preview URLs
     // This pattern matches all Vercel preview deployment URLs that start with "asli-frontend"
     if (origin && origin.match(/^https:\/\/asli-frontend(-[a-z0-9]+(-[a-z0-9]+)*)?(-[a-z0-9]+-akhilesh2006s-projects)?\.vercel\.app$/)) {
       return callback(null, true);
     }
     
-    // More flexible pattern: match any subdomain starting with "asli-frontend" ending with ".vercel.app"
+    // More flexible pattern: match any subdomain starting with "asli-frontend" ending with ".vercel.app" (legacy)
     // This catches all preview deployments including branch previews
     if (origin && origin.match(/^https:\/\/asli-frontend.*\.vercel\.app$/)) {
       return callback(null, true);

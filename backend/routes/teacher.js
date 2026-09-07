@@ -1,4 +1,5 @@
 import express from 'express';
+import { createOmrJob, listOmrJobs, retryOmrJob } from '../controllers/omrJobController.js';
 import multer from 'multer';
 import mongoose from 'mongoose';
 import fs from 'fs';
@@ -2148,6 +2149,9 @@ router.post(
   omrSheetUploadTeacher.array('sheets', 200),
   submitTeacherOmrSheets,
 );
+router.get('/omr/jobs', noStoreJson, listOmrJobs);
+router.post('/omr/jobs', omrSheetUploadTeacher.single('sheet'), createOmrJob);
+router.post('/omr/jobs/:jobId/retry', retryOmrJob);
 router.post(
   '/omr/process',
   omrSheetUploadTeacher.single('sheet'),

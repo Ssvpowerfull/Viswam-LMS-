@@ -11,7 +11,7 @@ import {
   type ListRenderItem,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused } from "expo-router/react-navigation";
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';

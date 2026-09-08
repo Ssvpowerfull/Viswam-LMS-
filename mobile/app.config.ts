@@ -154,6 +154,7 @@ export default ({ config }: ConfigContext) => ({
       {
         android: {
           usesCleartextTraffic: true,
+          useLegacyPackaging: true,
         },
       },
     ],

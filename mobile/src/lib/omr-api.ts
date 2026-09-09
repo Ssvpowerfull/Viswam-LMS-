@@ -1,7 +1,108 @@
+import { File as FsFile, UploadType } from 'expo-file-system';
+import * as LegacyFS from 'expo-file-system/legacy';
+import { Platform } from 'react-native';
 import { saFetch } from '@/src/lib/super-admin/fetch';
 import { apiFetch, API_BASE_URL, fetchWithTimeout, getToken, unwrapApiData, unwrapApiRows } from '@/src/lib/api';
 
 const SA = '/api/super-admin';
+
+/** Expo's fetch cannot encode RN `{ uri, name, type }` FormData parts (throws
+ * "Unsupported FormDataPart implementation"). Native uploads stream the file. */
+type MultipartJson = {
+  data?: unknown;
+  message?: string;
+  alreadyScannedRolls?: string[];
+  [key: string]: unknown;
+};
+
+function compactParams(
+  params?: Record<string, string | undefined>,
+): Record<string, string> | undefined {
+  if (!params) return undefined;
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (value) out[key] = value;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+function uriNeedsCacheCopy(uri: string): boolean {
+  const u = uri.trim();
+  return (
+    u.startsWith('content://') ||
+    u.startsWith('ph://') ||
+    u.startsWith('assets-library://') ||
+    (Platform.OS === 'android' && !u.startsWith('file'))
+  );
+}
+
+async function localFileForUpload(uri: string, fileName: string): Promise<FsFile> {
+  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_') || 'upload.bin';
+  const copyToCache = async () => {
+    const dest = `${LegacyFS.cacheDirectory}omr-upload-${Date.now()}-${safeName}`;
+    await LegacyFS.copyAsync({ from: uri, to: dest });
+    return new FsFile(dest);
+  };
+  if (uriNeedsCacheCopy(uri)) return copyToCache();
+  try {
+    const info = await LegacyFS.getInfoAsync(uri);
+    if (info.exists) return new FsFile(uri);
+  } catch {
+    /* gallery/camera URIs that File cannot open still copy into cache */
+  }
+  return copyToCache();
+}
+
+async function postMultipartFile(opts: {
+  url: string;
+  fileUri: string;
+  fieldName: string;
+  fileName: string;
+  mimeType: string;
+  headers?: Record<string, string>;
+  parameters?: Record<string, string | undefined>;
+  signal?: AbortSignal;
+}): Promise<{ status: number; json: MultipartJson }> {
+  const parameters = compactParams(opts.parameters);
+  if (Platform.OS === 'web') {
+    const form = new FormData();
+    if (parameters) {
+      Object.entries(parameters).forEach(([key, value]) => form.append(key, value));
+    }
+    form.append(opts.fieldName, {
+      uri: opts.fileUri,
+      name: opts.fileName,
+      type: opts.mimeType,
+    } as unknown as Blob);
+    const res = await fetch(opts.url, {
+      method: 'POST',
+      headers: opts.headers,
+      body: form,
+      signal: opts.signal,
+    });
+    const json = (await res.json().catch(() => ({}))) as MultipartJson;
+    return { status: res.status, json };
+  }
+
+  const file = await localFileForUpload(opts.fileUri, opts.fileName);
+  const result = await file.upload(opts.url, {
+    httpMethod: 'POST',
+    uploadType: UploadType.MULTIPART,
+    fieldName: opts.fieldName,
+    mimeType: opts.mimeType,
+    headers: opts.headers,
+    parameters,
+    signal: opts.signal,
+    sessionType: 'foreground',
+  });
+  let json: MultipartJson = {};
+  try {
+    json = JSON.parse(result.body || '{}') as MultipartJson;
+  } catch {
+    json = { message: String(result.body || '').slice(0, 300) };
+  }
+  return { status: result.status, json };
+}
 
 export type OmrQuestion = {
   number: number;
@@ -407,20 +508,19 @@ export async function saImportOmrAnswerKey(
     return { ...res.data, id: idOf(res.data) };
   }
   const token = await getToken();
-  const form = new FormData();
-  form.append('file', {
-    uri: opts.fileUri,
-    name: opts.fileName || 'answer-key.csv',
-    type: 'text/csv',
-  } as unknown as Blob);
-  const http = await fetch(`${API_BASE_URL}${SA}/omr/assessments/${id}/answer-key`, {
-    method: 'POST',
+  const { status, json } = await postMultipartFile({
+    url: `${API_BASE_URL}${SA}/omr/assessments/${id}/answer-key`,
+    fileUri: opts.fileUri || '',
+    fieldName: 'file',
+    fileName: opts.fileName || 'answer-key.csv',
+    mimeType: 'text/csv',
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    body: form,
   });
-  const json = (await http.json().catch(() => ({}))) as { data?: OmrAssessment; message?: string };
-  if (!http.ok || !json.data) throw new Error(json.message || 'Failed to import answer key');
-  return { ...json.data, id: idOf(json.data) };
+  const data = json.data as OmrAssessment | undefined;
+  if (status < 200 || status >= 300 || !data) {
+    throw new Error(json.message || 'Failed to import answer key');
+  }
+  return { ...data, id: idOf(data) };
 }
 
 export async function saUploadOmrQuestionPaper(
@@ -430,20 +530,17 @@ export async function saUploadOmrQuestionPaper(
   mimeType?: string,
 ): Promise<OmrAssessment> {
   const token = await getToken();
-  const form = new FormData();
-  form.append('file', {
-    uri: fileUri,
-    name: fileName,
-    type: mimeType || 'application/octet-stream',
-  } as unknown as Blob);
-  const http = await fetch(`${API_BASE_URL}${SA}/omr/assessments/${id}/question-paper`, {
-    method: 'POST',
+  const { status, json } = await postMultipartFile({
+    url: `${API_BASE_URL}${SA}/omr/assessments/${id}/question-paper`,
+    fileUri,
+    fieldName: 'file',
+    fileName,
+    mimeType: mimeType || 'application/octet-stream',
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    body: form,
   });
-  const json = (await http.json().catch(() => ({}))) as { data?: OmrAssessment; message?: string };
-  if (!http.ok || !json.data) throw new Error(json.message || 'Failed to upload paper');
-  return { ...json.data, id: idOf(json.data) };
+  const data = json.data as OmrAssessment | undefined;
+  if (status < 200 || status >= 300 || !data) throw new Error(json.message || 'Failed to upload paper');
+  return { ...data, id: idOf(data) };
 }
 
 export async function saListOmrResults(assessmentId: string): Promise<OmrSheetResult[]> {
@@ -548,29 +645,31 @@ export async function teacherProcessOmrSheet(opts: {
   const timeout = setTimeout(() => controller.abort(), 45000);
   try {
     const token = await getToken();
-    const form = new FormData();
-    if (opts.assessmentId) form.append('assessmentId', opts.assessmentId);
-    if (opts.section) form.append('section', opts.section);
-    if (opts.manualQuad?.length === 4) form.append('manualQuad', JSON.stringify(opts.manualQuad));
-    form.append('sheet', { uri: opts.uri, name: 'sheet.jpg', type: 'image/jpeg' } as unknown as Blob);
-
     // eslint-disable-next-line no-console
     console.log(`[omr-debug] API_REQUEST_START url=${API_BASE_URL}/api/teacher/omr/process`);
-    const res = await fetch(`${API_BASE_URL}/api/teacher/omr/process`, {
-      method: 'POST',
-      signal: controller.signal,
+    const { status, json } = await postMultipartFile({
+      url: `${API_BASE_URL}/api/teacher/omr/process`,
+      fileUri: opts.uri,
+      fieldName: 'sheet',
+      fileName: 'sheet.jpg',
+      mimeType: 'image/jpeg',
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      body: form,
+      parameters: {
+        assessmentId: opts.assessmentId,
+        section: opts.section,
+        manualQuad: opts.manualQuad?.length === 4 ? JSON.stringify(opts.manualQuad) : undefined,
+      },
+      signal: controller.signal,
     });
+    const data = json.data as OmrScanResult | undefined;
     // eslint-disable-next-line no-console
-    console.log(`[omr-debug] API_RESPONSE status=${res.status}`);
-    const json = (await res.json().catch(() => ({}))) as { data?: OmrScanResult; message?: string };
-    if (!res.ok || !json.data) {
+    console.log(`[omr-debug] API_RESPONSE status=${status}`);
+    if (status < 200 || status >= 300 || !data) {
       // eslint-disable-next-line no-console
-      console.log(`[omr-debug] API_RESPONSE_ERROR httpNotOk=${!res.ok} noData=${!json.data} message=${json.message || '-'}`);
+      console.log(`[omr-debug] API_RESPONSE_ERROR httpNotOk=${status < 200 || status >= 300} noData=${!data} message=${json.message || '-'}`);
       return { ok: false, error: json.message || `Failed to scan sheet (API: ${API_BASE_URL})` };
     }
-    const d = json.data;
+    const d = data;
     // eslint-disable-next-line no-console
     console.log(
       `[omr-debug] API_RESPONSE_HAS_CORRECTED_IMAGE=${Boolean(d.correctedImageUrl)} ` +
@@ -603,23 +702,19 @@ export async function teacherDetectLiveOmrSheet(
   if (devError) return { ok: false, status: 'error', message: devError };
   try {
     const token = await getToken();
-    const form = new FormData();
-    form.append('sheet', { uri, name: 'live.jpg', type: 'image/jpeg' } as unknown as Blob);
-
-    const res = await fetch(`${API_BASE_URL}/api/teacher/omr/detect-live`, {
-      method: 'POST',
+    const { status, json } = await postMultipartFile({
+      url: `${API_BASE_URL}/api/teacher/omr/detect-live`,
+      fileUri: uri,
+      fieldName: 'sheet',
+      fileName: 'live.jpg',
+      mimeType: 'image/jpeg',
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      body: form,
       signal,
     });
-    const json = (await res.json().catch(() => ({}))) as {
-      data?: OmrLiveDetectionResult & { error?: string };
-      message?: string;
-    };
-    if (!res.ok) {
-      return { ok: false, status: 'error', message: json.message || `HTTP ${res.status}` };
+    if (status < 200 || status >= 300) {
+      return { ok: false, status: 'error', message: json.message || `HTTP ${status}` };
     }
-    const data = json.data;
+    const data = json.data as (OmrLiveDetectionResult & { error?: string }) | undefined;
     if (!data) return { ok: false, status: 'error', message: 'Empty response' };
     if (data.ok === false && (data.error || data.message) && !data.status) {
       return { ...data, ok: false, status: 'error', message: data.error || data.message || 'Detection failed' };
@@ -679,51 +774,63 @@ async function teacherSubmitOmrSheetsChunk(
   opts: SubmitChunkOpts,
 ): Promise<{ batchId: string; sheets: OmrSheetResult[] }> {
   const token = await getToken();
-  const form = new FormData();
-  if (opts.batchId) form.append('batchId', opts.batchId);
-  if (opts.classNumber) form.append('classNumber', opts.classNumber);
-  if (opts.section) form.append('section', opts.section);
-  if (opts.rollNumbers?.length) form.append('rollNumbers', JSON.stringify(opts.rollNumbers));
-  if (opts.answersList?.length) form.append('answersList', JSON.stringify(opts.answersList));
-  if (opts.programsList?.length) form.append('programsList', JSON.stringify(opts.programsList));
-  if (opts.testNamesList?.length) form.append('testNamesList', JSON.stringify(opts.testNamesList));
-  if (opts.scanMetaList?.length) form.append('scanMetaList', JSON.stringify(opts.scanMetaList));
-  if (opts.correctedImageUrls?.length) {
-    form.append('correctedImageUrls', JSON.stringify(opts.correctedImageUrls));
-  }
-  if (opts.attachFiles) {
-    opts.uris.forEach((uri, i) => {
-      form.append('sheets', {
-        uri,
-        name: `sheet-${i + 1}.jpg`,
-        type: 'image/jpeg',
-      } as unknown as Blob);
-    });
-  }
+  const parameters: Record<string, string | undefined> = {
+    batchId: opts.batchId,
+    classNumber: opts.classNumber,
+    section: opts.section,
+    rollNumbers: opts.rollNumbers?.length ? JSON.stringify(opts.rollNumbers) : undefined,
+    answersList: opts.answersList?.length ? JSON.stringify(opts.answersList) : undefined,
+    programsList: opts.programsList?.length ? JSON.stringify(opts.programsList) : undefined,
+    testNamesList: opts.testNamesList?.length ? JSON.stringify(opts.testNamesList) : undefined,
+    scanMetaList: opts.scanMetaList?.length ? JSON.stringify(opts.scanMetaList) : undefined,
+    correctedImageUrls: opts.correctedImageUrls?.length
+      ? JSON.stringify(opts.correctedImageUrls)
+      : undefined,
+  };
   const url = `${API_BASE_URL}/api/teacher/omr/assessments/${opts.assessmentId}/sheets`;
   const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
-  let res: Response;
-  try {
-    // Do not attach AbortSignal when uploading local files — Android fetch
-    // then fails with only "Network request failed".
-    res = opts.attachFiles
-      ? await fetch(url, { method: 'POST', headers, body: form })
-      : await fetchWithTimeout(url, { method: 'POST', headers, body: form }, 45_000);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : 'Network request failed';
-    throw new Error(/abort/i.test(msg) ? 'Request timed out' : msg || 'Network request failed');
-  }
-  const json = (await res.json().catch(() => ({}))) as {
+  type SubmitJson = {
     data?: { batchId: string; sheets: OmrSheetResult[] };
     message?: string;
     alreadyScannedRolls?: string[];
   };
-  if (!res.ok || !json.data) {
+  let status: number;
+  let json: SubmitJson;
+  try {
+    if (opts.attachFiles) {
+      const uri = opts.uris[0];
+      if (!uri) throw new Error('At least one sheet image is required');
+      const uploaded = await postMultipartFile({
+        url,
+        fileUri: uri,
+        fieldName: 'sheets',
+        fileName: 'sheet-1.jpg',
+        mimeType: 'image/jpeg',
+        headers,
+        parameters,
+      });
+      status = uploaded.status;
+      json = uploaded.json as SubmitJson;
+    } else {
+      const form = new FormData();
+      const compact = compactParams(parameters);
+      if (compact) {
+        Object.entries(compact).forEach(([key, value]) => form.append(key, value));
+      }
+      const res = await fetchWithTimeout(url, { method: 'POST', headers, body: form }, 45_000);
+      status = res.status;
+      json = (await res.json().catch(() => ({}))) as SubmitJson;
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : 'Network request failed';
+    throw new Error(/abort/i.test(msg) ? 'Request timed out' : msg || 'Network request failed');
+  }
+  if (status < 200 || status >= 300 || !json.data) {
     const err = new Error(json.message || 'Failed to submit sheets') as SubmitErr;
     err.alreadyScannedRolls = Array.isArray(json.alreadyScannedRolls)
       ? json.alreadyScannedRolls
       : undefined;
-    err.status = res.status;
+    err.status = status;
     throw err;
   }
   return json.data;
@@ -1011,14 +1118,41 @@ async function omrJobRequest<T>(route: string, init?: RequestInit): Promise<T> {
     return json.data as T;
   } finally { clearTimeout(timeout); }
 }
-export function enqueueOmrJob(opts: { uri: string; sessionId: string; captureId: string; assessmentId?: string; section?: string; manualQuad?: number[][] }): Promise<OmrJob> {
-  const body = new FormData();
-  body.append('sessionId', opts.sessionId); body.append('captureId', opts.captureId);
-  if (opts.assessmentId) body.append('assessmentId', opts.assessmentId);
-  if (opts.section) body.append('section', opts.section);
-  if (opts.manualQuad) body.append('manualQuad', JSON.stringify(opts.manualQuad));
-  body.append('sheet', { uri: opts.uri, name: 'sheet.jpg', type: 'image/jpeg' } as unknown as Blob);
-  return omrJobRequest('', { method: 'POST', body });
+export async function enqueueOmrJob(opts: {
+  uri: string;
+  sessionId: string;
+  captureId: string;
+  assessmentId?: string;
+  section?: string;
+  manualQuad?: number[][];
+}): Promise<OmrJob> {
+  const token = await getToken();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 25000);
+  try {
+    const { status, json } = await postMultipartFile({
+      url: `${API_BASE_URL}/api/teacher/omr/jobs`,
+      fileUri: opts.uri,
+      fieldName: 'sheet',
+      fileName: 'sheet.jpg',
+      mimeType: 'image/jpeg',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      parameters: {
+        sessionId: opts.sessionId,
+        captureId: opts.captureId,
+        assessmentId: opts.assessmentId,
+        section: opts.section,
+        manualQuad: opts.manualQuad ? JSON.stringify(opts.manualQuad) : undefined,
+      },
+      signal: controller.signal,
+    });
+    if (status < 200 || status >= 300) {
+      throw new Error(json.message || `Job request failed (${status})`);
+    }
+    return json.data as OmrJob;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 export function listOmrJobs(sessionId: string, ids?: string[]): Promise<OmrJob[]> {
   return omrJobRequest(`?sessionId=${encodeURIComponent(sessionId)}${ids?.length ? `&ids=${encodeURIComponent(ids.join(','))}` : ''}`);

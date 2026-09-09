@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react';
+import { useModuleUsageIframePlayback } from '@/hooks/use-module-usage-tracker';
 
 interface YouTubePlayerProps {
   videoUrl: string;
   title?: string;
   className?: string;
+  /** Count this embed as active module use (dedicated player dialogs only). */
+  trackUsage?: boolean;
 }
 
-const YouTubePlayer = ({ videoUrl, title, className = '' }: YouTubePlayerProps) => {
+const YouTubePlayer = ({ videoUrl, title, className = '', trackUsage = false }: YouTubePlayerProps) => {
   const [videoId, setVideoId] = useState<string>('');
 
   useEffect(() => {
@@ -30,6 +33,8 @@ const YouTubePlayer = ({ videoUrl, title, className = '' }: YouTubePlayerProps) 
     const id = extractVideoId(videoUrl);
     setVideoId(id);
   }, [videoUrl]);
+
+  useModuleUsageIframePlayback(Boolean(trackUsage && videoId));
 
   if (!videoId) {
     return (

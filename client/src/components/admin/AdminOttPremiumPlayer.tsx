@@ -10,6 +10,7 @@ import {
   Play,
 } from 'lucide-react';
 import { SecureStreamVideo } from '@/components/eduott/SecureStreamVideo';
+import { useModuleUsageIframePlayback } from '@/hooks/use-module-usage-tracker';
 import {
   extractYouTubeId,
   formatEduOTTDurationLabel,
@@ -36,6 +37,7 @@ export function AdminOttPremiumPlayer({ video, nextVideo, onClose, onPlayNext }:
     fileUrl: video.videoUrl,
   };
   const { isYouTube, url: playbackUrl } = getEduOTTPlaybackUrl(cardItem);
+  useModuleUsageIframePlayback(Boolean(isYouTube && playbackUrl));
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = speed;

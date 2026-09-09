@@ -204,6 +204,7 @@ const VideoModal = ({ isOpen, onClose, video }: VideoModalProps) => {
                         videoUrl={youtubeUrl}
                         title={video.title}
                         className="w-full h-full"
+                        trackUsage
                       />
                     ) : video.videoUrl ? (
                       <div className="w-full h-full relative flex items-center justify-center">

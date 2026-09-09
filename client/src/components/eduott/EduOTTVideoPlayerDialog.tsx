@@ -14,6 +14,7 @@ import { formatFileSize } from '@/lib/format-bytes';
 import { isBunnyStreamEmbedUrl } from '@/lib/media-url';
 import { cn } from '@/lib/utils';
 import { SecureStreamVideo } from '@/components/eduott/SecureStreamVideo';
+import { useModuleUsageIframePlayback } from '@/hooks/use-module-usage-tracker';
 import type { EduOTTVideoCardItem } from '@/components/eduott/EduOTTVideoCard';
 
 export type OttPreviewMeta = {
@@ -45,6 +46,14 @@ export function EduOTTVideoPlayerDialog({
   const { isYouTube, url: playbackUrl } = video
     ? getEduOTTPlaybackUrl(video)
     : { isYouTube: false, url: null as string | null };
+
+  useModuleUsageIframePlayback(
+    Boolean(
+      open &&
+        playbackUrl &&
+        (isYouTube || isBunnyStreamEmbedUrl(playbackUrl)),
+    ),
+  );
 
   const sizeLabel = formatFileSize(meta?.fileSizeBytes, 'Unknown size');
 

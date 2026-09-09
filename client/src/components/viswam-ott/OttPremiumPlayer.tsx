@@ -17,6 +17,7 @@ import { postWatchProgress, fetchServerProgressMap } from "@/lib/ott/api";
 import { WatchProgressAccumulator, type FlushDecision } from "@/lib/ott/watch-progress-accumulator";
 import { OttTopBar } from "./OttTopBar";
 import { OttBottomNav } from "./OttBottomNav";
+import { useModuleUsageIframePlayback } from "@/hooks/use-module-usage-tracker";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
@@ -41,6 +42,7 @@ export function OttPremiumPlayer({ video, nextVideo }: OttPremiumPlayerProps) {
     fileUrl: video.videoUrl,
   };
   const { isYouTube, url: playbackUrl } = getEduOTTPlaybackUrl(cardItem);
+  useModuleUsageIframePlayback(Boolean(isYouTube && playbackUrl));
 
   useEffect(() => {
     fetchServerProgressMap().then((map) => {

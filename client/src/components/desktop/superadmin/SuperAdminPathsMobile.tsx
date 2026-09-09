@@ -68,6 +68,7 @@ import {
 import { sortByCatalogOrder } from "@/lib/catalog-order";
 import { normalizePathTopicFolderId } from "@/lib/path-folder-id";
 import { nativeConfirm, releaseRadixDialogLock } from "@/lib/radix-dialog-lock";
+import { useModuleUsageIframePlayback } from "@/hooks/use-module-usage-tracker";
 
 type ProductGroup = {
   code: string;
@@ -123,6 +124,9 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
   const [showRemovedFolders, setShowRemovedFolders] = useState(false);
   const [youtubePreview, setYoutubePreview] = useState<LearningPathContentRow | null>(null);
   const [docPreview, setDocPreview] = useState<LearningPathContentRow | null>(null);
+  useModuleUsageIframePlayback(
+    Boolean(youtubePreview && getYouTubeEmbedUrl(String(youtubePreview.fileUrl || ""))),
+  );
 
   const activeAllFolders = useMemo(
     () => allFolders.filter((folder) => folder.isActive !== false),

@@ -1,5 +1,6 @@
-import { forwardRef, type ComponentProps } from "react";
+import { forwardRef, type ComponentProps, type SyntheticEvent } from "react";
 import { cn } from "@/lib/utils";
+import { noteModuleUsageActivity, noteModuleUsagePlayback } from "@/hooks/use-module-usage-tracker";
 
 type SecureStreamVideoProps = ComponentProps<"video"> & {
   wrapperClassName?: string;
@@ -8,7 +9,16 @@ type SecureStreamVideoProps = ComponentProps<"video"> & {
 /** HTML5 player without browser download / PiP menu items (streaming only). */
 export const SecureStreamVideo = forwardRef<HTMLVideoElement, SecureStreamVideoProps>(
   function SecureStreamVideo(
-    { className, wrapperClassName, onContextMenu, ...props },
+    {
+      className,
+      wrapperClassName,
+      onContextMenu,
+      onPlay,
+      onPause,
+      onEnded,
+      onTimeUpdate,
+      ...props
+    },
     ref,
   ) {
     return (
@@ -29,6 +39,22 @@ export const SecureStreamVideo = forwardRef<HTMLVideoElement, SecureStreamVideoP
             "mx-auto block w-full max-w-full bg-black object-contain",
             className,
           )}
+          onPlay={(event: SyntheticEvent<HTMLVideoElement>) => {
+            noteModuleUsagePlayback(true);
+            onPlay?.(event);
+          }}
+          onPause={(event: SyntheticEvent<HTMLVideoElement>) => {
+            noteModuleUsagePlayback(false);
+            onPause?.(event);
+          }}
+          onEnded={(event: SyntheticEvent<HTMLVideoElement>) => {
+            noteModuleUsagePlayback(false);
+            onEnded?.(event);
+          }}
+          onTimeUpdate={(event: SyntheticEvent<HTMLVideoElement>) => {
+            noteModuleUsageActivity();
+            onTimeUpdate?.(event);
+          }}
         />
       </div>
     );

@@ -6,6 +6,10 @@ import {
   FULLSCREEN_DOCUMENT_DIALOG,
   FULLSCREEN_PLAYER_DIALOG,
 } from "@/lib/fullscreen-dialog-class";
+import {
+  noteModuleUsagePlayback,
+  useModuleUsageIframePlayback,
+} from "@/hooks/use-module-usage-tracker";
 
 type DocumentKind = "pdf" | "spreadsheet";
 
@@ -81,6 +85,8 @@ export function FullscreenVideoDialog({
     (playbackUrl.includes("youtube.com/embed") ||
       playbackUrl.includes("youtube-nocookie.com/embed"));
 
+  useModuleUsageIframePlayback(Boolean(open && isYoutube && playbackUrl));
+
   // Match super-admin Paths preview: mid-size dialog + aspect-video iframe (reliable in exe).
   if (isYoutube) {
     const watchHref =
@@ -140,6 +146,9 @@ export function FullscreenVideoDialog({
               autoPlay
               playsInline
               onContextMenu={(e) => e.preventDefault()}
+              onPlay={() => noteModuleUsagePlayback(true)}
+              onPause={() => noteModuleUsagePlayback(false)}
+              onEnded={() => noteModuleUsagePlayback(false)}
             />
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-white/70">

@@ -6,6 +6,8 @@ import User from '../models/User.js';
 import Teacher from '../models/Teacher.js';
 import { awardXp, VIDEO_COMPLETE_XP } from './gamificationService.js';
 import { currentMonthKey } from './ottDownloadService.js';
+import { loadMonthlyStreamRows, summarizeMonthlyStreams, requireReportMonth } from './ottMonthlyStreamService.js';
+import { parseWatchSession, saveWatchSession } from './ottWatchSessionService.js';
 import { resolveCatalogDisplayName } from '../utils/productCatalogMatch.js';
 
 const COMPLETE_THRESHOLD = 92;
@@ -173,17 +175,25 @@ async function countActiveUsersInWindow({ schoolId = null, since, until = null }
   return userIds.size;
 }
 
+/**
+ * Calendar days in the report month where the school (or the whole platform
+ * when schoolId is null) accumulated >= 10 min of watch time. The threshold
+ * applies to the day's combined total across users — the same figure the
+ * "Watch time" card sums — so a day with 21 min spread over several learners
+ * counts as active. Per-user days-active (ottUsageService) stays per user.
+ */
 async function countDaysActiveOver10Min(schoolId = null, monthKey = currentMonthKey()) {
   const match = {
-    watchSeconds: { $gte: ACTIVE_DAY_SECONDS },
     dayKey: { $gte: `${monthKey}-01`, $lte: `${monthKey}-31` },
+    watchSeconds: { $gt: 0 },
     ...(schoolId
       ? { schoolId: new mongoose.Types.ObjectId(String(schoolId)) }
       : {}),
   };
   const rows = await OttDailyActivity.aggregate([
     { $match: match },
-    { $group: { _id: '$dayKey' } },
+    { $group: { _id: '$dayKey', watchSeconds: { $sum: '$watchSeconds' } } },
+    { $match: { watchSeconds: { $gte: ACTIVE_DAY_SECONDS } } },
     { $count: 'days' },
   ]);
   return rows[0]?.days || 0;
@@ -217,7 +227,8 @@ async function getEngagementMetricsBundle(monthKey = currentMonthKey()) {
     dauUsers: new Set(),
     wauUsers: new Set(),
     mauUsers: new Set(),
-    activeDays: new Set(),
+    /** dayKey -> combined watch seconds that day (all users). */
+    daySeconds: new Map(),
   };
   const ensure = (schoolId) => {
     const key = String(schoolId);
@@ -226,10 +237,20 @@ async function getEngagementMetricsBundle(monthKey = currentMonthKey()) {
         dauUsers: new Set(),
         wauUsers: new Set(),
         mauUsers: new Set(),
-        activeDays: new Set(),
+        daySeconds: new Map(),
       });
     }
     return bySchool.get(key);
+  };
+  const addDaySeconds = (map, dayKey, seconds) => {
+    map.set(dayKey, (map.get(dayKey) || 0) + seconds);
+  };
+  // Days active (>= 10 min) is judged on the day's combined total, matching
+  // the month watch-time figure shown beside it — not on any single user.
+  const countActiveDays = (map) => {
+    let days = 0;
+    for (const seconds of map.values()) if (seconds >= ACTIVE_DAY_SECONDS) days += 1;
+    return days;
   };
 
   try {
@@ -331,9 +352,10 @@ async function getEngagementMetricsBundle(monthKey = currentMonthKey()) {
       if (!schoolId || !userId || !dayKey) continue;
       const dayDate = new Date(`${dayKey}T00:00:00.000Z`);
       mark(schoolId, userId, dayDate);
-      if (String(dayKey).startsWith(`${monthKey}-`) && (row.watchSeconds || 0) >= ACTIVE_DAY_SECONDS) {
-        ensure(schoolId).activeDays.add(String(dayKey));
-        platform.activeDays.add(String(dayKey));
+      if (String(dayKey).startsWith(`${monthKey}-`)) {
+        const seconds = Number(row.watchSeconds) || 0;
+        addDaySeconds(ensure(schoolId).daySeconds, String(dayKey), seconds);
+        addDaySeconds(platform.daySeconds, String(dayKey), seconds);
       }
     }
 
@@ -343,7 +365,7 @@ async function getEngagementMetricsBundle(monthKey = currentMonthKey()) {
         dau: row.dauUsers.size,
         wau: row.wauUsers.size,
         mau: row.mauUsers.size,
-        daysActiveOver10Min: row.activeDays.size,
+        daysActiveOver10Min: countActiveDays(row.daySeconds),
       });
     }
 
@@ -353,7 +375,7 @@ async function getEngagementMetricsBundle(monthKey = currentMonthKey()) {
         dau: platform.dauUsers.size,
         wau: platform.wauUsers.size,
         mau: platform.mauUsers.size,
-        daysActiveOver10Min: platform.activeDays.size,
+        daysActiveOver10Min: countActiveDays(platform.daySeconds),
       },
     };
   } catch (err) {
@@ -409,11 +431,14 @@ export async function upsertWatchProgress(userId, payload) {
     watchTimeDelta = 0,
     title = '',
     subjectId,
+    playbackMode,
   } = payload;
 
   if (!mongoose.Types.ObjectId.isValid(contentId)) {
     throw new Error('Invalid contentId');
   }
+
+  const session = parseWatchSession(payload);
 
   const dur = Math.max(0, Number(durationSeconds) || 0);
   const pos = Math.max(0, Number(positionSeconds) || 0);
@@ -434,16 +459,30 @@ export async function upsertWatchProgress(userId, payload) {
   if (subjectId || !existing?.subjectId) fields.subjectId = subjectId || undefined;
   if (schoolId) fields.schoolId = schoolId;
 
-  const row = await OttWatchProgress.findOneAndUpdate(
+  const increments = { watchTimeSeconds: delta };
+  const monthPath = `monthlyProgress.${currentMonthKey(fields.lastWatchedAt)}`;
+  fields[`${monthPath}.lastWatchedAt`] = fields.lastWatchedAt;
+  increments[`${monthPath}.watchTimeSeconds`] = delta;
+  const maximums = { [`${monthPath}.progressPercent`]: progressPercent };
+  if (playbackMode === 'stream' || playbackMode === 'download') {
+    fields[`${playbackMode}.lastWatchedAt`] = fields.lastWatchedAt;
+    increments[`${playbackMode}.watchTimeSeconds`] = delta;
+    maximums[`${playbackMode}.progressPercent`] = progressPercent;
+  }
+
+  const row = session
+    ? await saveWatchSession(userId, contentId, schoolId, session, fields, playbackMode)
+    : await OttWatchProgress.findOneAndUpdate(
     { userId, contentId },
     {
       $set: fields,
-      $inc: { watchTimeSeconds: delta },
+      $inc: increments,
+      ...(Object.keys(maximums).length ? { $max: maximums } : {}),
     },
     { upsert: true, new: true, runValidators: true },
   ).lean();
 
-  if (delta > 0) {
+  if (!session && delta > 0) {
     await recordOttDailyWatch(userId, delta);
   }
 
@@ -727,9 +766,9 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
   const School = (await import('../models/School.js')).default;
   const Product = (await import('../models/Product.js')).default;
 
-  const monthKey = String(opts.monthKey || currentMonthKey()).trim();
+  const monthKey = requireReportMonth(opts.monthKey || currentMonthKey());
 
-  const [schools, monthDownloadAgg, totalDownloadAgg, streamAgg, watchAgg, uniqueDlAgg, uniqueStreamAgg, userPeakAgg, products] =
+  const [schools, monthDownloadAgg, totalDownloadAgg, streamRows, watchAgg, uniqueDlAgg, userPeakAgg, products] =
     await Promise.all([
     School.find({ isActive: { $ne: false } })
       .select('name ottRestrictions productCodes productAssignments primaryProductCode')
@@ -753,14 +792,7 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
         },
       },
     ]),
-    OttVideoView.aggregate([
-      {
-        $group: {
-          _id: '$schoolId',
-          totalStreams: { $sum: '$totalViews' },
-        },
-      },
-    ]),
+    loadMonthlyStreamRows({}, monthKey),
     // Month-scoped watch time — OttDailyActivity is a day-partitioned ledger
     // (unlike OttWatchProgress.watchTimeSeconds, which is an all-time
     // per-video counter that can't be attributed to a single report month).
@@ -774,9 +806,7 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
       },
     ]),
     OttDownload.aggregate([
-      { $group: { _id: '$schoolId', videos: { $addToSet: '$contentId' } } },
-    ]),
-    OttVideoView.aggregate([
+      { $match: { monthKey } },
       { $group: { _id: '$schoolId', videos: { $addToSet: '$contentId' } } },
     ]),
     // Peak per-user bytes this month — quota is per user, not school-wide.
@@ -805,19 +835,21 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
 
   const monthBySchool = new Map(monthDownloadAgg.map((r) => [String(r._id), r]));
   const totalDlBySchool = new Map(totalDownloadAgg.map((r) => [String(r._id), r]));
-  const streamBySchool = new Map(streamAgg.map((r) => [String(r._id), r]));
+  const streamBySchool = new Map();
+  for (const row of streamRows) {
+    const id = String(row._id.schoolId);
+    if (!streamBySchool.has(id)) streamBySchool.set(id, []);
+    streamBySchool.get(id).push(row);
+  }
   const watchBySchool = new Map(watchAgg.map((r) => [String(r._id), r]));
   const uniqueDlBySchool = new Map(uniqueDlAgg.map((r) => [String(r._id), (r.videos || []).length]));
-  const uniqueStreamBySchool = new Map(
-    uniqueStreamAgg.map((r) => [String(r._id), (r.videos || []).length]),
-  );
   const peakBySchool = new Map(userPeakAgg.map((r) => [String(r._id), r]));
 
   const schoolRows = schools.map((school) => {
     const id = String(school._id);
     const month = monthBySchool.get(id);
     const totalDl = totalDlBySchool.get(id);
-    const streams = streamBySchool.get(id);
+    const streams = summarizeMonthlyStreams(streamBySchool.get(id) || []);
     const watch = watchBySchool.get(id);
     const peak = peakBySchool.get(id);
     const engagement = engagementBySchool.get(id) || {
@@ -851,8 +883,10 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
       monthDownloads: month?.monthDownloads || 0,
       totalDownloads: totalDl?.totalDownloads || 0,
       videosDownloaded: uniqueDlBySchool.get(id) || 0,
-      videosStreamed: uniqueStreamBySchool.get(id) || 0,
-      totalStreams: streams?.totalStreams || 0,
+      videosStreamed: streams.videos.length,
+      totalStreams: streams.totalStreams,
+      streamHistoryIncomplete: streams.streamHistoryIncomplete,
+      streamHistoryNote: streams.streamHistoryNote,
       watchMinutes: Math.round((watch?.watchSeconds || 0) / 60),
       daysActiveOver10Min: engagement.daysActiveOver10Min,
       dau: engagement.dau,
@@ -882,6 +916,7 @@ export async function getSchoolsOttUsageAnalytics(opts = {}) {
       totalDownloads: schoolRows.reduce((sum, r) => sum + r.totalDownloads, 0),
       monthDownloads: schoolRows.reduce((sum, r) => sum + r.monthDownloads, 0),
       totalStreams: schoolRows.reduce((sum, r) => sum + r.totalStreams, 0),
+      streamHistoryIncomplete: schoolRows.some((r) => r.streamHistoryIncomplete),
       totalWatchMinutes: schoolRows.reduce((sum, r) => sum + r.watchMinutes, 0),
       daysActiveOver10Min: platformEngagement.daysActiveOver10Min,
       dau: platformEngagement.dau,
@@ -916,10 +951,10 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
   const school = await School.findById(schoolId).lean();
   if (!school) throw Object.assign(new Error('School not found'), { status: 404 });
 
-  const monthKey = String(opts.monthKey || currentMonthKey()).trim();
+  const monthKey = requireReportMonth(opts.monthKey || currentMonthKey());
   const sid = new mongoose.Types.ObjectId(String(schoolId));
 
-  const [monthDlByContent, allDlByContent, streamByContent, watchAgg, quota, usersUsage, engagement] =
+  const [monthDlByContent, allDlByContent, streamRows, watchAgg, quota, usersUsage, engagement] =
     await Promise.all([
     OttDownload.aggregate([
       { $match: { schoolId: sid, monthKey } },
@@ -947,30 +982,21 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
       },
       { $sort: { bytes: -1 } },
     ]),
-    OttVideoView.aggregate([
-      { $match: { schoolId: sid } },
-      {
-        $group: {
-          _id: '$contentId',
-          streamViews: { $sum: '$totalViews' },
-          lastStreamedAt: { $max: '$lastViewedAt' },
-        },
-      },
-      { $sort: { streamViews: -1 } },
-    ]),
+    loadMonthlyStreamRows({ schoolId: sid }, monthKey),
     OttDailyActivity.aggregate([
       { $match: { schoolId: sid, dayKey: { $gte: `${monthKey}-01`, $lte: `${monthKey}-31` } } },
       { $group: { _id: null, watchSeconds: { $sum: '$watchSeconds' } } },
     ]),
-    getQuotaStatusForSchool(school),
+    getQuotaStatusForSchool(school, monthKey),
     getSchoolUsersOttUsageBySchoolId(schoolId, { monthKey }),
     getEngagementMetrics(schoolId, monthKey),
   ]);
 
+  const monthlyStreams = summarizeMonthlyStreams(streamRows);
+  const streamByContent = monthlyStreams.videos;
   const contentIds = [
     ...new Set([
       ...monthDlByContent.map((r) => String(r._id)),
-      ...allDlByContent.map((r) => String(r._id)),
       ...streamByContent.map((r) => String(r._id)),
     ]),
   ];
@@ -979,10 +1005,9 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
   const resolveTitle = (contentId, fallback) =>
     titleById.get(String(contentId)) || fallback || 'Untitled video';
 
-  const monthByContent = new Map(monthDlByContent.map((r) => [String(r._id), r]));
 
-  // Average % watched per video — how far through it the people who actually
-  // started it (stream or download) got, not diluted by the whole roster.
+  // Retained month snapshots prevent later lifetime progress from leaking
+  // into historical reports.
   const schoolUserIds = (usersUsage?.users || [])
     .map((u) => u.userId)
     .filter((id) => mongoose.Types.ObjectId.isValid(String(id)))
@@ -994,12 +1019,13 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
         $match: {
           userId: { $in: schoolUserIds },
           contentId: { $in: contentIds.map((id) => new mongoose.Types.ObjectId(id)) },
+          [`monthlyProgress.${monthKey}.lastWatchedAt`]: { $exists: true },
         },
       },
       {
         $group: {
           _id: '$contentId',
-          avgPercentWatched: { $avg: '$progressPercent' },
+          avgPercentWatched: { $avg: `$monthlyProgress.${monthKey}.progressPercent` },
           viewerCount: { $sum: 1 },
         },
       },
@@ -1012,18 +1038,17 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
     }
   }
   const resolveProgress = (contentId) =>
-    progressByContentId.get(String(contentId)) || { avgPercentWatched: 0, viewerCount: 0 };
+    progressByContentId.get(String(contentId)) || { viewerCount: 0 };
 
-  const downloadedVideos = allDlByContent.map((r) => {
+  const downloadedVideos = monthDlByContent.map((r) => {
     const id = String(r._id);
-    const month = monthByContent.get(id);
     return {
       contentId: id,
       title: resolveTitle(id, r.title),
       downloadCount: r.downloadCount,
       totalBytes: r.bytes,
-      monthDownloadCount: month?.downloadCount || 0,
-      monthBytes: month?.bytes || 0,
+      monthDownloadCount: r.downloadCount || 0,
+      monthBytes: r.bytes || 0,
       lastDownloadedAt: r.lastDownloadedAt,
       ...resolveProgress(id),
     };
@@ -1057,6 +1082,8 @@ export async function getSchoolOttUsageDetail(schoolId, opts = {}) {
       monthDownloads,
       totalDownloads,
       totalStreams,
+      streamHistoryIncomplete: monthlyStreams.streamHistoryIncomplete,
+      streamHistoryNote: monthlyStreams.streamHistoryNote,
       watchMinutes: Math.round((watchAgg[0]?.watchSeconds || 0) / 60),
       uniqueDownloadedVideos: downloadedVideos.length,
       uniqueStreamedVideos: streamedVideos.length,

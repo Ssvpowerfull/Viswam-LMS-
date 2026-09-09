@@ -111,6 +111,7 @@ export function buildSchoolsBreakdownPdfHtml(
   }
 
   lines.push('</tbody></table>');
+  for (const row of schools) { if (row.streamHistoryNote) lines.push(`<p>${esc(row.schoolName)}: ${esc(row.streamHistoryNote)}</p>`); }
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>${PDF_STYLES}</style></head><body>${lines.join('')}</body></html>`;
 }
 
@@ -129,7 +130,9 @@ function userUsageSectionHtml(
   );
   for (const u of users) {
     const identity =
-      identityHeader === 'Subjects Taught'
+      u.role === 'admin'
+        ? 'School login'
+        : identityHeader === 'Subjects Taught'
         ? (u.subjects || []).join(', ')
         : u.classAndSection ||
           u.assignedClass?.name ||
@@ -187,7 +190,7 @@ export function buildSchoolDetailReportPdfHtml(
         ? `${s.lastVideoDownloaded.title}${s.lastVideoDownloaded.at ? ` (${new Date(s.lastVideoDownloaded.at).toLocaleString()})` : ''}`
         : '—',
     )}</td></tr>`,
-    `<tr><th>Total downloads</th><td>${s.totalDownloads}</td></tr>`,
+    `<tr><th>Downloads in report month</th><td>${s.monthDownloads}</td></tr>`,
     `<tr><th>MAU</th><td>${s.mau ?? 0}</td></tr>`,
     `<tr><th>WAU</th><td>${s.wau ?? 0}</td></tr>`,
     `<tr><th>DAU</th><td>${s.dau ?? 0}</td></tr>`,
@@ -197,6 +200,7 @@ export function buildSchoolDetailReportPdfHtml(
     '</tbody></table>',
   ];
 
+  if (s.streamHistoryNote) lines.push(`<p>${esc(s.streamHistoryNote)}</p>`);
   if (detail.quota) {
     const q = detail.quota;
     const used = q.schoolBytesUsed ?? s.monthBytes;
@@ -220,21 +224,23 @@ export function buildSchoolDetailReportPdfHtml(
   }
 
   const users = opts?.users ?? detail.users ?? [];
+  const schoolLogins = users.filter((u) => u.role === 'admin');
   const students = users.filter((u) => u.role === 'student');
   const teachers = users.filter((u) => u.role === 'teacher');
   const watchLog = opts?.watchLog || [];
 
+  lines.push(...userUsageSectionHtml('School login', schoolLogins, 'Login type'));
   lines.push(...userUsageSectionHtml('Students', students, 'Class & Section'));
   lines.push(...userUsageSectionHtml('Teachers', teachers, 'Subjects Taught'));
   lines.push(...watchLogSectionHtml(watchLog));
 
   lines.push('<h2>Downloaded videos</h2>');
   lines.push(
-    '<table><thead><tr><th>Video title</th><th>Month downloads</th><th>Month data</th><th>All-time downloads</th><th>All-time data</th><th>Last downloaded</th></tr></thead><tbody>',
+    '<table><thead><tr><th>Video title</th><th>Month downloads</th><th>Month data</th><th>Last downloaded</th></tr></thead><tbody>',
   );
   for (const v of detail.downloadedVideos) {
     lines.push(
-      `<tr><td>${esc(v.title)}</td><td>${v.monthDownloadCount}</td><td>${esc(formatDataSize(v.monthBytes))}</td><td>${v.downloadCount}</td><td>${esc(formatDataSize(v.totalBytes))}</td><td>${esc(formatWhen(v.lastDownloadedAt))}</td></tr>`,
+      `<tr><td>${esc(v.title)}</td><td>${v.monthDownloadCount}</td><td>${esc(formatDataSize(v.monthBytes))}</td><td>${esc(formatWhen(v.lastDownloadedAt))}</td></tr>`,
     );
   }
   lines.push('</tbody></table>');

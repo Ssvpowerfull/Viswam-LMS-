@@ -1,59 +1,70 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
+import { AppState } from 'react-native';
 import { postOttWatchProgress, type OttProgressAudience } from '@/src/lib/ott-api';
 import { WatchProgressAccumulator } from '@/src/lib/ott/watch-progress-accumulator';
+
+import { createWatchSession } from '@/src/lib/ott/progress-outbox';
+import { ottProgressOwner } from '@/src/lib/ott/progress-sync';
 
 type Options = {
   audience: OttProgressAudience | null | undefined;
   contentId: string | null | undefined;
   title?: string;
   subjectId?: string;
+  playbackMode?: 'stream' | 'download';
 };
 
 /**
  * Reports OTT watch progress (position, duration, accumulated watch time) to the
  * role-scoped backend endpoint while a video plays. Wire `onTimeUpdate` to the
  * player's time-update event and call `forceFlush` on pause/end/close/unmount.
- * Returned handlers keep a stable identity across renders (safe as a useCallback/useEffect dep).
+ * Returned handlers remain stable while the content and reporting metadata stay the same.
  */
-export function useOttWatchProgress({ audience, contentId, title, subjectId }: Options) {
-  const accumulatorRef = useRef<WatchProgressAccumulator | undefined>(undefined);
-  if (!accumulatorRef.current) accumulatorRef.current = new WatchProgressAccumulator();
+export function useOttWatchProgress({ audience, contentId, title, subjectId, playbackMode = 'stream' }: Options) {
+  const accumulator = useMemo(() => new WatchProgressAccumulator(), [audience, contentId, playbackMode]);
 
-  const optsRef = useRef({ audience, contentId, title, subjectId });
-  useEffect(() => {
-    optsRef.current = { audience, contentId, title, subjectId };
-  }, [audience, contentId, title, subjectId]);
-
-  // New video/content — start its accumulator fresh (old content already flushed by its own cleanup).
-  useEffect(() => {
-    accumulatorRef.current = new WatchProgressAccumulator();
-  }, [audience, contentId]);
+  const receipt = useMemo(createWatchSession, [accumulator]);
+  const owner = useMemo(ottProgressOwner, [accumulator]);
 
   const send = useCallback((decision: ReturnType<WatchProgressAccumulator['recordTimeUpdate']>) => {
-    const { audience: a, contentId: c, title: t, subjectId: s } = optsRef.current;
-    if (!decision.shouldFlush || !a || !c) return;
-    void postOttWatchProgress(a, {
-      contentId: c,
+    if (!decision.shouldFlush || !audience || !contentId) return;
+    const session = receipt(decision.delta);
+    void owner.then((capturedOwner) => postOttWatchProgress(audience, {
+      contentId,
       positionSeconds: decision.positionSeconds,
       durationSeconds: decision.durationSeconds,
       watchTimeDelta: decision.delta,
-      title: t,
-      subjectId: s,
+      title,
+      subjectId,
+      playbackMode,
+      ...session,
+    }, capturedOwner)).catch((error) => console.warn('OTT watch progress save failed:', error));
+  }, [audience, contentId, title, subjectId, playbackMode, receipt, owner]);
+
+  useEffect(() => {
+    const flush = () => send(accumulator.forceFlush());
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') flush();
     });
-  }, []);
+    return () => {
+      subscription.remove();
+      // Capture this content's accumulator and identity, including on navigation.
+      flush();
+    };
+  }, [accumulator, send]);
 
   const onTimeUpdate = useCallback(
     (positionSeconds: number, durationSeconds: number) => {
-      send(accumulatorRef.current!.recordTimeUpdate(positionSeconds, durationSeconds));
+      send(accumulator.recordTimeUpdate(positionSeconds, durationSeconds));
     },
-    [send],
+    [accumulator, send],
   );
 
   const forceFlush = useCallback(
     (positionSeconds?: number, durationSeconds?: number) => {
-      send(accumulatorRef.current!.forceFlush(positionSeconds, durationSeconds));
+      send(accumulator.forceFlush(positionSeconds, durationSeconds));
     },
-    [send],
+    [accumulator, send],
   );
 
   return { onTimeUpdate, forceFlush };

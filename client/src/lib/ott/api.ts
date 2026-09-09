@@ -42,11 +42,13 @@ export async function postWatchProgress(payload: {
   positionSeconds: number;
   durationSeconds: number;
   watchTimeDelta?: number;
+  playbackMode?: "stream" | "download";
   title?: string;
   subjectId?: string;
 }): Promise<{ progress?: OttWatchProgress; xpAwarded?: number } | null> {
   const res = await fetch(`${API_BASE_URL}/api/student/ott/progress`, {
     method: "POST",
+    keepalive: true,
     headers: authHeaders(),
     body: JSON.stringify(payload),
   });

@@ -1,59 +1,69 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import {
   postOttWatchProgress,
   type OttProgressAudience,
 } from "@/lib/ott/watch-progress-api";
 import { WatchProgressAccumulator } from "@/lib/ott/watch-progress-accumulator";
 
+import { createWatchSession } from "@/lib/ott/progress-outbox";
+import { ottProgressOwner } from "@/lib/ott/progress-sync";
+
 type Options = {
   audience: OttProgressAudience | null | undefined;
   contentId: string | null | undefined;
   title?: string;
   subjectId?: string;
+  playbackMode?: "stream" | "download";
 };
 
 /**
  * Reports OTT watch progress (position, duration, accumulated watch time) to the
  * role-scoped backend endpoint while a <video> element plays. Spread the returned
- * handlers onto the video element. Mount this once per (audience, contentId) pair —
- * e.g. key the parent component by contentId so it remounts on a new video and the
- * final heartbeat flushes on unmount.
+ * handlers onto the video element. Each (audience, contentId) pair owns its
+ * accumulator; pending time flushes on content changes, page exit and unmount.
  */
-export function useOttWatchProgress({ audience, contentId, title, subjectId }: Options) {
-  const accumulatorRef = useRef<WatchProgressAccumulator>();
-  if (!accumulatorRef.current) accumulatorRef.current = new WatchProgressAccumulator();
+export function useOttWatchProgress({ audience, contentId, title, subjectId, playbackMode = "stream" }: Options) {
+  const accumulator = useMemo(() => new WatchProgressAccumulator(), [audience, contentId, playbackMode]);
 
-  const optsRef = useRef({ audience, contentId, title, subjectId });
-  useEffect(() => {
-    optsRef.current = { audience, contentId, title, subjectId };
-  }, [audience, contentId, title, subjectId]);
+  const receipt = useMemo(createWatchSession, [accumulator]);
+  const owner = useMemo(ottProgressOwner, [accumulator]);
 
   const send = useCallback((decision: ReturnType<WatchProgressAccumulator["recordTimeUpdate"]>) => {
-    const current = optsRef.current;
-    if (!decision.shouldFlush || !current.audience || !current.contentId) return;
-    void postOttWatchProgress(current.audience, {
-      contentId: current.contentId,
+    if (!decision.shouldFlush || !audience || !contentId) return;
+    void postOttWatchProgress(audience, {
+      contentId,
       positionSeconds: decision.positionSeconds,
       durationSeconds: decision.durationSeconds,
       watchTimeDelta: decision.delta,
-      title: current.title,
-      subjectId: current.subjectId,
-    });
-  }, []);
+      title,
+      subjectId,
+      playbackMode,
+      ...receipt(decision.delta),
+    }, owner).catch((error) => console.warn("OTT progress could not be saved:", error));
+  }, [audience, contentId, title, subjectId, playbackMode, receipt, owner]);
 
   // Flush the old video and start a clean accumulator when content changes.
   useEffect(() => {
-    accumulatorRef.current = new WatchProgressAccumulator();
-    return () => send(accumulatorRef.current!.forceFlush());
-  }, [audience, contentId, send]);
+    const flush = () => send(accumulator.forceFlush());
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      flush();
+    };
+  }, [accumulator, send]);
 
   const recordTimeUpdate = useCallback((positionSeconds: number, durationSeconds: number) => {
-    send(accumulatorRef.current!.recordTimeUpdate(positionSeconds, durationSeconds));
-  }, [send]);
+    send(accumulator.recordTimeUpdate(positionSeconds, durationSeconds));
+  }, [accumulator, send]);
 
   const forceFlush = useCallback((positionSeconds?: number, durationSeconds?: number) => {
-    send(accumulatorRef.current!.forceFlush(positionSeconds, durationSeconds));
-  }, [send]);
+    send(accumulator.forceFlush(positionSeconds, durationSeconds));
+  }, [accumulator, send]);
 
   const onTimeUpdate = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
     const video = e.currentTarget;

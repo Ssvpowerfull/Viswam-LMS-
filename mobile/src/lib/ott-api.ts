@@ -5,6 +5,8 @@ import { dedupePlaybackUris, prioritizePlaybackUris } from '@/src/lib/ott-stream
 import { inferSubjectFromVideoTitle } from '@/src/lib/subject-names';
 import { fetchTeacherLearningPaths } from '@/src/lib/teacher-api';
 
+import { ottProgressOutbox, ottProgressOwner } from './ott/progress-sync';
+
 const CLIENT = 'mobile';
 
 export type OttAudience = 'student' | 'admin' | 'teacher';
@@ -785,16 +787,26 @@ export async function fetchContinueWatchingIds(audience: OttProgressAudience): P
 export async function postOttWatchProgress(
   audience: OttProgressAudience,
   payload: {
+    watchSessionId?: string;
+    sessionWatchSeconds?: number;
+    watchedAt?: string;
     contentId: string;
     positionSeconds: number;
     durationSeconds: number;
     watchTimeDelta?: number;
+    playbackMode?: 'stream' | 'download';
     title?: string;
     subjectId?: string;
   },
+  capturedOwner?: string | null,
 ): Promise<void> {
   const path = ottProgressPath(audience);
   if (!path) return;
+  const owner = capturedOwner === undefined ? await ottProgressOwner() : capturedOwner;
+  if (owner && payload.watchSessionId && payload.sessionWatchSeconds !== undefined && payload.watchedAt) {
+    await ottProgressOutbox.enqueue({ owner, audience, payload: payload as import('./ott/progress-outbox').QueuedWatch['payload'] });
+    return;
+  }
   await apiFetch(path, {
     method: 'POST',
     body: JSON.stringify(payload),

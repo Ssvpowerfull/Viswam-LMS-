@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { API_BASE_URL } from '@/src/lib/api';
+import { parsePlaybackMessage, WEB_VIDEO_PROGRESS_SCRIPT } from '@/src/lib/ott/playback-bridge';
 
 type Props = {
   uri: string;
@@ -9,6 +10,9 @@ type Props = {
   style?: StyleProp<ViewStyle>;
   onReady?: () => void;
   onError?: () => void;
+  onTimeUpdate?: (positionSeconds: number, durationSeconds: number) => void;
+  onPlayingChange?: (playing: boolean) => void;
+  onPlayToEnd?: () => void;
 };
 
 function escapeHtml(value: string) {
@@ -39,7 +43,9 @@ function buildHtmlVideoPage(uri: string, title: string) {
 }
 
 /** HTML5 video in WebView - stable on iOS Expo Go. */
-export function ViswamWebVideo({ uri, title = 'Video', style, onReady, onError }: Props) {
+export function ViswamWebVideo({
+  uri, title = 'Video', style, onReady, onError, onTimeUpdate, onPlayingChange, onPlayToEnd,
+}: Props) {
   const source = useMemo(
     () => ({
       html: buildHtmlVideoPage(uri, title),
@@ -51,6 +57,17 @@ export function ViswamWebVideo({ uri, title = 'Video', style, onReady, onError }
   return (
     <WebView
       source={source}
+      injectedJavaScript={WEB_VIDEO_PROGRESS_SCRIPT}
+      onMessage={(event) => {
+        const message = parsePlaybackMessage(event.nativeEvent.data);
+        if (!message) return;
+        if (message.event === 'timeupdate') onTimeUpdate?.(message.seconds!, message.duration!);
+        else if (message.event === 'play') onPlayingChange?.(true);
+        else {
+          onPlayingChange?.(false);
+          if (message.event === 'ended') onPlayToEnd?.();
+        }
+      }}
       style={[styles.fill, style]}
       allowsInlineMediaPlayback
       mediaPlaybackRequiresUserAction={false}

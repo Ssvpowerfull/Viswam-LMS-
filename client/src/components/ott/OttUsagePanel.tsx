@@ -220,7 +220,7 @@ export function OttUsagePanel({
                 {schoolUsers.map((row) => (
                   <tr key={row.userId}>
                     <td className="p-2">{row.name}</td>
-                    <td className="p-2 capitalize ott-panel__muted">{row.role}</td>
+                    <td className="p-2 capitalize ott-panel__muted">{row.role === "admin" ? "School login" : row.role}</td>
                     <td className="p-2 text-right">
                       {formatOttBytes(row.monthBytes)} ({row.monthDownloadCount})
                     </td>

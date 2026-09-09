@@ -10,6 +10,7 @@ import { FULLSCREEN_PLAYER_DIALOG } from "@/lib/fullscreen-dialog-class";
 import { PlayerChrome } from "@/components/ott/PlayerChrome";
 import { useOttWatchProgress } from "@/hooks/use-ott-watch-progress";
 import type { OttProgressAudience } from "@/lib/ott/watch-progress-api";
+import { parsePlayerTiming } from "@/lib/ott/player-timing";
 
 type Props = {
   open: boolean;
@@ -18,8 +19,7 @@ type Props = {
   onClose: () => void;
   onPlaybackStarted?: () => void;
   screenProtectionEnabled?: boolean;
-  /** Omit to skip watch-progress reporting (e.g. admin/super-admin previews). Only the
-   * progressive-video branch reports — the Bunny iframe embed has no accessible player API. */
+  /** Reports progress for both progressive video and Bunny embeds when supplied. */
   contentId?: string | null;
   audience?: OttProgressAudience | null;
   subjectId?: string;
@@ -55,7 +55,13 @@ export function OttStreamPlayerModal({
   subjectId,
 }: Props) {
   const startedRef = useRef(false);
-  const bunnyIframeRef = useRef<HTMLIFrameElement>(null);
+  const onPlaybackStartedRef = useRef(onPlaybackStarted);
+  useEffect(() => {
+    onPlaybackStartedRef.current = onPlaybackStarted;
+  }, [onPlaybackStarted]);
+  // Dialog portals mount their children after the parent's first effect. A
+  // callback ref makes player setup run when the iframe actually becomes available.
+  const [bunnyIframe, setBunnyIframe] = useState<HTMLIFrameElement | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const progress = useOttWatchProgress({ audience, contentId, title, subjectId });
   const bunnyPlaybackUrl = useMemo(
@@ -68,11 +74,11 @@ export function OttStreamPlayerModal({
   const notifyStart = useCallback(() => {
     if (startedRef.current) return;
     startedRef.current = true;
-    onPlaybackStarted?.();
-  }, [onPlaybackStarted]);
+    onPlaybackStartedRef.current?.();
+  }, []);
 
   useEffect(() => {
-    const iframe = bunnyIframeRef.current;
+    const iframe = bunnyIframe;
     if (!open || !iframe || !bunnyPlaybackUrl || !isBunnyStreamEmbedPlaybackUrl(bunnyPlaybackUrl)) {
       return;
     }
@@ -80,30 +86,44 @@ export function OttStreamPlayerModal({
     const player = new playerjs.Player(iframe);
     const handlePlay = () => notifyStart();
     const handleTimeUpdate = (data: TimeUpdateData) => {
-      progress.recordTimeUpdate(Number(data?.seconds) || 0, Number(data?.duration) || 0);
+      const timing = parsePlayerTiming(data);
+      if (timing) progress.recordTimeUpdate(timing.seconds, timing.duration);
     };
     const handlePause = () => progress.forceFlush();
     const handleEnded = () => progress.forceFlush();
 
-    player.on("play", handlePlay);
-    player.on("timeupdate", handleTimeUpdate);
-    player.on("pause", handlePause);
-    player.on("ended", handleEnded);
+    const handleReady = () => {
+      player.on("play", handlePlay);
+      player.on("timeupdate", handleTimeUpdate);
+      player.on("pause", handlePause);
+      player.on("ended", handleEnded);
+    };
+    player.on("ready", handleReady);
 
     return () => {
       progress.forceFlush();
+      player.off("ready", handleReady);
       player.off("play", handlePlay);
       player.off("timeupdate", handleTimeUpdate);
       player.off("pause", handlePause);
       player.off("ended", handleEnded);
     };
   }, [
+    bunnyIframe,
     bunnyPlaybackUrl,
     notifyStart,
     open,
     progress.forceFlush,
     progress.recordTimeUpdate,
   ]);
+
+  useEffect(() => {
+    if (!open) {
+      progress.forceFlush();
+      startedRef.current = false;
+      setLoadError(null);
+    }
+  }, [open, progress.forceFlush]);
 
   return (
     <Dialog
@@ -130,7 +150,7 @@ export function OttStreamPlayerModal({
             ) : isBunnyStreamEmbedPlaybackUrl(playbackUrl) ? (
               <Stage>
                 <iframe
-                  ref={bunnyIframeRef}
+                  ref={setBunnyIframe}
                   key={bunnyPlaybackUrl}
                   title={title}
                   src={bunnyPlaybackUrl || undefined}

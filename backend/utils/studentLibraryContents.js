@@ -76,7 +76,7 @@ export function resolveStudentContentBoard(student, adminBoard) {
  * @param {object|null} studentClassDoc
  * @param {string} [adminBoard]
  */
-export async function loadStudentLibraryContents(userId, student, studentClassDoc, adminBoard) {
+export async function loadStudentLibraryContents(userId, student, studentClassDoc, adminBoard, options = {}) {
   let librarySubjectIds = await resolveStudentSubjectIdsForLibrary(student, studentClassDoc);
   librarySubjectIds = await filterToActiveCatalogSubjectIds(librarySubjectIds);
 
@@ -93,10 +93,11 @@ export async function loadStudentLibraryContents(userId, student, studentClassDo
     ? await Content.find({
         subject: { $in: queryIds },
         isActive: true,
+        ...(options.channel ? { contentChannel: options.channel } : {}),
       })
-        .populate('subject', 'name isActive board')
+        .populate('subject', 'name isActive board classNumber productCode')
         .sort({ updatedAt: -1 })
-        .limit(600)
+        .limit(options.limit ?? 600)
         .lean()
     : [];
 
@@ -108,7 +109,7 @@ export async function loadStudentLibraryContents(userId, student, studentClassDo
   contents = filterContentsForStudentClass(
     contents,
     studentClassNum || null,
-    queryIds
+    options.channel === 'ott' ? librarySubjectIds : queryIds
   );
 
   return {

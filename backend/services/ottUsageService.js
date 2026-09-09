@@ -7,6 +7,7 @@ import Content from '../models/Content.js';
 import User from '../models/User.js';
 import Teacher from '../models/Teacher.js';
 import Product from '../models/Product.js';
+import School from '../models/School.js';
 import { currentMonthKey } from './ottDownloadService.js';
 import { resolveCatalogDisplayName } from '../utils/productCatalogMatch.js';
 
@@ -235,7 +236,7 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
   const sid = new mongoose.Types.ObjectId(String(schoolId));
   const { start: monthStart, end: monthEnd } = monthKeyDateRange(monthKey);
 
-  const [students, teachers, downloadAgg, streamAgg, monthDownloadAgg, adminAccess, products] = await Promise.all([
+  const [students, teachers, downloadAgg, streamAgg, monthDownloadAgg, adminAccess, school, products] = await Promise.all([
     User.find({ schoolId: sid, role: 'student', isActive: { $ne: false } })
       .select('fullName username email lastLogin assignedClass productCodes productAssignments licensedProductCode primaryProductCode')
       .populate('assignedClass', 'classNumber section name')
@@ -283,9 +284,10 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
     ]),
     adminId
       ? User.findById(adminId)
-          .select('productCodes productAssignments primaryProductCode')
+          .select('fullName username email lastLogin productCodes productAssignments primaryProductCode')
           .lean()
       : Promise.resolve(null),
+    School.findById(sid).select('name').lean(),
     Product.find({ isActive: { $ne: false } }).select('code name').lean(),
   ]);
 
@@ -294,7 +296,11 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
   );
   const schoolProductCodes = [...new Set(productCodesFromAccess(adminAccess))];
 
+  // The school's own admin login downloads and streams too, so it gets a
+  // row of its own (role 'admin') instead of vanishing from the report.
+  const schoolLogin = adminAccess?._id ? adminAccess : null;
   const allUserObjectIds = [
+    ...(schoolLogin ? [schoolLogin._id] : []),
     ...students.map((s) => s._id),
     ...teachers.map((t) => t._id),
   ];
@@ -576,6 +582,44 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
   }
 
   users.sort((a, b) => b.monthBytes - a.monthBytes || a.name.localeCompare(b.name));
+
+  if (schoolLogin) {
+    const id = String(schoolLogin._id);
+    const dl = downloadByUser.get(id);
+    const st = streamByUser.get(id);
+    const mo = monthByUser.get(id);
+    const watch = watchFieldsFromAgg(
+      watchByUser.get(id),
+      lastWatchedByUser.get(id),
+      monthWatchByUser.get(id),
+      daysActiveByUser.get(id) || 0,
+      legacyMonthWatchByUser.get(id),
+      legacyDaysActiveByUser.get(id) || 0,
+      monthStreamStartByUser.get(id),
+      lastStreamedByUser.get(id),
+    );
+    // School login always leads the list so it is never buried under students.
+    users.unshift({
+      userId: id,
+      role: 'admin',
+      // Admin accounts are usually just named 'Admin' — the school name reads better.
+      name: school?.name || schoolLogin.fullName || 'School login',
+      email: schoolLogin.email || schoolLogin.username || '',
+      username: schoolLogin.username || '',
+      monthBytes: mo?.monthBytes || 0,
+      monthDownloadCount: mo?.monthCount || 0,
+      allTimeBytes: dl?.allTimeBytes || 0,
+      allTimeDownloadCount: dl?.downloadCount || 0,
+      totalStreamViews: st?.totalViews || 0,
+      videosStreamed: st?.videosStreamed || 0,
+      ...watch,
+      lastLoginAt: schoolLogin.lastLogin || null,
+      assignedClass: null,
+      classAndSection: '',
+      subjects: [],
+      products: productLabelsForAccess(schoolLogin, nameByCode, schoolProductCodes),
+    });
+  }
   return users;
 }
 
@@ -626,7 +670,7 @@ export async function getSchoolUsersOttWatchLog(schoolId, opts = {}) {
       ? { _id: opts.adminId }
       : await User.findOne({ schoolId: sid, role: 'admin' }).select('_id').lean();
 
-  const [students, teachers] = await Promise.all([
+  const [students, teachers, schoolLogin] = await Promise.all([
     User.find({ schoolId: sid, role: 'student', isActive: { $ne: false } })
       .select('fullName username email')
       .lean(),
@@ -635,9 +679,15 @@ export async function getSchoolUsersOttWatchLog(schoolId, opts = {}) {
           .select('fullName username email')
           .lean()
       : Promise.resolve([]),
+    admin?._id
+      ? User.findById(admin._id).select('fullName username email').lean()
+      : Promise.resolve(null),
   ]);
 
   const userMeta = new Map();
+  if (schoolLogin?._id) {
+    userMeta.set(String(schoolLogin._id), { name: displayName(schoolLogin), role: 'admin' });
+  }
   for (const s of students) {
     userMeta.set(String(s._id), { name: displayName(s), role: 'student' });
   }
@@ -658,7 +708,11 @@ export async function getSchoolUsersOttWatchLog(schoolId, opts = {}) {
   if (/^\d{4}-\d{2}$/.test(monthKey)) {
     const start = new Date(`${monthKey}-01T00:00:00.000Z`);
     const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
-    progressQuery.lastWatchedAt = { $gte: start, $lt: end };
+    progressQuery.$or = [
+      { [`monthlyProgress.${monthKey}.lastWatchedAt`]: { $exists: true } },
+      // Legacy totals can be assigned only when the entire record fits in this month.
+      { createdAt: { $gte: start, $lt: end }, lastWatchedAt: { $gte: start, $lt: end } },
+    ];
   }
 
   const progressRows = await OttWatchProgress.find(progressQuery)
@@ -670,16 +724,18 @@ export async function getSchoolUsersOttWatchLog(schoolId, opts = {}) {
   const rows = progressRows.map((r) => {
     const meta = userMeta.get(String(r.userId));
     const contentId = String(r.contentId);
+    const month = r.monthlyProgress?.[monthKey];
+    const watch = month || r;
     return {
       userId: String(r.userId),
       name: meta?.name || 'User',
       role: meta?.role || 'student',
       videoTitle: r.title || titles.get(contentId) || 'Video',
       contentId,
-      watchMinutes: Math.round((Number(r.watchTimeSeconds) || 0) / 60),
-      progressPercent: Math.round(Number(r.progressPercent) || 0),
-      completed: !!r.completed,
-      lastWatchedAt: r.lastWatchedAt || null,
+      watchMinutes: Math.round((Number(watch.watchTimeSeconds) || 0) / 60),
+      progressPercent: Math.round(Number(watch.progressPercent) || 0),
+      completed: month ? Number(month.progressPercent) >= 92 : !!r.completed,
+      lastWatchedAt: watch.lastWatchedAt || null,
     };
   });
 

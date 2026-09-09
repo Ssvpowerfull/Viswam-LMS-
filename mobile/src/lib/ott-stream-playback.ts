@@ -1,3 +1,5 @@
+import { BUNNY_PROGRESS_SCRIPT } from './ott/playback-bridge';
+
 export function isNativePlayableStreamUrl(url: string): boolean {
   const lower = url.toLowerCase();
   if (!lower.startsWith('http://') && !lower.startsWith('https://')) return false;
@@ -28,21 +30,26 @@ export function shouldAttachPlaybackAuthHeaders(url: string): boolean {
 }
 
 export function buildBunnyEmbedHtml(embedUrl: string): string {
-  const safe = embedUrl.replace(/"/g, '&quot;');
+  const url = new URL(embedUrl);
+  url.searchParams.set('playerjs', 'true');
+  const safe = url.toString().replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
   <style>html,body{margin:0;padding:0;background:#000;height:100%;overflow:hidden}</style>
+  <script src="https://assets.mediadelivery.net/playerjs/player-0.1.0.min.js"></script>
 </head>
 <body>
   <iframe
+    id="bunny-player"
     src="${safe}"
     style="position:fixed;inset:0;width:100%;height:100%;border:0"
     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
     allowfullscreen
   ></iframe>
+  <script>${BUNNY_PROGRESS_SCRIPT}</script>
 </body>
 </html>`;
 }

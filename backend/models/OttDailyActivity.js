@@ -2,7 +2,9 @@ import mongoose from 'mongoose';
 
 /**
  * Per-user calendar-day OTT watch totals.
- * Used for super-admin engagement reports (days active >10 min, MAU/WAU/DAU).
+ * Used for super-admin engagement reports (MAU/WAU/DAU, month watch time,
+ * days active >= 10 min — judged per user in the users table, and on the
+ * day's combined total in the school/platform summaries).
  */
 const ottDailyActivitySchema = new mongoose.Schema(
   {
@@ -21,6 +23,7 @@ const ottDailyActivitySchema = new mongoose.Schema(
     /** YYYY-MM-DD in UTC */
     dayKey: { type: String, required: true, index: true },
     watchSeconds: { type: Number, default: 0, min: 0 },
+    sessions: { type: Map, of: Number, default: undefined },
   },
   { timestamps: true },
 );

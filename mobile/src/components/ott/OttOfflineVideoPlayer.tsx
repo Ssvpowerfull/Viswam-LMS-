@@ -104,6 +104,7 @@ export function OttOfflineVideoPlayer({
     contentId: file.contentId,
     title: file.title,
     subjectId,
+    playbackMode: 'download',
   });
 
   useEffect(() => {

@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { parsePlaybackMessage, WEB_VIDEO_PROGRESS_SCRIPT } from '@/src/lib/ott/playback-bridge';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { OttScreenProtectionBadge } from '@/src/components/ott/OttScreenProtectionBadge';
@@ -63,6 +64,7 @@ type Props = {
   onClose: () => void;
   onPlaybackStarted?: () => void;
   onPlaybackProgress?: (positionSeconds: number, durationSeconds: number) => void;
+  onPlaybackStopped?: () => void;
   screenProtectionEnabled?: boolean;
   allowCasting?: boolean;
 };
@@ -88,6 +90,7 @@ export function OttStreamPlayer({
   onClose,
   onPlaybackStarted,
   onPlaybackProgress,
+  onPlaybackStopped,
   screenProtectionEnabled = false,
   allowCasting = false,
 }: Props) {
@@ -323,6 +326,20 @@ export function OttStreamPlayer({
     void ensureLandscapePlayback();
   }, [markPlaybackEngaged, ensureLandscapePlayback]);
 
+  const handlePlaybackMessage = (raw: string) => {
+    const message = parsePlaybackMessage(raw);
+    if (!message) return;
+    if (message.event === 'timeupdate') {
+      setPositionSeconds(message.seconds!);
+      setDurationSeconds(message.duration!);
+      onPlaybackProgress?.(message.seconds!, message.duration!);
+    } else if (message.event === 'play') {
+      markPlaybackEngaged();
+    } else {
+      onPlaybackStopped?.();
+    }
+  };
+
   let media: ReactNode = null;
 
   if (playerMode === 'embed' && embedHtml) {
@@ -337,6 +354,7 @@ export function OttStreamPlayer({
         domStorageEnabled
         setSupportMultipleWindows={false}
         onLoadEnd={handleEmbedLoad}
+        onMessage={(event) => handlePlaybackMessage(event.nativeEvent.data)}
         onError={() => {
           setLoadError('Could not load the online player. Check your connection and try again.');
           setLoading(false);
@@ -370,8 +388,11 @@ export function OttStreamPlayer({
             setLoading(false);
             markPlaybackEngaged();
             void ensureLandscapePlayback();
+          } else {
+            onPlaybackStopped?.();
           }
         }}
+        onPlayToEnd={onPlaybackStopped}
         onTimeUpdate={(position, duration) => {
           setPositionSeconds(position);
           setDurationSeconds(duration);
@@ -386,6 +407,8 @@ export function OttStreamPlayer({
     media = (
       <WebView
         source={{ uri: playbackUrl }}
+        injectedJavaScript={WEB_VIDEO_PROGRESS_SCRIPT}
+        onMessage={(event) => handlePlaybackMessage(event.nativeEvent.data)}
         style={styles.media}
         allowsFullscreenVideo
         allowsInlineMediaPlayback

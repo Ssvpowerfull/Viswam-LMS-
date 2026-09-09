@@ -81,7 +81,9 @@ function userUsageSectionLines(
       csvRow([
         u.name,
         userIdentity(u),
-        identityHeader === "Subjects Taught"
+        u.role === "admin"
+          ? "School login"
+          : identityHeader === "Subjects Taught"
           ? (u.subjects || []).join(", ")
           : u.classAndSection ||
             u.assignedClass?.name ||
@@ -137,7 +139,7 @@ const SCHOOL_BREAKDOWN_HEADERS = [
   "No. of days active (≥10 min)",
   "No. of videos downloaded",
   "No. of videos streamed",
-  "Total downloads",
+  "Downloads in report month",
   "Total stream views",
   "Watch time (minutes)",
   "MAU",
@@ -169,7 +171,7 @@ export function buildSchoolsBreakdownCsv(
         row.daysActiveOver10Min ?? 0,
         row.videosDownloaded ?? 0,
         row.videosStreamed ?? 0,
-        row.totalDownloads,
+        row.monthDownloads,
         row.totalStreams,
         row.watchMinutes,
         row.mau ?? 0,
@@ -193,7 +195,7 @@ export function buildSchoolsBreakdownCsv(
         platform.daysActiveOver10Min ?? 0,
         "",
         "",
-        platform.totalDownloads,
+        platform.monthDownloads,
         platform.totalStreams,
         platform.totalWatchMinutes,
         platform.mau ?? 0,
@@ -204,6 +206,7 @@ export function buildSchoolsBreakdownCsv(
     );
   }
 
+  for (const row of schools) { if (row.streamHistoryNote) lines.push(csvRow([row.schoolName, "Stream history", row.streamHistoryNote])); }
   return `${lines.join("\n")}\n`;
 }
 
@@ -230,11 +233,12 @@ export function buildSchoolDetailReportCsv(
     csvRow(["No. of videos streamed", s.uniqueStreamedVideos]),
     csvRow(["Last video streamed", formatLastVideo(s.lastVideoStreamed)]),
     csvRow(["Last video downloaded", formatLastVideo(s.lastVideoDownloaded)]),
-    csvRow(["Total downloads", s.totalDownloads]),
+    csvRow(["Downloads in report month", s.monthDownloads]),
     csvRow(["MAU", s.mau ?? 0]),
     csvRow(["WAU", s.wau ?? 0]),
     csvRow(["DAU", s.dau ?? 0]),
     csvRow(["Total stream views", s.totalStreams]),
+    csvRow(["Stream history", s.streamHistoryNote || "All retained counts attributed to the report month"]),
     csvRow(["Watch time (minutes)", s.watchMinutes]),
     csvRow(["All-time download GB", s.totalGB ?? Number((s.totalBytes / 1024 ** 3).toFixed(2))]),
     csvRow(["Month downloads (files)", s.monthDownloads]),
@@ -244,8 +248,6 @@ export function buildSchoolDetailReportCsv(
       "Video title",
       "Month downloads",
       "Month data",
-      "All-time downloads",
-      "All-time data",
       "Last downloaded",
       "Avg % watched",
       "Viewers",
@@ -258,10 +260,8 @@ export function buildSchoolDetailReportCsv(
         v.title,
         v.monthDownloadCount,
         formatDataSize(v.monthBytes),
-        v.downloadCount,
-        formatDataSize(v.totalBytes),
         formatWhen(v.lastDownloadedAt),
-        v.avgPercentWatched ?? 0,
+        v.avgPercentWatched ?? "",
         v.viewerCount ?? 0,
       ]),
     );
@@ -279,7 +279,7 @@ export function buildSchoolDetailReportCsv(
         v.title,
         v.streamViews,
         formatWhen(v.lastStreamedAt),
-        v.avgPercentWatched ?? 0,
+        v.avgPercentWatched ?? "",
         v.viewerCount ?? 0,
       ]),
     );
@@ -287,10 +287,13 @@ export function buildSchoolDetailReportCsv(
 
   if (opts?.users || opts?.watchLog) {
     const users = opts?.users || [];
+    const schoolLogins = users.filter((u) => u.role === "admin");
     const students = users.filter((u) => u.role === "student");
     const teachers = users.filter((u) => u.role === "teacher");
     const watchLog = opts?.watchLog || [];
 
+    lines.push("");
+    lines.push(...userUsageSectionLines("School login", schoolLogins, "Login type"));
     lines.push("");
     lines.push(...userUsageSectionLines("Students", students, "Class & Section"));
     lines.push("");

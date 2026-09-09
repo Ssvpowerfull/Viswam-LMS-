@@ -589,6 +589,8 @@ export function LearningPathItemActionsDialog({
         open={!!streaming}
         title={streaming?.title || row.title || "Video"}
         playbackUrl={streaming?.playbackUrl || null}
+        contentId={streaming ? streaming.contentId || contentId : null}
+        audience={ottAudience}
         onClose={() => setStreaming(null)}
       />
 
@@ -596,6 +598,8 @@ export function LearningPathItemActionsDialog({
         open={!!localPlayer}
         title={localPlayer?.title || "Video"}
         playbackUrl={localPlayer?.url || null}
+        contentId={localPlayer ? contentId : null}
+        audience={ottAudience}
         onClose={() => setLocalPlayer(null)}
       />
 
@@ -603,6 +607,8 @@ export function LearningPathItemActionsDialog({
         open={!!offlinePlayer}
         title={offlinePlayer?.title || "Video"}
         playbackUrl={offlinePlayer?.url || null}
+        contentId={offlinePlayer ? contentId : null}
+        audience={ottAudience}
         onClose={() => setOfflinePlayer(null)}
       />
 

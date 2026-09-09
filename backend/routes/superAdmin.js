@@ -1,4 +1,5 @@
 import express from 'express';
+import { getSuperAdminOttUserDetailHandler } from '../controllers/ottUsageController.js';
 import multer from 'multer';
 import fs from 'fs';
 import path from 'path';
@@ -587,6 +588,7 @@ router.use(verifySuperAdmin);
 // Usage Report APIs — registered BEFORE the general module gate so analytics-only
 // logins (e.g. Trail) are not mis-routed through viswam-ott-studio.
 const requireAnalytics = requireSuperAdminModule('analytics');
+router.get('/ott/schools/:schoolId/users/:userId/usage-detail', requireAnalytics, noStoreJson, getSuperAdminOttUserDetailHandler);
 router.get('/ott/schools/usage-analytics', requireAnalytics, superAdminSchoolsOttUsageHandler);
 router.get('/ott/inactive-users', requireAnalytics, superAdminInactiveOttUsersHandler);
 router.get('/ott/analytics', requireAnalytics, superAdminOttAnalyticsHandler);

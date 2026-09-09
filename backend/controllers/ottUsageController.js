@@ -1,4 +1,14 @@
 import { getUserOttUsageReport, getSchoolUsersOttUsage, getSchoolUsersOttWatchLog } from '../services/ottUsageService.js';
+import { getSchoolOttUserDetail } from '../services/ottUserDetailService.js';
+
+export async function getSuperAdminOttUserDetailHandler(req, res) {
+  try {
+    const data = await getSchoolOttUserDetail(req.params.schoolId, req.params.userId);
+    res.json({ success: true, data });
+  } catch (error) {
+    res.status(error.status || 500).json({ success: false, message: error.message || 'Failed to load login details' });
+  }
+}
 
 export async function getStudentOttUsageHandler(req, res) {
   try {

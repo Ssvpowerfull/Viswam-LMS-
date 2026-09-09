@@ -129,7 +129,7 @@ function SchoolUsageCard({
               Streamed
             </DsText>
             <DsText variant="h3" style={styles.metricValue}>
-              {(row.videosStreamed ?? row.totalStreams).toLocaleString()}
+              {(row.videosStreamed ?? row.totalStreams).toLocaleString()}{row.streamHistoryIncomplete ? "+" : ""}
             </DsText>
             <DsText variant="body" color="muted" style={styles.metricSub}>
               videos / views
@@ -344,8 +344,8 @@ export function SuperAdminAnalyticsManager() {
             />
             <SaStatCard
               label="Total streams"
-              value={platform.totalStreams.toLocaleString()}
-              hint="Stream views platform-wide"
+              value={`${platform.totalStreams.toLocaleString()}${platform.streamHistoryIncomplete ? "+" : ""}`}
+              hint={platform.streamHistoryIncomplete ? "Recorded views · partial history" : "Stream views in report month"}
               icon="play-circle-outline"
               accent="sky"
               valueSingleLine

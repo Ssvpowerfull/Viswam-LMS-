@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useLocation } from "wouter";
 import {
   Maximize,
@@ -14,6 +14,7 @@ import { extractYouTubeId, getEduOTTPlaybackUrl } from "@/lib/eduott-video-utils
 import type { OttVideo } from "@/lib/ott/types";
 import { saveWatchProgress, getWatchProgress } from "@/lib/ott/storage";
 import { postWatchProgress, fetchServerProgressMap } from "@/lib/ott/api";
+import { WatchProgressAccumulator, type FlushDecision } from "@/lib/ott/watch-progress-accumulator";
 import { OttTopBar } from "./OttTopBar";
 import { OttBottomNav } from "./OttBottomNav";
 
@@ -31,8 +32,8 @@ export function OttPremiumPlayer({ video, nextVideo }: OttPremiumPlayerProps) {
   const [xpFlash, setXpFlash] = useState(false);
   const [xpAmount, setXpAmount] = useState(20);
   const [saved, setSaved] = useState(() => getWatchProgress(video.id));
-  const lastSyncRef = useRef(0);
-  const lastPosRef = useRef(0);
+  const accumulator = useMemo(() => new WatchProgressAccumulator(), [video.id]);
+  const resumedVideoRef = useRef<string | null>(null);
 
   const cardItem = {
     ...video,
@@ -48,8 +49,26 @@ export function OttPremiumPlayer({ video, nextVideo }: OttPremiumPlayerProps) {
     });
   }, [video.id]);
 
+  const sendProgress = useCallback((decision: FlushDecision) => {
+    if (!decision.shouldFlush) return;
+    void postWatchProgress({
+      contentId: video.id,
+      positionSeconds: decision.positionSeconds,
+      durationSeconds: decision.durationSeconds,
+      watchTimeDelta: decision.delta,
+      playbackMode: "stream",
+      title: video.title,
+      subjectId: video.subjectId,
+    }).then((result) => {
+      if (result?.xpAwarded) {
+        setXpAmount(result.xpAwarded);
+        setXpFlash(true);
+      }
+    }).catch((error) => console.warn("OTT watch progress save failed:", error));
+  }, [video.id, video.title, video.subjectId]);
+
   const persistProgress = useCallback(
-    (position: number, duration: number, completed?: boolean) => {
+    (position: number, duration: number, completed?: boolean, flush = false) => {
       const entry = {
         videoId: video.id,
         positionSeconds: position,
@@ -60,33 +79,27 @@ export function OttPremiumPlayer({ video, nextVideo }: OttPremiumPlayerProps) {
       saveWatchProgress(entry);
       setSaved(entry);
 
-      const now = Date.now();
-      const delta = Math.max(0, position - lastPosRef.current);
-      lastPosRef.current = position;
-      if (now - lastSyncRef.current < 8000 && !completed) return;
-      lastSyncRef.current = now;
-
-      void postWatchProgress({
-        contentId: video.id,
-        positionSeconds: position,
-        durationSeconds: duration,
-        watchTimeDelta: delta,
-        title: video.title,
-        subjectId: video.subjectId,
-      }).then((result) => {
-        if (result?.xpAwarded) {
-          setXpAmount(result.xpAwarded);
-          setXpFlash(true);
-        }
-      });
+      sendProgress(flush
+        ? accumulator.forceFlush(position, duration)
+        : accumulator.recordTimeUpdate(position, duration));
     },
-    [video.id, video.title, video.subjectId],
+    [video.id, accumulator, sendProgress],
   );
+
+  useEffect(() => {
+    const flush = () => sendProgress(accumulator.forceFlush());
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [accumulator, sendProgress]);
 
   useEffect(() => {
     const el = videoRef.current;
     if (!el || isYouTube) return;
-    if (saved?.positionSeconds && saved.positionSeconds > 5) {
+    if (resumedVideoRef.current !== video.id && saved?.videoId === video.id && saved.positionSeconds > 5) {
+      resumedVideoRef.current = video.id;
       el.currentTime = saved.positionSeconds;
     }
     const onTimeUpdate = () => {
@@ -101,7 +114,7 @@ export function OttPremiumPlayer({ video, nextVideo }: OttPremiumPlayerProps) {
     };
     el.addEventListener("timeupdate", onTimeUpdate);
     return () => el.removeEventListener("timeupdate", onTimeUpdate);
-  }, [isYouTube, persistProgress, saved, video.durationSeconds, xpFlash]);
+  }, [isYouTube, persistProgress, saved, video.id, video.durationSeconds, xpFlash]);
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = speed;
@@ -138,8 +151,13 @@ export function OttPremiumPlayer({ video, nextVideo }: OttPremiumPlayerProps) {
                 autoPlay
                 className="h-full w-full"
                 wrapperClassName="h-full w-full"
+                onPause={(event) => {
+                  const el = event.currentTarget;
+                  persistProgress(el.currentTime, el.duration || video.durationSeconds, saved?.completed, true);
+                }}
                 onEnded={() => {
-                  persistProgress(video.durationSeconds, video.durationSeconds, true);
+                  const duration = videoRef.current?.duration || video.durationSeconds;
+                  persistProgress(duration, duration, true, true);
                   if (nextVideo) setLocation(`/edu-ott/watch/${nextVideo.id}`);
                 }}
               />

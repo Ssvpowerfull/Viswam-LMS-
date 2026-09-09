@@ -1229,6 +1229,7 @@ export function OttNativeApp({
             allowCasting
             onClose={closeStreamPlayback}
             onPlaybackProgress={streamProgress.onTimeUpdate}
+            onPlaybackStopped={() => streamProgress.forceFlush()}
             onPlaybackStarted={() => {
               const contentId = streaming.contentId;
               const title = streaming.title;

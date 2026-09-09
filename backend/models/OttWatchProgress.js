@@ -1,5 +1,14 @@
 import mongoose from 'mongoose';
 
+// Separate counters are optional so legacy combined progress is not presented as
+// evidence that a video was watched through either particular delivery mode.
+const playbackProgressSchema = new mongoose.Schema({
+  progressPercent: { type: Number, default: 0, min: 0, max: 100 },
+  watchTimeSeconds: { type: Number, default: 0, min: 0 },
+  lastWatchedAt: { type: Date },
+  sessions: { type: Map, of: Number, default: undefined },
+}, { _id: false });
+
 const ottWatchProgressSchema = new mongoose.Schema(
   {
     userId: {
@@ -27,6 +36,9 @@ const ottWatchProgressSchema = new mongoose.Schema(
     completed: { type: Boolean, default: false },
     lastWatchedAt: { type: Date, default: Date.now },
     xpAwardedForComplete: { type: Boolean, default: false },
+    stream: { type: playbackProgressSchema, default: undefined },
+    download: { type: playbackProgressSchema, default: undefined },
+    monthlyProgress: { type: Map, of: playbackProgressSchema, default: undefined },
   },
   { timestamps: true },
 );

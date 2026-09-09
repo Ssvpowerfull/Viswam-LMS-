@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Archive,
@@ -48,6 +48,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { SaPageHeader, SaStatCard, SuperAdminBackBar } from "./ui";
 import { SuperAdminModuleUsageMobile } from "./SuperAdminModuleUsageMobile";
+import { OttUserDetailDialog } from "@/components/super-admin/OttUserDetailDialog";
 
 type ReportTab = "schools" | "inactive" | "module-usage";
 type InactiveThreshold = 7 | 15;
@@ -118,7 +119,7 @@ function SchoolUsageCard({
         <div className="flex items-start">
           <Metric label="Downloaded" value={formatDataSize(row.monthBytes)} sub={`${row.monthDownloads} this month`} />
           <Divider />
-          <Metric label="Streamed" value={(row.videosStreamed ?? row.totalStreams).toLocaleString()} sub="videos / views" />
+          <Metric label="Streamed" value={(row.videosStreamed ?? row.totalStreams).toLocaleString()} sub={row.streamHistoryIncomplete ? "recorded videos · partial history" : "videos in report month"} />
           <Divider />
           <Metric
             label="MAU / WAU / DAU"
@@ -470,7 +471,13 @@ function formatWhen(iso?: string | null): string {
   });
 }
 
+function roleLabel(role: string): string {
+  if (role === "admin") return "School login";
+  return role === "teacher" ? "Teacher" : "Student";
+}
+
 function userIdentityLine(row: SchoolOttUserUsageRow): string {
+  if (row.role === "admin") return "School login";
   if (row.role === "teacher") {
     const subjects = (row.subjects || []).join(", ");
     return subjects ? `Subjects: ${subjects}` : "Subjects: —";
@@ -483,27 +490,35 @@ function userIdentityLine(row: SchoolOttUserUsageRow): string {
   return `Class: ${cls}`;
 }
 
-function UserDetailCard({ row }: { row: SchoolOttUserUsageRow }) {
+export function UserDetailCard({ row, onClick }: { row: SchoolOttUserUsageRow; onClick: () => void }) {
   const isTeacher = row.role === "teacher";
+  const isSchoolLogin = row.role === "admin";
   return (
-    <div
-      className="mb-2 flex items-start gap-3 rounded-2xl border p-3.5"
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`View video details for ${row.username || row.email || row.name}`}
+      className="mb-2 flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-shadow hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500"
       style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
     >
       <div
         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
         style={{
-          background: isTeacher ? "rgba(14,165,233,0.12)" : "rgba(26,53,87,0.1)",
+          background: isSchoolLogin
+            ? "rgba(180,83,9,0.12)"
+            : isTeacher
+              ? "rgba(14,165,233,0.12)"
+              : "rgba(26,53,87,0.1)",
         }}
       >
-        <Users className="h-5 w-5" style={{ color: isTeacher ? "#0EA5E9" : "#1A3557" }} />
+        <Users className="h-5 w-5" style={{ color: isSchoolLogin ? "#B45309" : isTeacher ? "#0EA5E9" : "#1A3557" }} />
       </div>
       <div className="min-w-0 flex-1">
         <div className="truncate font-bold" style={{ color: "var(--m-text)" }}>
           {row.name}
         </div>
         <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
-          {row.email || row.username || "—"} · {userIdentityLine(row)}
+          <span className="font-semibold underline underline-offset-2">{row.username || row.email || "—"}</span> · {userIdentityLine(row)}
         </div>
         <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
           Last login: {formatWhen(row.lastLoginAt)} ·{" "}
@@ -517,10 +532,12 @@ function UserDetailCard({ row }: { row: SchoolOttUserUsageRow }) {
         </div>
         <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
           Streams: {(row.totalStreamViews ?? 0).toLocaleString()} · Downloads:{" "}
+          {(row.allTimeDownloadCount ?? 0).toLocaleString()} videos ·{" "}
           {formatDataSize(row.monthBytes)} this month · {formatDataSize(row.allTimeBytes)} all-time
         </div>
       </div>
-    </div>
+      <ChevronRight className="h-5 w-5 shrink-0 self-center text-sky-600" aria-hidden="true" />
+    </button>
   );
 }
 
@@ -541,7 +558,7 @@ function WatchLogCard({ row }: { row: SchoolOttWatchLogRow }) {
           {row.videoTitle}
         </div>
         <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
-          {row.name} · {row.role === "teacher" ? "Teacher" : "Student"}
+          {row.name} · {roleLabel(row.role)}
         </div>
         <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
           {formatWatch(row.watchMinutes)} · {row.progressPercent ?? 0}% ·{" "}
@@ -553,7 +570,7 @@ function WatchLogCard({ row }: { row: SchoolOttWatchLogRow }) {
 }
 
 /* ── Detail (drill-down) ── */
-function SchoolDetail({
+export function SchoolDetail({
   schoolId,
   schoolName,
   monthKey,
@@ -570,15 +587,19 @@ function SchoolDetail({
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<SchoolOttUsageDetail | null>(null);
   const [watchLog, setWatchLog] = useState<SchoolOttWatchLogRow[]>([]);
+  const detailRequest = useRef(0);
+  const [selectedUser, setSelectedUser] = useState<SchoolOttUserUsageRow | null>(null);
   const [resetting, setResetting] = useState(false);
   const [downloadingXlsx, setDownloadingXlsx] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
+    const request = ++detailRequest.current;
     const [usage, log] = await Promise.all([
       fetchSchoolOttUsageDetail(schoolId, monthKey),
       fetchSchoolOttWatchLog(schoolId, monthKey),
     ]);
+    if (request !== detailRequest.current) return;
     setDetail(usage);
     setWatchLog(log?.rows || []);
     setLoading(false);
@@ -648,6 +669,7 @@ function SchoolDetail({
   };
 
   const s = detail?.summary;
+  const schoolLogins = (detail?.users || []).filter((u) => u.role === "admin");
   const students = (detail?.users || []).filter((u) => u.role === "student");
   const teachers = (detail?.users || []).filter((u) => u.role === "teacher");
 
@@ -715,6 +737,7 @@ function SchoolDetail({
         </div>
       ) : (
         <>
+          {s?.streamHistoryNote && <p role="note" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{s.streamHistoryNote}</p>}
           <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <SaStatCard
               label="Downloaded GB"
@@ -735,15 +758,15 @@ function SchoolDetail({
             <SaStatCard
               label="Videos downloaded"
               value={(s?.uniqueDownloadedVideos ?? 0).toLocaleString()}
-              hint={`${s?.totalDownloads ?? 0} total downloads`}
+              hint={`${s?.monthDownloads ?? 0} downloads · ${formatMonthKey(monthKey)}`}
               icon={Archive}
               accent="gold"
               valueSingleLine
             />
             <SaStatCard
               label="Videos streamed"
-              value={(s?.uniqueStreamedVideos ?? 0).toLocaleString()}
-              hint={`${s?.totalStreams ?? 0} stream views`}
+              value={`${(s?.uniqueStreamedVideos ?? 0).toLocaleString()}${s?.streamHistoryIncomplete ? "+" : ""}`}
+              hint={`${s?.totalStreams ?? 0} recorded views · ${formatMonthKey(monthKey)}`}
               icon={PlayCircle}
               accent="sky"
               valueSingleLine
@@ -751,7 +774,7 @@ function SchoolDetail({
             <SaStatCard
               label="MAU"
               value={(s?.mau ?? 0).toLocaleString()}
-              hint="Active users · 30 days"
+              hint="Active users · report month"
               icon={Users}
               accent="navy"
               valueSingleLine
@@ -759,7 +782,7 @@ function SchoolDetail({
             <SaStatCard
               label="WAU"
               value={(s?.wau ?? 0).toLocaleString()}
-              hint="Active users · 7 days"
+              hint="Active users · final 7 days in period"
               icon={Users}
               accent="sky"
               valueSingleLine
@@ -767,7 +790,7 @@ function SchoolDetail({
             <SaStatCard
               label="DAU"
               value={(s?.dau ?? 0).toLocaleString()}
-              hint="Active users · today"
+              hint="Active users · final day in period"
               icon={Users}
               accent="emerald"
               valueSingleLine
@@ -812,11 +835,26 @@ function SchoolDetail({
             </div>
           )}
 
+          <SectionTitle title="School login" count={schoolLogins.length} />
+          {schoolLogins.length === 0 ? (
+            <EmptyRow text="No school login found for this school." />
+          ) : (
+            schoolLogins.map((u) => <UserDetailCard key={u.userId} row={u} onClick={() => setSelectedUser(u)} />)
+          )}
+
+          <div className="h-4" />
           <SectionTitle title="Students" count={students.length} />
+          {selectedUser && <OttUserDetailDialog
+            key={`${schoolId}-${selectedUser.userId}`}
+            schoolId={schoolId}
+            userId={selectedUser.userId}
+            login={selectedUser.username || selectedUser.email || selectedUser.name}
+            onClose={() => setSelectedUser(null)}
+          />}
           {students.length === 0 ? (
             <EmptyRow text="No students in this school." />
           ) : (
-            students.map((u) => <UserDetailCard key={u.userId} row={u} />)
+            students.map((u) => <UserDetailCard key={u.userId} row={u} onClick={() => setSelectedUser(u)} />)
           )}
 
           <div className="h-4" />
@@ -824,7 +862,7 @@ function SchoolDetail({
           {teachers.length === 0 ? (
             <EmptyRow text="No teachers in this school." />
           ) : (
-            teachers.map((u) => <UserDetailCard key={u.userId} row={u} />)
+            teachers.map((u) => <UserDetailCard key={u.userId} row={u} onClick={() => setSelectedUser(u)} />)
           )}
 
           <div className="h-4" />
@@ -837,8 +875,9 @@ function SchoolDetail({
 
           <div className="h-4" />
           <SectionTitle title="Downloaded videos" count={detail.downloadedVideos.length} />
+          <p className="mb-2 text-xs" style={{ color: "var(--m-text-muted)" }}>Video activity is for {formatMonthKey(monthKey)}. Watch percentages appear where month-specific progress was recorded.</p>
           {detail.downloadedVideos.length === 0 ? (
-            <EmptyRow text="No downloads recorded." />
+            <EmptyRow text="No downloads recorded for this month." />
           ) : (
             detail.downloadedVideos.map((v) => (
               <div
@@ -857,7 +896,7 @@ function SchoolDetail({
                     {v.title}
                   </div>
                   <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
-                    {formatDataSize(v.totalBytes)} · {v.downloadCount} downloads · last {formatWhen(v.lastDownloadedAt)}
+                    {formatDataSize(v.totalBytes)} · {v.downloadCount} downloads in report month · last {formatWhen(v.lastDownloadedAt)}
                   </div>
                   {v.viewerCount ? (
                     <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
@@ -872,7 +911,7 @@ function SchoolDetail({
           <div className="h-4" />
           <SectionTitle title="Streamed videos" count={detail.streamedVideos.length} />
           {detail.streamedVideos.length === 0 ? (
-            <EmptyRow text="No streams recorded." />
+            <EmptyRow text="No streams attributable to this month are recorded." />
           ) : (
             detail.streamedVideos.map((v) => (
               <div
@@ -944,6 +983,7 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
   const [downloadingSchoolId, setDownloadingSchoolId] = useState<string | null>(null);
   const [downloadingSchoolIdXlsx, setDownloadingSchoolIdXlsx] = useState<string | null>(null);
   const [exportingAll, setExportingAll] = useState(false);
+  const analyticsRequest = useRef(0);
   const [exportingAllXlsx, setExportingAllXlsx] = useState(false);
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(() => {
     try {
@@ -963,7 +1003,9 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
     if (reportTab !== "schools") return;
     setLoading(true);
     setLoadError("");
+    const request = ++analyticsRequest.current;
     const result = await fetchSchoolsOttUsageAnalytics(monthKey);
+    if (request !== analyticsRequest.current) return;
     setData(result.data);
     setLoadError(result.error || "");
     setLoading(false);
@@ -1177,8 +1219,8 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
             />
             <SaStatCard
               label="Total streams"
-              value={platform.totalStreams.toLocaleString()}
-              hint="Stream views platform-wide"
+              value={`${platform.totalStreams.toLocaleString()}${platform.streamHistoryIncomplete ? "+" : ""}`}
+              hint={platform.streamHistoryIncomplete ? "Recorded views · partial history" : "Stream views in report month"}
               icon={PlayCircle}
               accent="sky"
               valueSingleLine

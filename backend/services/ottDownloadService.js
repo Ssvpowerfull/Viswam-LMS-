@@ -158,10 +158,9 @@ export async function sumStudentBytesThisMonth(userId, monthKey = currentMonthKe
 }
 
 /** Super-admin school overview — per-user limit + aggregate usage across all users. */
-export async function getQuotaStatusForSchool(school) {
+export async function getQuotaStatusForSchool(school, monthKey = currentMonthKey()) {
   const restrictions = mergeOttRestrictions(school);
   const schoolId = school?._id;
-  const monthKey = currentMonthKey();
   const quota = getQuotaLimits(restrictions);
   const perUserGB = quota.schoolMonthlyDownloadGB;
   const perUserCap = gbToBytes(perUserGB);
@@ -842,7 +841,7 @@ function resolveContentFileUrl(row) {
   return '';
 }
 
-export async function loadTeacherOttCatalog(teacherId) {
+export async function loadTeacherOttCatalog(teacherId, { videosOnly = false } = {}) {
   const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
   const { normalizeClassNumberLabel } = await import('../utils/studentClassContent.js');
   const { getTeacherProductAssignments } = await import('./teacherProductScope.js');
@@ -897,6 +896,7 @@ export async function loadTeacherOttCatalog(teacherId) {
   for (const row of rows) {
     const id = String(row._id);
     if (seen.has(id)) continue;
+    if (videosOnly && row.type !== 'Video') continue;
     if (!(await teacherOttRowAllowedInCatalog(row, teacherAssignments, restrictions))) continue;
     if (!isOttContentVisibleNow(row)) continue;
 

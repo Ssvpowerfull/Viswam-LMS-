@@ -81,7 +81,7 @@ function OfflineVideo({
   subjectId?: string;
 }) {
   const [loadError, setLoadError] = useState<string | null>(null);
-  const progress = useOttWatchProgress({ audience, contentId, title, subjectId });
+  const progress = useOttWatchProgress({ audience, contentId, title, subjectId, playbackMode: "download" });
 
   if (loadError) {
     return (

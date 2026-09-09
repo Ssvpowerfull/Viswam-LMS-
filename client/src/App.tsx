@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect } from "react";
+import { startOttProgressSync } from "@/lib/ott/progress-sync";
 import { Switch, Route, useLocation, Redirect } from "wouter";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
@@ -256,6 +257,7 @@ function Router() {
 }
 
 function App() {
+  useEffect(startOttProgressSync, []);
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

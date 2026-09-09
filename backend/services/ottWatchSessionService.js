@@ -1,0 +1,72 @@
+import mongoose from 'mongoose';
+import Progress from '../models/OttWatchProgress.js';
+import Daily from '../models/OttDailyActivity.js';
+
+/** Cumulative session/day receipts make offline retries and lost responses safe. */
+export function parseWatchSession(payload, now = new Date()) {
+  if (!payload.watchSessionId) return null;
+  const seconds = Number(payload.sessionWatchSeconds);
+  const watchedAt = new Date(payload.watchedAt || now);
+  if (!/^[a-zA-Z0-9-]{10,100}$/.test(payload.watchSessionId) ||
+      !Number.isFinite(seconds) || seconds < 0 || seconds > 172800 ||
+      !Number.isFinite(watchedAt.getTime()) || watchedAt.getTime() > now.getTime() + 300000) {
+    throw Object.assign(new Error('Invalid watch session'), { status: 400 });
+  }
+  const dayKey = watchedAt.toISOString().slice(0, 10);
+  return { seconds, watchedAt, dayKey, monthKey: dayKey.slice(0, 7), key: `${payload.contentId}-${payload.watchSessionId}-${dayKey}` };
+}
+
+const amount = (path) => ({ $ifNull: [`$${path}`, 0] });
+const add = (path) => ({ $add: [amount(path), '$_ottDelta'] });
+
+export async function saveWatchSession(userId, contentId, schoolId, session, fields, mode) {
+  const monthPath = `monthlyProgress.${session.monthKey}`;
+  const receiptPath = `${monthPath}.sessions.${session.key}`;
+  const latest = { $gte: [session.watchedAt, { $ifNull: ['$lastWatchedAt', new Date(0)] }] };
+  const set = {
+    title: fields.title === undefined ? '$title' : { $literal: fields.title },
+    positionSeconds: { $cond: [latest, fields.positionSeconds, '$positionSeconds'] },
+    durationSeconds: { $cond: [latest, fields.durationSeconds, '$durationSeconds'] },
+    progressPercent: { $cond: [latest, fields.progressPercent, '$progressPercent'] },
+    completed: { $or: [{ $ifNull: ['$completed', false] }, fields.completed] },
+    lastWatchedAt: { $max: ['$lastWatchedAt', session.watchedAt] },
+    watchTimeSeconds: add('watchTimeSeconds'),
+    [receiptPath]: { $max: [amount(receiptPath), session.seconds] },
+    [`${monthPath}.watchTimeSeconds`]: add(`${monthPath}.watchTimeSeconds`),
+    [`${monthPath}.progressPercent`]: { $max: [amount(`${monthPath}.progressPercent`), fields.progressPercent] },
+    [`${monthPath}.lastWatchedAt`]: { $max: [`$${monthPath}.lastWatchedAt`, session.watchedAt] },
+  };
+  if (schoolId) set.schoolId = new mongoose.Types.ObjectId(String(schoolId));
+  if (fields.subjectId && mongoose.Types.ObjectId.isValid(String(fields.subjectId))) set.subjectId = new mongoose.Types.ObjectId(String(fields.subjectId));
+  if (mode === 'stream' || mode === 'download') {
+    set[`${mode}.watchTimeSeconds`] = add(`${mode}.watchTimeSeconds`);
+    set[`${mode}.progressPercent`] = { $max: [amount(`${mode}.progressPercent`), fields.progressPercent] };
+    set[`${mode}.lastWatchedAt`] = { $max: [`$${mode}.lastWatchedAt`, session.watchedAt] };
+  }
+  const update = [
+    { $set: { _ottDelta: { $max: [0, { $subtract: [session.seconds, amount(receiptPath)] }] } } },
+    { $set: set }, { $unset: '_ottDelta' },
+  ];
+  const query = { userId, contentId };
+  let row;
+  try { row = await Progress.findOneAndUpdate(query, update, { upsert: true, new: true }).lean(); }
+  catch (error) {
+    if (error?.code !== 11000) throw error;
+    row = await Progress.findOneAndUpdate(query, update, { new: true }).lean();
+  }
+
+  // Independently idempotent: retry repairs this ledger even if the progress
+  // write succeeded and the daily write or response failed previously.
+  if (schoolId && session.seconds > 0) {
+    const dailyReceipt = `sessions.${session.key}`;
+    const dailyUpdate = [{ $set: {
+      schoolId: new mongoose.Types.ObjectId(String(schoolId)),
+      watchSeconds: { $add: [amount('watchSeconds'), { $max: [0, { $subtract: [session.seconds, amount(dailyReceipt)] }] }] },
+      [dailyReceipt]: { $max: [amount(dailyReceipt), session.seconds] },
+    } }];
+    const dailyQuery = { userId, dayKey: session.dayKey };
+    try { await Daily.updateOne(dailyQuery, dailyUpdate, { upsert: true }); }
+    catch (error) { if (error?.code !== 11000) throw error; await Daily.updateOne(dailyQuery, dailyUpdate); }
+  }
+  return row;
+}

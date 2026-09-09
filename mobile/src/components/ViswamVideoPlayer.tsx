@@ -28,6 +28,9 @@ export const ViswamVideoPlayer = forwardRef<ViswamNativeVideoHandle, Props>(func
         style={props.style}
         onReady={props.onReady}
         onError={props.onError}
+        onTimeUpdate={props.onTimeUpdate}
+        onPlayingChange={props.onPlayingChange}
+        onPlayToEnd={props.onPlayToEnd}
       />
     );
   }

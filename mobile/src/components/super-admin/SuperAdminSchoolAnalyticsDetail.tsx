@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { OttUserDetailModal } from './OttUserDetailModal';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -171,10 +172,6 @@ function DownloadVideoRow({ row }: { row: SchoolOttVideoDownload }) {
           {row.monthDownloadCount === 1 ? '' : 's'}
         </DsText>
         <DsText variant="body" color="muted" style={styles.videoMeta}>
-          All-time: {formatDataSize(row.totalBytes)} · {row.downloadCount} download
-          {row.downloadCount === 1 ? '' : 's'}
-        </DsText>
-        <DsText variant="body" color="muted" style={styles.videoMeta}>
           Last: {formatWhen(row.lastDownloadedAt)}
         </DsText>
       </View>
@@ -182,10 +179,12 @@ function DownloadVideoRow({ row }: { row: SchoolOttVideoDownload }) {
   );
 }
 
-function UserUsageRow({ row }: { row: SchoolOttUserUsageRow }) {
+function UserUsageRow({ row, onPress }: { row: SchoolOttUserUsageRow; onPress: () => void }) {
   const { theme } = useTheme();
   const isTeacher = row.role === 'teacher';
-  const identity = isTeacher
+  const identity = row.role === 'admin'
+    ? 'School login'
+    : isTeacher
     ? (row.subjects || []).join(', ') || '—'
     : row.classAndSection ||
       row.assignedClass?.name ||
@@ -193,7 +192,8 @@ function UserUsageRow({ row }: { row: SchoolOttUserUsageRow }) {
       '—';
 
   return (
-    <View style={[styles.videoRow, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`View video details for ${row.username || row.email || row.name}`} onPress={onPress}
+      style={[styles.videoRow, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
       <View style={[styles.videoIcon, isTeacher ? styles.videoIconTeacher : null]}>
         <Ionicons
           name={isTeacher ? 'school-outline' : 'person-outline'}
@@ -206,7 +206,7 @@ function UserUsageRow({ row }: { row: SchoolOttUserUsageRow }) {
           {row.name}
         </DsText>
         <DsText variant="body" color="muted" style={styles.videoMeta}>
-          {row.email || row.username || '—'}
+          {row.username || row.email || '—'}
           {` · ${isTeacher ? 'Subjects' : 'Class'}: ${identity}`}
         </DsText>
         <DsText variant="body" color="muted" style={styles.videoMeta}>
@@ -222,12 +222,12 @@ function UserUsageRow({ row }: { row: SchoolOttUserUsageRow }) {
           {row.lastWatchedAt ? ` · ${formatWhen(row.lastWatchedAt)}` : ''}
         </DsText>
         <DsText variant="body" color="muted" style={styles.videoMeta}>
-          Streams: {(row.totalStreamViews ?? 0).toLocaleString()} views · Downloads:{' '}
-          {formatDataSize(row.monthBytes)} this month · {formatDataSize(row.allTimeBytes)} all-time (
-          {row.allTimeDownloadCount ?? 0})
+          Streams: {(row.totalStreamViews ?? 0).toLocaleString()} views · Downloads: {row.allTimeDownloadCount ?? 0} videos ·{' '}
+          {formatDataSize(row.monthBytes)} this month · {formatDataSize(row.allTimeBytes)} all-time
         </DsText>
       </View>
-    </View>
+      <Ionicons name="chevron-forward" size={18} color={Colors.primary} />
+    </Pressable>
   );
 }
 
@@ -243,7 +243,7 @@ function WatchLogRow({ row }: { row: SchoolOttWatchLogRow }) {
           {row.videoTitle}
         </DsText>
         <DsText variant="body" color="muted" style={styles.videoMeta}>
-          {row.name} · {row.role === 'teacher' ? 'Teacher' : 'Student'}
+          {row.name} · {row.role === 'admin' ? 'School login' : row.role === 'teacher' ? 'Teacher' : 'Student'}
         </DsText>
         <DsText variant="body" color="muted" style={styles.videoMeta}>
           {formatWatch(row.watchMinutes)} · {row.progressPercent ?? 0}% ·{' '}
@@ -287,6 +287,7 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
   const [downloadingXlsx, setDownloadingXlsx] = useState(false);
   const [detail, setDetail] = useState<SchoolOttUsageDetail | null>(null);
   const [watchLog, setWatchLog] = useState<SchoolOttWatchLogRow[]>([]);
+  const [selectedUser, setSelectedUser] = useState<SchoolOttUserUsageRow | null>(null);
 
   const load = useCallback(async () => {
     if (!schoolId) return;
@@ -394,6 +395,7 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
 
   const { summary } = detail;
   const allUsers = detail.users || [];
+  const schoolLogins = allUsers.filter((u) => u.role === 'admin');
   const students = allUsers.filter((u) => u.role === 'student');
   const teachers = allUsers.filter((u) => u.role === 'teacher');
 
@@ -404,6 +406,13 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
       badge="School analytics"
       showBack
     >
+      {selectedUser && <OttUserDetailModal
+        key={`${schoolId}-${selectedUser.userId}`}
+        schoolId={schoolId}
+        userId={selectedUser.userId}
+        login={selectedUser.username || selectedUser.email || selectedUser.name}
+        onClose={() => setSelectedUser(null)}
+      />}
       <View style={styles.topBar}>
         <View style={styles.monthPill}>
           <Ionicons name="calendar-outline" size={14} color={Colors.primary} />
@@ -464,14 +473,14 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
         <SaStatCard
           label="Videos downloaded"
           value={summary.uniqueDownloadedVideos.toLocaleString()}
-          hint={`${summary.totalDownloads} total downloads`}
+          hint={`${summary.monthDownloads} downloads in report month`}
           icon="archive-outline"
           accent="gold"
           valueSingleLine
         />
         <SaStatCard
           label="Videos streamed"
-          value={summary.uniqueStreamedVideos.toLocaleString()}
+          value={`${summary.uniqueStreamedVideos.toLocaleString()}${summary.streamHistoryIncomplete ? "+" : ""}`}
           hint={`${summary.totalStreams} stream views`}
           icon="play-circle-outline"
           accent="sky"
@@ -528,6 +537,18 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
       ) : null}
 
       <VideoListSection
+        title="School login"
+        subtitle="The school's own admin login — watch & download detail"
+        icon="business-outline"
+        emptyLabel="No school login found for this school."
+        count={schoolLogins.length}
+      >
+        {schoolLogins.map((row) => (
+          <UserUsageRow key={row.userId} row={row} onPress={() => setSelectedUser(row)} />
+        ))}
+      </VideoListSection>
+
+      <VideoListSection
         title="Students"
         subtitle={`${students.length} student${students.length === 1 ? '' : 's'} — login, watch & download detail`}
         icon="people-outline"
@@ -535,7 +556,7 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
         count={students.length}
       >
         {students.map((row) => (
-          <UserUsageRow key={row.userId} row={row} />
+          <UserUsageRow key={row.userId} row={row} onPress={() => setSelectedUser(row)} />
         ))}
       </VideoListSection>
 
@@ -547,7 +568,7 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
         count={teachers.length}
       >
         {teachers.map((row) => (
-          <UserUsageRow key={row.userId} row={row} />
+          <UserUsageRow key={row.userId} row={row} onPress={() => setSelectedUser(row)} />
         ))}
       </VideoListSection>
 
@@ -575,6 +596,7 @@ export function SuperAdminSchoolAnalyticsDetail({ schoolId, initialSchoolName }:
         ))}
       </VideoListSection>
 
+      {summary.streamHistoryNote && <DsText variant="body" color="muted">{summary.streamHistoryNote}</DsText>}
       <VideoListSection
         title="Streamed videos"
         subtitle={`${detail.streamedVideos.length} video${detail.streamedVideos.length === 1 ? '' : 's'} watched online`}

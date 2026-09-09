@@ -18,6 +18,7 @@ import {
   setStoredUser,
   setToken,
 } from './api';
+import { startOttProgressSync } from './ott/progress-sync';
 import { setScreenCacheOwner } from './screen-cache';
 import { clearSessionContentCaches } from './session-content-cache';
 import {
@@ -79,6 +80,7 @@ function authUsersEqual(a: AuthUser | null, b: AuthUser | null): boolean {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  useEffect(startOttProgressSync, []);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const lastResumeRefreshRef = useRef(0);

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Content from '../models/Content.js';
 import OttVideoView from '../models/OttVideoView.js';
+import { preserveLegacyStreamHistory, streamStartedUpdate } from './ottMonthlyStreamService.js';
 import User from '../models/User.js';
 import Teacher from '../models/Teacher.js';
 import {
@@ -61,7 +62,7 @@ export async function getViewRecord(userId, schoolId, contentId, maxViews) {
     // Cap introduced on a row that accrued views while unlimited — start fresh.
     await OttVideoView.updateOne(
       { _id: row._id },
-      { $set: { maxViews: policyMax, totalViews: 0, schoolId } },
+      [preserveLegacyStreamHistory(), { $set: { maxViews: policyMax, totalViews: 0, schoolId: new mongoose.Types.ObjectId(String(schoolId)) } }],
     );
     row.maxViews = policyMax;
     row.totalViews = 0;
@@ -313,10 +314,7 @@ export async function confirmStreamStarted(userId, contentId, { role = 'student'
 
   const updated = await OttVideoView.findOneAndUpdate(
     { userId, contentId },
-    {
-      $inc: { totalViews: 1 },
-      $set: { lastViewedAt: new Date(), schoolId },
-    },
+    streamStartedUpdate(new mongoose.Types.ObjectId(String(schoolId))),
     { new: true, upsert: true },
   ).lean();
 

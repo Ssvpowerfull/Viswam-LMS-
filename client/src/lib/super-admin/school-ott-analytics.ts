@@ -20,6 +20,8 @@ export type SchoolOttUsageRow = {
   videosDownloaded?: number;
   videosStreamed?: number;
   totalStreams: number;
+  streamHistoryIncomplete?: boolean;
+  streamHistoryNote?: string | null;
   watchMinutes: number;
   daysActiveOver10Min?: number;
   dau?: number;
@@ -43,6 +45,8 @@ export type SchoolsOttUsageAnalytics = {
     totalDownloads: number;
     monthDownloads: number;
     totalStreams: number;
+  streamHistoryIncomplete?: boolean;
+  streamHistoryNote?: string | null;
     totalWatchMinutes: number;
     daysActiveOver10Min?: number;
     dau?: number;
@@ -86,6 +90,8 @@ export type SchoolOttUsageDetail = {
     monthDownloads: number;
     totalDownloads: number;
     totalStreams: number;
+  streamHistoryIncomplete?: boolean;
+  streamHistoryNote?: string | null;
     watchMinutes: number;
     uniqueDownloadedVideos: number;
     uniqueStreamedVideos: number;
@@ -110,7 +116,7 @@ export type SchoolOttUsageDetail = {
 
 export type SchoolOttUserUsageRow = {
   userId: string;
-  role: "student" | "teacher" | string;
+  role: "student" | "teacher" | "admin" | string;
   name: string;
   email: string;
   username?: string;
@@ -148,7 +154,7 @@ export type SchoolOttUsersUsage = {
 export type SchoolOttWatchLogRow = {
   userId: string;
   name: string;
-  role: "student" | "teacher" | string;
+  role: "student" | "teacher" | "admin" | string;
   videoTitle: string;
   contentId: string;
   watchMinutes: number;
@@ -164,7 +170,7 @@ export type SchoolOttWatchLog = {
 
 export type InactiveOttUserRow = {
   userId: string;
-  role: "student" | "teacher" | string;
+  role: "student" | "teacher" | "admin" | string;
   name: string;
   email: string;
   username?: string;

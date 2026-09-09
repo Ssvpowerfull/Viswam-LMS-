@@ -20,7 +20,6 @@ import { AppStatusBar } from '@/src/components/AppStatusBar';
 import { DeviceOrientationManager } from '@/src/components/DeviceOrientationManager';
 import { MobilePendingProvider } from '@/src/components/ui/MobilePendingOverlay';
 import { syncDefaultOrientation } from '@/src/lib/app-orientation';
-import { ensureOttCastDiscovery } from '@/src/lib/ott-cast-discovery';
 import { ensureOttDownloadLifecycle } from '@/src/lib/ott-offline';
 import { disablePerfMonitorOverlay } from '@/src/lib/dev-perf';
 
@@ -79,10 +78,6 @@ const errorStyles = StyleSheet.create({
 /** Expo Go often has no splash VC after Fast Refresh — calling hide/prevent throws. */
 const isExpoGo = Constants.appOwnership === 'expo';
 
-if (!isExpoGo) {
-  void SplashScreen.preventAutoHideAsync().catch(() => undefined);
-}
-
 function RootNavigation() {
   return (
     <>
@@ -123,7 +118,9 @@ export default function RootLayout() {
     const t1 = setTimeout(() => void syncDefaultOrientation(), 500);
     const t2 = setTimeout(() => {
       void syncDefaultOrientation();
-      void ensureOttCastDiscovery();
+      void import('@/src/lib/ott-cast-discovery')
+        .then((m) => m.ensureOttCastDiscovery())
+        .catch(() => undefined);
       disablePerfMonitorOverlay();
     }, 1500);
     return () => {

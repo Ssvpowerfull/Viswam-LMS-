@@ -10,7 +10,7 @@
     "@react-navigation/bottom-tabs": "^7.18.18",
     "@react-navigation/native": "^7.3.18",
     "expo": "~57.0.20",
-    "expo-av": "~16.0.8",
+    "expo-audio": "~57.0.4",
     "expo-blur": "~57.0.2",
     "expo-build-properties": "~57.0.17",
     "expo-camera": "~57.0.4",

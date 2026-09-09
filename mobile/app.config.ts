@@ -121,6 +121,14 @@ export default ({ config }: ConfigContext) => ({
     ],
     'expo-secure-store',
     [
+      'expo-audio',
+      {
+        microphonePermission: false,
+        recordAudioAndroid: false,
+        enableBackgroundPlayback: false,
+      },
+    ],
+    [
       'expo-notifications',
       {
         icon: './assets/images/icon.png',
@@ -159,6 +167,7 @@ export default ({ config }: ConfigContext) => ({
       },
     ],
     './plugins/withHermesCompilerPath.js',
+    './plugins/withUnblockAndroidSplash.js',
     // Last so it can strip Expo's adaptive-icon XML after icon generation.
     './tv/withAndroidTv.js',
   ],

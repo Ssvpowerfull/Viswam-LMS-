@@ -1,4 +1,4 @@
-import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
+import { createAudioPlayer, setAudioModeAsync, type AudioMode, type AudioPlayer } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import type { NoiseBurstOptions } from './bead-sound-synthesis';
 import { synthesizeNoiseBurstBase64 } from './bead-sound-synthesis';
@@ -18,21 +18,19 @@ const STONE_OPTS: NoiseBurstOptions = {
 };
 
 const uriCache: Partial<Record<'wood' | 'stone', string>> = {};
-let woodSound: Audio.Sound | null = null;
-let stoneSound: Audio.Sound | null = null;
+let woodSound: AudioPlayer | null = null;
+let stoneSound: AudioPlayer | null = null;
 let audioModeReady = false;
 let preloadPromise: Promise<void> | null = null;
 
 async function ensureAudioMode() {
   if (audioModeReady) return;
   try {
-    await Audio.setAudioModeAsync({
-      playsInSilentModeIOS: true,
-      interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-      interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-      shouldDuckAndroid: true,
-      playThroughEarpieceAndroid: false,
-    });
+    await setAudioModeAsync({
+      playsInSilentMode: true,
+      interruptionMode: 'doNotMix',
+      shouldRouteThroughEarpiece: false,
+    } as AudioMode);
     audioModeReady = true;
   } catch {
     // Expo Go / simulators may fail audio mode or keep-awake setup.
@@ -59,23 +57,22 @@ async function ensureSoundFile(key: 'wood' | 'stone', opts: NoiseBurstOptions): 
   return dataUri;
 }
 
-async function loadSound(key: 'wood' | 'stone', opts: NoiseBurstOptions): Promise<Audio.Sound> {
+async function loadSound(key: 'wood' | 'stone', opts: NoiseBurstOptions): Promise<AudioPlayer> {
   const uri = await ensureSoundFile(key, opts);
-  const { sound } = await Audio.Sound.createAsync(
-    { uri },
-    { shouldPlay: false, volume: 1, isLooping: false },
-  );
-  return sound;
+  const player = createAudioPlayer({ uri }, { updateInterval: 100 });
+  player.volume = 1;
+  player.loop = false;
+  return player;
 }
 
 /** Warm audio route so the first real bead tap is audible (iOS/Android). */
-async function unlockSound(sound: Audio.Sound) {
+async function unlockSound(player: AudioPlayer) {
   try {
-    await sound.setVolumeAsync(0.01);
-    await sound.playAsync();
-    await sound.stopAsync();
-    await sound.setPositionAsync(0);
-    await sound.setVolumeAsync(1);
+    player.volume = 0.01;
+    player.play();
+    player.pause();
+    await player.seekTo(0);
+    player.volume = 1;
   } catch {
     // Ignore unlock failures on simulators.
   }
@@ -101,17 +98,14 @@ export function preloadBeadSounds(): Promise<void> {
 async function playCached(key: 'wood' | 'stone', opts: NoiseBurstOptions) {
   try {
     await preloadBeadSounds();
-    const sound = key === 'wood' ? woodSound : stoneSound;
-    if (sound) {
-      const status = await sound.getStatusAsync();
-      if (status.isLoaded) {
-        if (status.isPlaying) {
-          await sound.stopAsync();
-        }
-        await sound.setPositionAsync(0);
-        await sound.playAsync();
-        return;
+    const player = key === 'wood' ? woodSound : stoneSound;
+    if (player?.isLoaded) {
+      if (player.playing) {
+        player.pause();
       }
+      await player.seekTo(0);
+      player.play();
+      return;
     }
     await playFromFile(key, opts);
   } catch {
@@ -123,12 +117,17 @@ async function playFromFile(key: 'wood' | 'stone', opts: NoiseBurstOptions) {
   try {
     await ensureAudioMode();
     const uri = await ensureSoundFile(key, opts);
-    const { sound } = await Audio.Sound.createAsync({ uri }, { shouldPlay: true, volume: 1 });
-    sound.setOnPlaybackStatusUpdate((status) => {
-      if (status.isLoaded && status.didJustFinish) {
-        void sound.unloadAsync();
+    const player = createAudioPlayer({ uri });
+    player.volume = 1;
+    player.play();
+    // Bead bursts last well under a second; release the one-off player afterwards.
+    setTimeout(() => {
+      try {
+        player.remove();
+      } catch {
+        // Already released.
       }
-    });
+    }, 1500);
   } catch {
     // Ignore playback errors (e.g. simulator without audio route).
   }

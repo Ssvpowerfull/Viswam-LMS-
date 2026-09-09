@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Audio } from 'expo-av';
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, type AudioMode } from 'expo-audio';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, spacing } from '@/src/theme';
 
@@ -19,61 +19,30 @@ function formatMs(ms: number): string {
 
 /** Portrait-friendly audio playback - does not lock landscape. */
 export function ViswamAudioPlayer({ uri, title, style }: Props) {
-  const soundRef = useRef<Audio.Sound | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const [durationMs, setDurationMs] = useState(0);
-  const [positionMs, setPositionMs] = useState(0);
+  const source = useMemo(() => ({ uri }), [uri]);
+  const player = useAudioPlayer(source, { updateInterval: 250 });
+  const status = useAudioPlayerStatus(player);
 
   useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
-        const { sound } = await Audio.Sound.createAsync(
-          { uri },
-          { shouldPlay: false },
-          (status) => {
-            if (!status.isLoaded || !mounted) return;
-            setPlaying(status.isPlaying);
-            setDurationMs(status.durationMillis || 0);
-            setPositionMs(status.positionMillis || 0);
-            if (status.didJustFinish) setPlaying(false);
-          },
-        );
-        soundRef.current = sound;
-      } catch (e) {
-        if (mounted) {
-          setError(e instanceof Error ? e.message : 'Could not load audio');
-        }
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-    void load();
-    return () => {
-      mounted = false;
-      void soundRef.current?.unloadAsync();
-      soundRef.current = null;
-    };
-  }, [uri]);
+    void setAudioModeAsync({ playsInSilentMode: true } as AudioMode).catch(() => undefined);
+  }, []);
+
+  const error = status.error;
+  const loading = !status.isLoaded && !error;
+  const playing = status.playing;
+  const durationMs = (status.duration || 0) * 1000;
+  const positionMs = (status.currentTime || 0) * 1000;
 
   const togglePlay = async () => {
-    const sound = soundRef.current;
-    if (!sound) return;
-    const status = await sound.getStatusAsync();
     if (!status.isLoaded) return;
-    if (status.isPlaying) {
-      await sound.pauseAsync();
+    if (status.playing) {
+      player.pause();
       return;
     }
-    if (status.positionMillis >= (status.durationMillis || 0) - 250) {
-      await sound.setPositionAsync(0);
+    if (status.duration > 0 && status.currentTime >= status.duration - 0.25) {
+      await player.seekTo(0);
     }
-    await sound.playAsync();
+    player.play();
   };
 
   if (loading) {
@@ -89,7 +58,7 @@ export function ViswamAudioPlayer({ uri, title, style }: Props) {
     return (
       <View style={[styles.root, style]}>
         <Ionicons name="alert-circle-outline" size={28} color="#f87171" />
-        <Text style={styles.error}>{error}</Text>
+        <Text style={styles.error}>{error || 'Could not load audio'}</Text>
       </View>
     );
   }

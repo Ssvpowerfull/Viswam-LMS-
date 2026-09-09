@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import { ViswamAudioPlayer } from '@/src/components/ViswamAudioPlayer';
 import { YouTubeEmbedWebView } from '@/src/components/YouTubeEmbedWebView';
+import { noteModuleUsageActivity, noteModuleUsagePlayback } from '@/src/hooks/use-module-usage-tracker';
 import {
   buildPdfBase64ChunkInjectScript,
   buildPdfWebViewHtml,
@@ -66,6 +67,14 @@ export function InlineContentPreview({
     });
     return () => sub.remove();
   }, [modal, onClose]);
+
+  useEffect(() => () => noteModuleUsagePlayback(false), []);
+
+  useEffect(() => {
+    if (mode !== 'youtube') return;
+    noteModuleUsagePlayback(true);
+    return () => noteModuleUsagePlayback(false);
+  }, [mode, url]);
 
   const webRef = useRef<WebView>(null);
   const [pdfLoadFailed, setPdfLoadFailed] = useState(false);
@@ -261,6 +270,8 @@ export function InlineContentPreview({
             style={styles.mediaFill}
             contentFit="contain"
             nativeControls
+            onPlayingChange={noteModuleUsagePlayback}
+            onTimeUpdate={() => noteModuleUsageActivity()}
           />
         )}
     </View>

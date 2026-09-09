@@ -159,6 +159,38 @@ test('schema accepts separate modes and month snapshots while counting watch tim
   assert.equal(saved.monthlyProgress[new Date().toISOString().slice(0, 7)].watchTimeSeconds, 1500);
 });
 
+test('streamed watch time and percentage appear on the Watch Log', async () => {
+  const contentId = id();
+  await upsertWatchProgress(String(userId), {
+    contentId: String(contentId),
+    positionSeconds: 900,
+    durationSeconds: 1800,
+    watchTimeDelta: 900,
+    playbackMode: 'stream',
+    title: 'Streamed lesson',
+  });
+  const log = await getSchoolUsersOttWatchLog(String(schoolId));
+  const row = log.rows.find((item) => item.contentId === String(contentId));
+  assert.equal(row.watchMinutes, 15);
+  assert.equal(row.progressPercent, 50);
+  assert.equal(row.completed, false);
+  assert.equal(row.videoTitle, 'Streamed lesson');
+});
+
+test('watch time includes streamed monthly minutes even when the daily ledger only has downloads', async () => {
+  const contentId = id();
+  await Daily.collection.insertOne({ userId, schoolId, dayKey: '2026-04-10', watchSeconds: 600 });
+  await Progress.collection.insertOne({
+    userId, schoolId, contentId,
+    monthlyProgress: { '2026-04': { watchTimeSeconds: 1500, lastWatchedAt: at('04') } },
+  });
+  const detail = await getSchoolOttUsageDetail(String(schoolId), { monthKey: '2026-04' });
+  assert.equal(detail.summary.watchMinutes, 25);
+  const analytics = await getSchoolsOttUsageAnalytics({ monthKey: '2026-04' });
+  const row = analytics.schools.find((item) => item.schoolId === String(schoolId));
+  assert.equal(row.watchMinutes, 25);
+});
+
 test('invalid months cannot create unsafe field paths or silently select another month', () => {
   for (const value of ['2026-00', '2026-13', '2026-6', '2026.06', '$month']) assert.throws(() => requireReportMonth(value), { status: 400 });
 });

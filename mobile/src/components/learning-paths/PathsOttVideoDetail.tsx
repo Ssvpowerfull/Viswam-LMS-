@@ -608,6 +608,9 @@ export function PathsOttVideoDetail({
             subtitleUrl={streaming.subtitleUrl}
             screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
             allowCasting
+            audience={audience}
+            contentId={contentId}
+            subjectId={typeof row.subject === 'object' ? row.subject?._id : undefined}
             onClose={() => setStreaming(null)}
             onPlaybackStarted={() => {
               void confirmOttStreamStart(contentId, audience);
@@ -623,6 +626,8 @@ export function PathsOttVideoDetail({
             onClose={() => setPlaying(null)}
             screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
             allowCasting
+            audience={audience}
+            subjectId={typeof row.subject === 'object' ? row.subject?._id : undefined}
           />
         ) : null}
       </OttPlaybackModal>

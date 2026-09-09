@@ -66,13 +66,33 @@ export function buildOttUserVideoDetail({ accessible, downloads, streams, progre
   const byStream = new Map(streams.filter((row) => streamCount(row) > 0).map((row) => [idOf(row.contentId), row]));
   const byProgress = new Map(progress.map((row) => [idOf(row.contentId), row]));
   const ids = new Set([...catalog.keys(), ...byDownload.keys(), ...byStream.keys(), ...byProgress.keys()]);
+  const hasModePlayback = (watch, mode) => {
+    const row = watch?.[mode];
+    if (!row) return false;
+    return Boolean(row.lastWatchedAt) || number(row.watchTimeSeconds) > 0 || number(row.progressPercent) > 0;
+  };
+  const modePercent = (watch, mode) => (hasModePlayback(watch, mode) ? percent(watch[mode].progressPercent) : null);
   const videos = [...ids].map((contentId) => {
     const download = byDownload.get(contentId);
     const stream = byStream.get(contentId);
     const watch = byProgress.get(contentId);
     const watched = number(watch?.watchTimeSeconds) > 0 || Boolean(watch?.completed) ||
       number(watch?.progressPercent) > 0;
-    const modePercent = (mode) => watch?.[mode]?.lastWatchedAt ? percent(watch[mode].progressPercent) : null;
+    const overall = percent(watch?.progressPercent);
+    const streamed = streamCount(stream) > 0 || hasModePlayback(watch, 'stream');
+    const downloaded = Boolean(download) || hasModePlayback(watch, 'download');
+    let streamProgressPercent = modePercent(watch, 'stream');
+    let downloadProgressPercent = modePercent(watch, 'download');
+    // Combined-only records (no stream/download subdocument) still have an
+    // overall %. Attribute it to the mode that actually happened so streaming-
+    // only schools are not shown as "—" in Streaming watched.
+    if (streamProgressPercent == null && watched && (streamed || !downloaded)) {
+      streamProgressPercent = overall;
+    }
+    if (downloadProgressPercent == null && watched && downloaded) {
+      downloadProgressPercent = overall;
+    }
+    const streamViews = Math.max(streamCount(stream), streamProgressPercent == null ? 0 : 1);
     return {
       contentId,
       title: titles.get(contentId) || watch?.title || download?.title || 'Unavailable video',
@@ -80,13 +100,13 @@ export function buildOttUserVideoDetail({ accessible, downloads, streams, progre
       downloaded: Boolean(download),
       downloadedAt: download?.createdAt || null,
       downloadBytes: number(download?.bytes),
-      streamViews: streamCount(stream),
-      lastStreamedAt: stream?.lastViewedAt || null,
+      streamViews,
+      lastStreamedAt: stream?.lastViewedAt || watch?.stream?.lastWatchedAt || null,
       watched,
       completed: Boolean(watch?.completed),
-      progressPercent: Math.max(percent(watch?.progressPercent), modePercent('stream') || 0, modePercent('download') || 0),
-      streamProgressPercent: modePercent('stream'),
-      downloadProgressPercent: modePercent('download'),
+      progressPercent: Math.max(overall, streamProgressPercent || 0, downloadProgressPercent || 0),
+      streamProgressPercent,
+      downloadProgressPercent,
       watchMinutes: Math.round(number(watch?.watchTimeSeconds) / 60),
       lastWatchedAt: watch?.lastWatchedAt || null,
     };
@@ -94,10 +114,14 @@ export function buildOttUserVideoDetail({ accessible, downloads, streams, progre
   const currentVideos = videos.filter((row) => row.hasAccess);
   const watchedVideos = currentVideos.filter((row) => row.watched).length;
   const completedVideos = currentVideos.filter((row) => row.completed).length;
+  const streamedIds = new Set([
+    ...byStream.keys(),
+    ...videos.filter((row) => row.streamProgressPercent != null).map((row) => row.contentId),
+  ]);
   return {
     summary: {
       downloadedVideos: byDownload.size,
-      streamedVideos: byStream.size,
+      streamedVideos: streamedIds.size,
       totalStreamViews: streams.reduce((sum, row) => sum + streamCount(row), 0),
       accessibleVideos: currentVideos.length,
       watchedVideos,

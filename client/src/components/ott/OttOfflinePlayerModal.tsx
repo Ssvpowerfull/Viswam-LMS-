@@ -106,6 +106,7 @@ function OfflineVideo({
         className="absolute inset-0 h-full w-full bg-black object-contain"
         onContextMenu={(e) => e.preventDefault()}
         onTimeUpdate={progress.onTimeUpdate}
+        onPlay={progress.onPlay}
         onPause={progress.onPause}
         onEnded={progress.onEnded}
         onError={() =>

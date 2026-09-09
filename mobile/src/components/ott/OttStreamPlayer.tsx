@@ -26,7 +26,9 @@ import { getToken } from '@/src/lib/api';
 import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-orientation';
 import { pickCastMediaUrl } from '@/src/lib/ott-cast-media';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
-import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
+import { useOttWatchProgress } from '@/src/hooks/useOttWatchProgress';
+import { noteModuleUsagePlayback } from '@/src/hooks/use-module-usage-tracker';
+import type { OttProgressAudience } from '@/src/lib/ott-api';
 import { SubtitleOverlay, useSubtitleCues, useSubtitlePreference } from './SubtitleOverlay';
 import {
   buildBunnyEmbedHtml,
@@ -65,6 +67,10 @@ type Props = {
   onPlaybackStarted?: () => void;
   onPlaybackProgress?: (positionSeconds: number, durationSeconds: number) => void;
   onPlaybackStopped?: () => void;
+  /** When set with contentId, streamed watch time and % are saved to the Watch Log. */
+  audience?: OttProgressAudience | null;
+  contentId?: string | null;
+  subjectId?: string;
   screenProtectionEnabled?: boolean;
   allowCasting?: boolean;
 };
@@ -91,6 +97,9 @@ export function OttStreamPlayer({
   onPlaybackStarted,
   onPlaybackProgress,
   onPlaybackStopped,
+  audience,
+  contentId,
+  subjectId,
   screenProtectionEnabled = false,
   allowCasting = false,
 }: Props) {
@@ -111,6 +120,8 @@ export function OttStreamPlayer({
   const [isPlaying, setIsPlaying] = useState(false);
   const [positionSeconds, setPositionSeconds] = useState(0);
   const [durationSeconds, setDurationSeconds] = useState(0);
+  const positionSecondsRef = useRef(0);
+  const durationSecondsRef = useRef(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [videoHeaders, setVideoHeaders] = useState<Record<string, string> | undefined>();
   const [loading, setLoading] = useState(true);
@@ -142,6 +153,29 @@ export function OttStreamPlayer({
   }, [nativeUri, videoHeaders]);
   const castingAllowed = allowCasting || !screenProtectionEnabled;
   useOttScreenProtection(screenProtectionEnabled);
+  const watchProgress = useOttWatchProgress({
+    audience,
+    contentId,
+    title,
+    subjectId,
+    playbackMode: 'stream',
+  });
+  const reportProgress = useCallback(
+    (position: number, duration: number) => {
+      positionSecondsRef.current = position;
+      durationSecondsRef.current = duration;
+      setPositionSeconds(position);
+      setDurationSeconds(duration);
+      onPlaybackProgress?.(position, duration);
+      watchProgress.onTimeUpdate(position, duration);
+    },
+    [onPlaybackProgress, watchProgress.onTimeUpdate],
+  );
+  const reportStopped = useCallback(() => {
+    noteModuleUsagePlayback(false);
+    onPlaybackStopped?.();
+    watchProgress.forceFlush(positionSecondsRef.current, durationSecondsRef.current);
+  }, [onPlaybackStopped, watchProgress.forceFlush]);
   const castMediaUrl = useMemo(
     () => pickCastMediaUrl([...nativeUris, hlsUrl, nativePlaybackUrl]),
     [nativeUris, hlsUrl, nativePlaybackUrl],
@@ -159,6 +193,8 @@ export function OttStreamPlayer({
     setIsPlaying(false);
     setPositionSeconds(0);
     setDurationSeconds(0);
+    positionSecondsRef.current = 0;
+    durationSecondsRef.current = 0;
     setLoadError(null);
     setLoading(true);
     startedRef.current = false;
@@ -269,6 +305,7 @@ export function OttStreamPlayer({
 
   useEffect(
     () => () => {
+      noteModuleUsagePlayback(false);
       if (startedTimerRef.current) {
         clearTimeout(startedTimerRef.current);
         startedTimerRef.current = null;
@@ -330,13 +367,13 @@ export function OttStreamPlayer({
     const message = parsePlaybackMessage(raw);
     if (!message) return;
     if (message.event === 'timeupdate') {
-      setPositionSeconds(message.seconds!);
-      setDurationSeconds(message.duration!);
-      onPlaybackProgress?.(message.seconds!, message.duration!);
+      reportProgress(message.seconds!, message.duration!);
     } else if (message.event === 'play') {
+      noteModuleUsagePlayback(true);
       markPlaybackEngaged();
     } else {
-      onPlaybackStopped?.();
+      noteModuleUsagePlayback(false);
+      reportStopped();
     }
   };
 
@@ -384,21 +421,20 @@ export function OttStreamPlayer({
         }}
         onPlayingChange={(playing) => {
           setIsPlaying(playing);
+          noteModuleUsagePlayback(playing);
           if (playing) {
             setLoading(false);
             markPlaybackEngaged();
             void ensureLandscapePlayback();
           } else {
-            onPlaybackStopped?.();
+            reportStopped();
           }
         }}
-        onPlayToEnd={onPlaybackStopped}
+        onPlayToEnd={reportStopped}
         onTimeUpdate={(position, duration) => {
-          setPositionSeconds(position);
-          setDurationSeconds(duration);
           // Clear spinner even if play/ready events were missed (common with TextureView).
           if (position > 0 || duration > 0) setLoading(false);
-          onPlaybackProgress?.(position, duration);
+          reportProgress(position, duration);
         }}
         onError={handlePlaybackError}
       />

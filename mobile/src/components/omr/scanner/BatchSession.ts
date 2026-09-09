@@ -128,6 +128,16 @@ export class BatchSession {
     const job = this.jobs.find((item) => item.uri === uri && !item.discarded);
     if (job) await this.discard(job);
   }
+  /** Drop captures that were submitted (or otherwise finished) so they are
+   * not restored the next time this exam's scanner opens. */
+  async forgetByUris(uris: string[]) {
+    const want = new Set(uris.filter(Boolean));
+    if (!want.size) return;
+    const next = this.jobs.filter((job) => !want.has(job.uri));
+    if (next.length === this.jobs.length) return;
+    this.jobs = next;
+    await this.changed();
+  }
   async deliver(job: CapturedJob, commit: (result: OmrScanResult, uri: string) => void) {
     if (job.discarded || job.delivered || !job.result?.ok || !job.result.correctedImageUrl) return;
     commit(job.result, job.uri);

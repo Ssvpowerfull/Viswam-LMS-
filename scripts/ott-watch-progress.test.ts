@@ -61,7 +61,9 @@ test('web Bunny timing accepts object and JSON payloads without fabricating inva
   const timing = { seconds: 90, duration: 1500 };
   assert.deepEqual(parsePlayerTiming(timing), timing);
   assert.deepEqual(parsePlayerTiming(JSON.stringify(timing)), timing);
-  for (const invalid of ['bad json', null, {}, { seconds: -1, duration: 2 }, { seconds: 3, duration: Infinity }]) {
+  assert.deepEqual(parsePlayerTiming({ seconds: 12, duration: 0 }), { seconds: 12, duration: 0 });
+  assert.deepEqual(parsePlayerTiming({ seconds: 3, duration: Infinity }), { seconds: 3, duration: 0 });
+  for (const invalid of ['bad json', null, {}, { seconds: -1, duration: 2 }]) {
     assert.equal(parsePlayerTiming(invalid), null);
   }
 });
@@ -83,6 +85,7 @@ test('mobile Bunny bridge forwards object/JSON timing and pause/end events', () 
   assert.equal(parsePlaybackMessage(messages[1])?.seconds, 6);
   assert.equal(parsePlaybackMessage('{bad json'), null);
   assert.equal(parsePlaybackMessage('{"event":"timeupdate","seconds":1500,"duration":1500}'), null);
+  assert.equal(parsePlaybackMessage('{"type":"ott-playback","event":"timeupdate","seconds":12,"duration":0}')?.seconds, 12);
 });
 
 test('mobile HTML5 WebView forwards the final position before pause/end and binds once', () => {
@@ -115,6 +118,7 @@ test('25-minute teacher playback persists the Watch Log and the daily activity l
   const { default: User } = await import('../backend/models/User.js');
   const { default: Teacher } = await import('../backend/models/Teacher.js');
   const { default: Content } = await import('../backend/models/Content.js');
+  const { default: View } = await import('../backend/models/OttVideoView.js');
   const { upsertWatchProgress } = await import('../backend/services/ottService.js');
   const { getSchoolUsersOttWatchLog } = await import('../backend/services/ottUsageService.js');
   const teacherId = new mongoose.Types.ObjectId();
@@ -140,6 +144,7 @@ test('25-minute teacher playback persists the Watch Log and the daily activity l
   });
   t.mock.method(Progress, 'updateOne', async (_filter: any, update: any) => Object.assign(progress, update.$set));
   t.mock.method(Progress, 'find', () => query([progress]));
+  t.mock.method(View, 'find', () => query([]));
   t.mock.method(Daily, 'findOneAndUpdate', async (filter: any, update: any) => {
     daily = { ...daily, ...filter, ...update.$setOnInsert,
       watchSeconds: (daily?.watchSeconds || 0) + update.$inc.watchSeconds };
@@ -152,7 +157,7 @@ test('25-minute teacher playback persists the Watch Log and the daily activity l
     const decision = accumulator.recordTimeUpdate(seconds, 1500);
     if (decision.shouldFlush) await upsertWatchProgress(teacherId, {
       contentId, positionSeconds: decision.positionSeconds, durationSeconds: decision.durationSeconds,
-      watchTimeDelta: decision.delta, title: '25-minute lesson',
+      watchTimeDelta: decision.delta, title: '25-minute lesson', playbackMode: 'stream',
     });
   }
   const report = await getSchoolUsersOttWatchLog(String(schoolId), { adminId });

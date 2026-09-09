@@ -164,16 +164,20 @@ def finalize_roll_number(
             'ambiguousPositions': gap_positions,
         }
 
-    amb_in_used = [p for p in ambiguous_positions if first + 1 <= p <= last + 1]
+    # An ambiguous column carries ink in two rows, so it is a marked column
+    # whatever its position — a double-filled first column must not be read
+    # as a leading blank and turn a 10-digit roll into a "complete" 9-digit
+    # one (measured: 0002607001 with two marks in column 1 became 002607009).
+    amb_any = sorted({int(p) for p in ambiguous_positions if 1 <= int(p) <= len(raw)})
     mean_c = float(np.mean(used_conf)) if used_conf else 0.0
-    if amb_in_used:
+    if amb_any:
         return {
             'rollNumber': display,
             'display': display,
             'confidence': mean_c,
             'complete': False,
             'reason': 'ambiguous',
-            'ambiguousPositions': amb_in_used,
+            'ambiguousPositions': amb_any,
         }
 
     # Every digit in the span has to stand on its own. A mean hides one bad

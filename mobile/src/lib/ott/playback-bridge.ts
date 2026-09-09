@@ -11,10 +11,11 @@ export function parsePlaybackMessage(raw: string): PlaybackMessage | null {
     if (data?.type !== 'ott-playback' || !['play', 'pause', 'ended', 'timeupdate'].includes(data.event)) {
       return null;
     }
-    if (data.event === 'timeupdate' && (
-      !Number.isFinite(data.seconds) || data.seconds < 0 ||
-      !Number.isFinite(data.duration) || data.duration <= 0
-    )) return null;
+    if (data.event === 'timeupdate') {
+      if (!Number.isFinite(data.seconds) || data.seconds < 0) return null;
+      // HLS/Bunny often emit a valid position before duration is known.
+      if (!Number.isFinite(data.duration) || data.duration < 0) data.duration = 0;
+    }
     return data;
   } catch {
     return null;
@@ -31,7 +32,8 @@ export const WEB_VIDEO_PROGRESS_SCRIPT = `
     if (!window.ReactNativeWebView) return;
     window.ReactNativeWebView.postMessage(JSON.stringify({
       type: 'ott-playback', event: event,
-      seconds: video.currentTime, duration: video.duration
+      seconds: video.currentTime,
+      duration: isFinite(video.duration) ? video.duration : 0
     }));
   }
   ['play', 'pause', 'ended', 'timeupdate'].forEach(function (event) {
@@ -56,7 +58,8 @@ export const BUNNY_PROGRESS_SCRIPT = `
     }
     window.ReactNativeWebView.postMessage(JSON.stringify({
       type: 'ott-playback', event: event,
-      seconds: data && Number(data.seconds), duration: data && Number(data.duration)
+      seconds: data && Number(data.seconds),
+      duration: data && isFinite(Number(data.duration)) ? Number(data.duration) : 0
     }));
   }
   ['play', 'pause', 'ended', 'timeupdate'].forEach(function (event) {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { AppState } from 'react-native';
 import { postOttWatchProgress, type OttProgressAudience } from '@/src/lib/ott-api';
 import { WatchProgressAccumulator } from '@/src/lib/ott/watch-progress-accumulator';
+import { noteModuleUsageActivity, noteModuleUsagePlayback } from '@/src/hooks/use-module-usage-tracker';
 
 import { createWatchSession } from '@/src/lib/ott/progress-outbox';
 import { ottProgressOwner } from '@/src/lib/ott/progress-sync';
@@ -48,6 +49,7 @@ export function useOttWatchProgress({ audience, contentId, title, subjectId, pla
     });
     return () => {
       subscription.remove();
+      noteModuleUsagePlayback(false);
       // Capture this content's accumulator and identity, including on navigation.
       flush();
     };
@@ -55,6 +57,7 @@ export function useOttWatchProgress({ audience, contentId, title, subjectId, pla
 
   const onTimeUpdate = useCallback(
     (positionSeconds: number, durationSeconds: number) => {
+      noteModuleUsageActivity();
       send(accumulator.recordTimeUpdate(positionSeconds, durationSeconds));
     },
     [accumulator, send],

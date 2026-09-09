@@ -200,11 +200,11 @@ function watchFieldsFromAgg(
   const videosStarted = startedIds.size || Number(watch?.videosStarted) || 0;
   const videosCompleted = Number(watch?.videosCompleted) || 0;
   const recordedMonthSeconds = Number(monthWatch?.watchSeconds) || 0;
-  const legacyMonthSeconds = Number(legacyMonthWatch?.watchSeconds) || 0;
-  // OttDailyActivity is authoritative for newer playback. Older progress
-  // rows predate that ledger, so fall back to their watch total when the
-  // selected month has no daily entries for this user.
-  const monthWatchSeconds = recordedMonthSeconds > 0 ? recordedMonthSeconds : legacyMonthSeconds;
+  const progressMonthSeconds = Number(legacyMonthWatch?.watchSeconds) || 0;
+  // Daily ledger and per-video monthly snapshots both include stream + download
+  // time. Prefer whichever is higher so a download-only daily row cannot hide
+  // streamed minutes that were saved on OttWatchProgress.
+  const monthWatchSeconds = Math.max(recordedMonthSeconds, progressMonthSeconds);
   const activeDays =
     Number(daysActiveOver10Min) > 0
       ? Number(daysActiveOver10Min)
@@ -391,19 +391,20 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
           },
         },
       ]),
-      // Legacy fallback for progress created before OttDailyActivity was
-      // introduced. It is used only when the daily ledger has no value.
+      // Month-scoped watch time from per-video snapshots (stream + download).
+      // Used with OttDailyActivity via Math.max so streamed minutes are not
+      // dropped when the daily ledger already has download-only time.
       OttWatchProgress.aggregate([
         {
           $match: {
             userId: { $in: allUserObjectIds },
-            lastWatchedAt: { $gte: monthStart, $lt: monthEnd },
+            [`monthlyProgress.${monthKey}.watchTimeSeconds`]: { $gt: 0 },
           },
         },
         {
           $group: {
             _id: '$userId',
-            watchSeconds: { $sum: '$watchTimeSeconds' },
+            watchSeconds: { $sum: `$monthlyProgress.${monthKey}.watchTimeSeconds` },
           },
         },
       ]),
@@ -658,6 +659,38 @@ export async function getSchoolUsersOttUsageBySchoolId(schoolId, opts = {}) {
   };
 }
 
+function monthlyProgressAt(progress, monthKey) {
+  const monthly = progress?.monthlyProgress;
+  if (!monthKey || !monthly) return null;
+  if (typeof monthly.get === 'function') return monthly.get(monthKey) || null;
+  return monthly[monthKey] || null;
+}
+
+function watchLogFields(progress, monthKey) {
+  const month = monthlyProgressAt(progress, monthKey);
+  const combined = month || progress;
+  const seconds = month
+    ? Number(month.watchTimeSeconds) || 0
+    : Math.max(
+      Number(progress.watchTimeSeconds) || 0,
+      Number(progress.stream?.watchTimeSeconds) || 0,
+      Number(progress.download?.watchTimeSeconds) || 0,
+    );
+  const percent = month
+    ? Number(month.progressPercent) || 0
+    : Math.max(
+      Number(progress.progressPercent) || 0,
+      Number(progress.stream?.progressPercent) || 0,
+      Number(progress.download?.progressPercent) || 0,
+    );
+  return {
+    watchMinutes: Math.round(seconds / 60),
+    progressPercent: Math.round(percent),
+    completed: month ? percent >= 92 : !!progress.completed,
+    lastWatchedAt: combined.lastWatchedAt || progress.stream?.lastWatchedAt || progress.download?.lastWatchedAt || null,
+  };
+}
+
 /** Super admin — one row per (user, video) watch progress for a school. */
 export async function getSchoolUsersOttWatchLog(schoolId, opts = {}) {
   if (!schoolId || !mongoose.Types.ObjectId.isValid(String(schoolId))) {
@@ -704,40 +737,75 @@ export async function getSchoolUsersOttWatchLog(schoolId, opts = {}) {
   }
 
   const monthKey = String(opts.monthKey || '').trim();
+  const monthScoped = /^\d{4}-\d{2}$/.test(monthKey);
+  const start = monthScoped ? new Date(`${monthKey}-01T00:00:00.000Z`) : null;
+  const end = monthScoped
+    ? new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1))
+    : null;
   const progressQuery = { userId: { $in: userIds } };
-  if (/^\d{4}-\d{2}$/.test(monthKey)) {
-    const start = new Date(`${monthKey}-01T00:00:00.000Z`);
-    const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+  const viewQuery = { userId: { $in: userIds }, schoolId: sid };
+  if (monthScoped) {
     progressQuery.$or = [
       { [`monthlyProgress.${monthKey}.lastWatchedAt`]: { $exists: true } },
       // Legacy totals can be assigned only when the entire record fits in this month.
       { createdAt: { $gte: start, $lt: end }, lastWatchedAt: { $gte: start, $lt: end } },
+      { 'stream.lastWatchedAt': { $gte: start, $lt: end } },
     ];
+    viewQuery.$or = [
+      { [`monthlyViews.${monthKey}.lastViewedAt`]: { $exists: true } },
+      { lastViewedAt: { $gte: start, $lt: end } },
+    ];
+  } else {
+    viewQuery.$or = [{ totalViews: { $gt: 0 } }, { lastViewedAt: { $ne: null } }];
   }
 
-  const progressRows = await OttWatchProgress.find(progressQuery)
-    .sort({ lastWatchedAt: -1 })
-    .lean();
+  const [progressRows, viewRows] = await Promise.all([
+    OttWatchProgress.find(progressQuery).sort({ lastWatchedAt: -1 }).lean(),
+    OttVideoView.find(viewQuery).sort({ lastViewedAt: -1 }).lean(),
+  ]);
 
-  const titles = await titleMapForContentIds(progressRows.map((r) => r.contentId));
+  const titles = await titleMapForContentIds([
+    ...progressRows.map((r) => r.contentId),
+    ...viewRows.map((r) => r.contentId),
+  ]);
 
-  const rows = progressRows.map((r) => {
-    const meta = userMeta.get(String(r.userId));
+  const seen = new Set();
+  const rows = [];
+  for (const r of progressRows) {
+    const userId = String(r.userId);
     const contentId = String(r.contentId);
-    const month = r.monthlyProgress?.[monthKey];
-    const watch = month || r;
-    return {
-      userId: String(r.userId),
+    seen.add(`${userId}:${contentId}`);
+    const meta = userMeta.get(userId);
+    const stats = watchLogFields(r, monthScoped ? monthKey : '');
+    rows.push({
+      userId,
       name: meta?.name || 'User',
       role: meta?.role || 'student',
       videoTitle: r.title || titles.get(contentId) || 'Video',
       contentId,
-      watchMinutes: Math.round((Number(watch.watchTimeSeconds) || 0) / 60),
-      progressPercent: Math.round(Number(watch.progressPercent) || 0),
-      completed: month ? Number(month.progressPercent) >= 92 : !!r.completed,
-      lastWatchedAt: watch.lastWatchedAt || null,
-    };
-  });
+      ...stats,
+    });
+  }
+  for (const v of viewRows) {
+    const userId = String(v.userId);
+    const contentId = String(v.contentId);
+    const key = `${userId}:${contentId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const meta = userMeta.get(userId);
+    const monthView = monthlyProgressAt({ monthlyProgress: v.monthlyViews }, monthScoped ? monthKey : '');
+    rows.push({
+      userId,
+      name: meta?.name || 'User',
+      role: meta?.role || 'student',
+      videoTitle: titles.get(contentId) || 'Video',
+      contentId,
+      watchMinutes: 0,
+      progressPercent: 0,
+      completed: false,
+      lastWatchedAt: monthView?.lastViewedAt || v.lastViewedAt || null,
+    });
+  }
 
   rows.sort(
     (a, b) =>

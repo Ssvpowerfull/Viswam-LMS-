@@ -65,7 +65,7 @@ test('historical activity stays visible but cannot inflate current access progre
   assert.equal(result.videos.find((video) => video.contentId === 'old').title, 'Old video');
 });
 
-test('preserves separate mode percentages and labels legacy mode values as unavailable', () => {
+test('preserves separate mode percentages and infers streaming percent from combined-only records', () => {
   const result = buildOttUserVideoDetail({ ...empty,
     progress: [
       { contentId: 'legacy', progressPercent: 60 },
@@ -76,12 +76,36 @@ test('preserves separate mode percentages and labels legacy mode values as unava
   });
   const legacy = result.videos.find((video) => video.contentId === 'legacy');
   assert.equal(legacy.progressPercent, 60);
-  assert.equal(legacy.streamProgressPercent, null);
+  assert.equal(legacy.streamProgressPercent, 60);
   assert.equal(legacy.downloadProgressPercent, null);
   const both = result.videos.find((video) => video.contentId === 'both');
   assert.equal(both.streamProgressPercent, 40);
   assert.equal(both.downloadProgressPercent, 80);
   assert.equal(both.progressPercent, 80);
+});
+
+test('stream views with combined-only progress fill Streaming watched', () => {
+  const result = buildOttUserVideoDetail({ ...empty,
+    accessible: [{ _id: 's', title: 'Streamed lesson' }],
+    streams: [{ contentId: 's', totalViews: 2, lastViewedAt: new Date() }],
+    progress: [{ contentId: 's', progressPercent: 24, watchTimeSeconds: 180 }],
+  });
+  const video = result.videos[0];
+  assert.equal(video.streamViews, 2);
+  assert.equal(video.streamProgressPercent, 24);
+  assert.equal(video.downloadProgressPercent, null);
+  assert.equal(result.summary.streamedVideos, 1);
+});
+
+test('download-only combined progress fills Downloaded watched, not Streaming watched', () => {
+  const result = buildOttUserVideoDetail({ ...empty,
+    accessible: [{ _id: 'd', title: 'Downloaded lesson' }],
+    downloads: [{ contentId: 'd', createdAt: new Date() }],
+    progress: [{ contentId: 'd', progressPercent: 24, watchTimeSeconds: 180 }],
+  });
+  const video = result.videos[0];
+  assert.equal(video.streamProgressPercent, null);
+  assert.equal(video.downloadProgressPercent, 24);
 });
 
 test('zero-access accounts have a finite zero percentage', () => {

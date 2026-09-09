@@ -11,6 +11,7 @@ import { PlayerChrome } from "@/components/ott/PlayerChrome";
 import { useOttWatchProgress } from "@/hooks/use-ott-watch-progress";
 import type { OttProgressAudience } from "@/lib/ott/watch-progress-api";
 import { parsePlayerTiming } from "@/lib/ott/player-timing";
+import { noteModuleUsagePlayback } from "@/hooks/use-module-usage-tracker";
 
 type Props = {
   open: boolean;
@@ -84,13 +85,22 @@ export function OttStreamPlayerModal({
     }
 
     const player = new playerjs.Player(iframe);
-    const handlePlay = () => notifyStart();
+    const handlePlay = () => {
+      noteModuleUsagePlayback(true);
+      notifyStart();
+    };
     const handleTimeUpdate = (data: TimeUpdateData) => {
       const timing = parsePlayerTiming(data);
       if (timing) progress.recordTimeUpdate(timing.seconds, timing.duration);
     };
-    const handlePause = () => progress.forceFlush();
-    const handleEnded = () => progress.forceFlush();
+    const handlePause = () => {
+      noteModuleUsagePlayback(false);
+      progress.forceFlush();
+    };
+    const handleEnded = () => {
+      noteModuleUsagePlayback(false);
+      progress.forceFlush();
+    };
 
     const handleReady = () => {
       player.on("play", handlePlay);
@@ -101,6 +111,7 @@ export function OttStreamPlayerModal({
     player.on("ready", handleReady);
 
     return () => {
+      noteModuleUsagePlayback(false);
       progress.forceFlush();
       player.off("ready", handleReady);
       player.off("play", handlePlay);
@@ -119,6 +130,7 @@ export function OttStreamPlayerModal({
 
   useEffect(() => {
     if (!open) {
+      noteModuleUsagePlayback(false);
       progress.forceFlush();
       startedRef.current = false;
       setLoadError(null);
@@ -171,7 +183,10 @@ export function OttStreamPlayerModal({
                   autoPlay
                   playsInline
                   onContextMenu={(e) => e.preventDefault()}
-                  onPlay={notifyStart}
+                  onPlay={() => {
+                    noteModuleUsagePlayback(true);
+                    notifyStart();
+                  }}
                   onTimeUpdate={progress.onTimeUpdate}
                   onPause={progress.onPause}
                   onEnded={progress.onEnded}

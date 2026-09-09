@@ -23,7 +23,6 @@ import { useTabPressReset } from '@/src/navigation/tab-reset';
 import { LoadingView } from '@/src/components/LoadingView';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
-import { useOttWatchProgress } from '@/src/hooks/useOttWatchProgress';
 import { useHideRoleTabBar } from '@/src/navigation/tabBarVisibility';
 import {
   confirmOttStreamStart,
@@ -179,11 +178,6 @@ export function OttNativeApp({
   const [downloadProgress, setDownloadProgress] = useState<Record<string, DownloadProgressState>>({});
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
   const [streaming, setStreaming] = useState<OttStreamPayload | null>(null);
-  const streamProgress = useOttWatchProgress({
-    audience,
-    contentId: streaming?.contentId,
-    title: streaming?.title,
-  });
   const [searchFocused, setSearchFocused] = useState(false);
   const [productScope, setProductScope] = useState<TeacherProductScope | null>(null);
   const [quotaReady, setQuotaReady] = useState(false);
@@ -214,10 +208,9 @@ export function OttNativeApp({
 
   const closeStreamPlayback = useCallback(() => {
     void restorePortraitAfterPlayback();
-    streamProgress.forceFlush();
     setStreaming(null);
     void fetchOttUsage(audience).then(setUsage);
-  }, [audience, streamProgress.forceFlush]);
+  }, [audience]);
 
   // Tapping the OTT pill in the bottom nav returns to the browse catalog root.
   useTabPressReset(
@@ -1227,9 +1220,9 @@ export function OttNativeApp({
             subtitleUrl={streaming.subtitleUrl}
             screenProtectionEnabled={screenProtectionOn}
             allowCasting
+            audience={audience}
+            contentId={streaming.contentId}
             onClose={closeStreamPlayback}
-            onPlaybackProgress={streamProgress.onTimeUpdate}
-            onPlaybackStopped={() => streamProgress.forceFlush()}
             onPlaybackStarted={() => {
               const contentId = streaming.contentId;
               const title = streaming.title;

@@ -26,8 +26,9 @@ export const MODULE_USAGE_LEASE_SECONDS = 90;
  * starts when the user comes back and is still inside the same module.
  *
  * 2 minutes — short enough that an abandoned tab stops billing quickly, long
- * enough that reading a page or watching a short clip is not cut off (the
- * tracker also treats media playback as activity via visibility + focus).
+ * enough that reading a page is not cut off. While a video or audio player is
+ * actually playing, clients treat that as activity so a hands-off watch is not
+ * split into 2-minute idle sessions.
  */
 export const MODULE_USAGE_IDLE_THRESHOLD_SECONDS = 120;
 

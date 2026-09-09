@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, type AudioMode } from 'expo-audio';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, spacing } from '@/src/theme';
+import { noteModuleUsagePlayback } from '@/src/hooks/use-module-usage-tracker';
 
 type Props = {
   uri: string;
@@ -32,6 +33,11 @@ export function ViswamAudioPlayer({ uri, title, style }: Props) {
   const playing = status.playing;
   const durationMs = (status.duration || 0) * 1000;
   const positionMs = (status.currentTime || 0) * 1000;
+
+  useEffect(() => {
+    noteModuleUsagePlayback(playing);
+    return () => noteModuleUsagePlayback(false);
+  }, [playing]);
 
   const togglePlay = async () => {
     if (!status.isLoaded) return;

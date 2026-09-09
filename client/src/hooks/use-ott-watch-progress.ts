@@ -4,6 +4,7 @@ import {
   type OttProgressAudience,
 } from "@/lib/ott/watch-progress-api";
 import { WatchProgressAccumulator } from "@/lib/ott/watch-progress-accumulator";
+import { noteModuleUsageActivity, noteModuleUsagePlayback } from "@/hooks/use-module-usage-tracker";
 
 import { createWatchSession } from "@/lib/ott/progress-outbox";
 import { ottProgressOwner } from "@/lib/ott/progress-sync";
@@ -53,11 +54,13 @@ export function useOttWatchProgress({ audience, contentId, title, subjectId, pla
     return () => {
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      noteModuleUsagePlayback(false);
       flush();
     };
   }, [accumulator, send]);
 
   const recordTimeUpdate = useCallback((positionSeconds: number, durationSeconds: number) => {
+    noteModuleUsageActivity();
     send(accumulator.recordTimeUpdate(positionSeconds, durationSeconds));
   }, [accumulator, send]);
 
@@ -70,16 +73,22 @@ export function useOttWatchProgress({ audience, contentId, title, subjectId, pla
     recordTimeUpdate(video.currentTime || 0, video.duration || 0);
   }, [recordTimeUpdate]);
 
+  const onPlay = useCallback(() => {
+    noteModuleUsagePlayback(true);
+  }, []);
+
   const onPause = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
     const video = e.currentTarget;
+    noteModuleUsagePlayback(false);
     forceFlush(video.currentTime || 0, video.duration || 0);
   }, [forceFlush]);
 
   const onEnded = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
     const video = e.currentTarget;
     const duration = video.duration || 0;
+    noteModuleUsagePlayback(false);
     forceFlush(duration, duration);
   }, [forceFlush]);
 
-  return { onTimeUpdate, onPause, onEnded, recordTimeUpdate, forceFlush };
+  return { onTimeUpdate, onPlay, onPause, onEnded, recordTimeUpdate, forceFlush };
 }

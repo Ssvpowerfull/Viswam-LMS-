@@ -19,6 +19,41 @@ def _clusters(values, tolerance):
     return [float(np.median(g)) for g in groups if len(g) >= 4]
 
 
+def _pick_lattice_axis(centres, values, radii, pitch, nominal, count=10):
+    """Choose the `count` consecutive cluster centres that form the printed lattice.
+
+    The handwritten digits in the boxes above the grid are round enough for
+    HoughCircles to return them as an extra row whenever the warp leaves the
+    block a little low in the search window, and a roll such as 0002607001
+    has six of them. Requiring exactly ten clusters then discarded the whole
+    read, and the sheet came back with no roll at all (measured on gallery
+    photos where the sheet fills only part of the frame). Keep every
+    pitch-consistent window of `count` clusters and take the one with the
+    most circle support, breaking ties toward the template's own positions:
+    a printed ring row carries ~10 circles, a row of handwriting far fewer.
+    Only circles the size of the printed rings count as support, so a row of
+    large or uneven handwritten loops cannot outvote a printed row.
+    """
+    if len(centres) < count:
+        return None
+    values = np.asarray(values, dtype=float)
+    radii = np.asarray(radii, dtype=float)
+    nominal = np.asarray(nominal, dtype=float)
+    ring = float(np.median(radii)) if len(radii) else 0.0
+    values = values[np.abs(radii - ring) <= ring * .35] if ring > 0 else values
+    best = None
+    for start in range(0, len(centres) - count + 1):
+        window = np.asarray(centres[start:start + count], dtype=float)
+        if not np.all(np.abs(np.diff(window) / pitch - 1) < .18):
+            continue
+        support = int(np.sum(np.min(np.abs(values[:, None] - window[None, :]), axis=1) <= pitch * .35))
+        drift = float(np.mean(np.abs(window - nominal)))
+        key = (support, -drift)
+        if best is None or key > best[0]:
+            best = (key, [float(v) for v in window])
+    return best[1] if best else None
+
+
 def locate_roll_grid(bgr, template, vote_threshold=14):
     gray = ink_emphasis_gray(bgr)
     h, w = gray.shape
@@ -39,11 +74,9 @@ def locate_roll_grid(bgr, template, vote_threshold=14):
     circles = circles[0]
     circles[:, 0] += x0
     circles[:, 1] += y0
-    xs = _clusters(circles[:, 0], px * .28)
-    ys = _clusters(circles[:, 1], py * .28)
-    if len(xs) != 10 or len(ys) != 10:
-        return None
-    if not (np.all(np.abs(np.diff(xs) / px - 1) < .18) and np.all(np.abs(np.diff(ys) / py - 1) < .18)):
+    xs = _pick_lattice_axis(_clusters(circles[:, 0], px * .28), circles[:, 0], circles[:, 2], px, points[:, :, 0].mean(axis=1))
+    ys = _pick_lattice_axis(_clusters(circles[:, 1], py * .28), circles[:, 1], circles[:, 2], py, points[:, :, 1].mean(axis=0))
+    if xs is None or ys is None:
         return None
     indices, observed = [], []
     for x, y, r in circles:

@@ -190,7 +190,7 @@ export const MODULE_USAGE_DEFAULTS = {
   leaseSeconds: 90,
   /**
    * Centralized idle policy — no pointer / keyboard / touch / scroll / focus
-   * activity for this long pauses tracking. Mirrors
+   * / media-playback activity for this long pauses tracking. Mirrors
    * `MODULE_USAGE_IDLE_THRESHOLD_SECONDS` in `backend/constants/moduleUsage.js`.
    */
   idleThresholdSeconds: 120,

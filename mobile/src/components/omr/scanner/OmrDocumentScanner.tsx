@@ -32,10 +32,12 @@ export type OmrQueueJob = {
   discarded?: boolean;
   error?: string;
   sheetNumber: number;
+  rollNumber?: string;
 };
 
 export type OmrQueueActions = {
   discardByUri: (uri: string) => void;
+  forgetByUris: (uris: string[]) => void;
 };
 
 type Props = {
@@ -98,6 +100,7 @@ export function OmrDocumentScanner({
           discarded: job.discarded,
           error: job.error,
           sheetNumber: job.discarded ? 0 : sheetNumber,
+          rollNumber: job.result?.rollNumber,
         };
       }),
     );
@@ -111,6 +114,9 @@ export function OmrDocumentScanner({
     onBindQueueActions({
       discardByUri: (uri: string) => {
         void batch.discardByUri(uri).catch((e) => setCaptureNotice(String(e)));
+      },
+      forgetByUris: (uris: string[]) => {
+        void batch.forgetByUris(uris).catch((e) => setCaptureNotice(String(e)));
       },
     });
     return () => onBindQueueActions(null);
@@ -135,12 +141,33 @@ export function OmrDocumentScanner({
   }, [batch, queueSig, onScanned]);
   useEffect(() => {
     if (!visible || !batch) return;
+    const alreadySubmitted = new Set(
+      (existingScannedRolls || []).map((roll) => String(roll || '').trim().toUpperCase()).filter(Boolean),
+    );
     for (const job of batch.jobs) {
-      if (!job.discarded && job.delivered && job.result) {
-        onScanned(job.result, job.uri);
-      }
+      if (job.discarded || !job.delivered || !job.result) continue;
+      const roll = String(job.result.rollNumber || '').trim().toUpperCase();
+      if (roll && alreadySubmitted.has(roll)) continue;
+      onScanned(job.result, job.uri);
     }
-  }, [batch, visible, queueSig, onScanned]);
+  }, [batch, visible, queueSig, onScanned, existingScannedRolls]);
+  useEffect(() => {
+    if (!batch || !existingScannedRolls?.length) return;
+    const submitted = new Set(
+      existingScannedRolls.map((roll) => String(roll || '').trim().toUpperCase()).filter(Boolean),
+    );
+    const stillWorking = new Set(
+      (capturedRollNumbers || []).map((roll) => String(roll || '').trim().toUpperCase()).filter(Boolean),
+    );
+    const uris = batch.jobs
+      .filter((job) => {
+        if (job.discarded) return false;
+        const roll = String(job.result?.rollNumber || '').trim().toUpperCase();
+        return Boolean(roll && submitted.has(roll) && !stillWorking.has(roll));
+      })
+      .map((job) => job.uri);
+    if (uris.length) void batch.forgetByUris(uris).catch((e) => setCaptureNotice(String(e)));
+  }, [batch, capturedRollNumbers, existingScannedRolls, queueSig]);
   const insets = useSafeAreaInsets();
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const [cameraReady, setCameraReady] = useState(false);

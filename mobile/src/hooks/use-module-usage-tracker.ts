@@ -72,6 +72,9 @@ class ModuleUsageController {
 
   private authenticated = false;
 
+  /** True while a video/audio player reports it is actually playing. */
+  private mediaPlaying = false;
+
   private unsubscribers: Array<() => void> = [];
 
   attach(): void {
@@ -143,6 +146,19 @@ class ModuleUsageController {
     if (wasIdle) void this.sync();
   };
 
+  /**
+   * Video/audio playback is active use. Without this, a hands-off watch is
+   * cut after the idle threshold (~2 min) and credited as a short session.
+   */
+  setMediaPlaying(playing: boolean): void {
+    const wasPlaying = this.mediaPlaying;
+    this.mediaPlaying = playing;
+    this.lastActivityAt = Date.now();
+    this.lastActivityWriteAt = this.lastActivityAt;
+    this.armIdleTimer();
+    if (playing && (!wasPlaying || !this.session)) void this.sync();
+  }
+
   private onAppState = (state: AppStateStatus): void => {
     if (state === 'active') {
       this.appActive = true;
@@ -150,6 +166,9 @@ class ModuleUsageController {
       void this.sync();
       return;
     }
+    // iOS fires `inactive` during landscape video, fullscreen, and Control
+    // Center. That is still foreground usage — only leave when backgrounded.
+    if (state !== 'background') return;
     this.appActive = false;
     void this.stop('hidden');
   };
@@ -184,6 +203,7 @@ class ModuleUsageController {
   };
 
   private isIdle(now = Date.now()): boolean {
+    if (this.mediaPlaying) return false;
     return now - this.lastActivityAt >= this.config.idleThresholdSeconds * 1000;
   }
 
@@ -381,6 +401,11 @@ function getController(): ModuleUsageController {
 
 export function noteModuleUsageActivity(): void {
   getController().onActivity();
+}
+
+/** Keep the current module session alive for the duration of media playback. */
+export function noteModuleUsagePlayback(playing: boolean): void {
+  getController().setMediaPlaying(playing);
 }
 
 /**

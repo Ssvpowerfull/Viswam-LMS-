@@ -284,7 +284,10 @@ export function TeacherOmrScannerScreen() {
   const [assessmentsLoading, setAssessmentsLoading] = useState(false);
   const [sheets, setSheets] = useState<CapturedSheet[]>([]);
   const [queueJobs, setQueueJobs] = useState<OmrQueueJob[]>([]);
-  const discardByUriRef = useRef<(uri: string) => void>(() => {});
+  const queueActionsRef = useRef<OmrQueueActions>({
+    discardByUri: () => {},
+    forgetByUris: () => {},
+  });
   const handleQueueChange = useCallback((jobs: OmrQueueJob[]) => {
     setQueueJobs((prev) => {
       const nextSig = jobs
@@ -297,7 +300,17 @@ export function TeacherOmrScannerScreen() {
     });
   }, []);
   const bindQueueActions = useCallback((actions: OmrQueueActions | null) => {
-    discardByUriRef.current = actions?.discardByUri || (() => {});
+    queueActionsRef.current = {
+      discardByUri: actions?.discardByUri || (() => {}),
+      forgetByUris: actions?.forgetByUris || (() => {}),
+    };
+  }, []);
+  const forgetSubmittedUris = useCallback((uris: string[]) => {
+    const unique = [...new Set(uris.filter(Boolean))];
+    if (!unique.length) return;
+    const drop = new Set(unique);
+    setQueueJobs((prev) => prev.filter((job) => !drop.has(job.uri)));
+    queueActionsRef.current.forgetByUris(unique);
   }, []);
   /** Rolls already submitted for this assessment at this school (hard-block duplicates). */
   const [existingScannedRolls, setExistingScannedRolls] = useState<string[]>([]);
@@ -367,6 +380,7 @@ export function TeacherOmrScannerScreen() {
     setClassNumber(null);
     setProductCode(null);
     setExistingScannedRolls([]);
+    setQueueJobs([]);
     setStep('program');
   }, []);
 
@@ -529,6 +543,7 @@ export function TeacherOmrScannerScreen() {
   }, [assessmentId, section]);
 
   useEffect(() => {
+    setExistingScannedRolls([]);
     void refreshExistingScannedRolls();
   }, [refreshExistingScannedRolls]);
 
@@ -1125,23 +1140,28 @@ export function TeacherOmrScannerScreen() {
   const removeSheet = (id: string) => {
     const sheet = sheets.find((s) => s.id === id);
     setSheets((prev) => prev.filter((s) => s.id !== id));
-    if (sheet?.uri) discardByUriRef.current(sheet.uri);
+    if (sheet?.uri) queueActionsRef.current.discardByUri(sheet.uri);
   };
 
   const removeQueueJob = (uri: string) => {
     setSheets((prev) => prev.filter((s) => s.uri !== uri));
-    discardByUriRef.current(uri);
+    queueActionsRef.current.discardByUri(uri);
   };
 
   const capturedListRows = useMemo((): CapturedListRow[] => {
     const rows: CapturedListRow[] = [];
     const queueUris = new Set<string>();
+    const submittedRolls = new Set(existingScannedRolls);
     let sheetNumber = 0;
     for (const job of queueJobs) {
       if (job.discarded) continue;
+      const ready = sheets.find((sheet) => sheet.uri === job.uri);
+      const roll = String(job.rollNumber || '').trim().toUpperCase();
+      // Submitted sheets stay in the device journal until forget runs; never
+      // show them as "100% saved" cards when this exam already has that roll.
+      if (!ready && roll && submittedRolls.has(roll) && (job.delivered || job.progress >= 100)) continue;
       queueUris.add(job.uri);
       sheetNumber += 1;
-      const ready = sheets.find((sheet) => sheet.uri === job.uri);
       if (ready) {
         rows.push({ key: ready.id, kind: 'ready', sheetNumber, sheet: ready });
         continue;
@@ -1159,7 +1179,7 @@ export function TeacherOmrScannerScreen() {
       rows.push({ key: sheet.id, kind: 'ready', sheetNumber, sheet });
     }
     return rows;
-  }, [queueJobs, sheets]);
+  }, [existingScannedRolls, queueJobs, sheets]);
 
   const readySheetCount = sheets.length;
   const scanningCount = capturedListRows.filter((row) => row.kind === 'processing').length;
@@ -1297,6 +1317,7 @@ export function TeacherOmrScannerScreen() {
               .filter(Boolean),
           ]),
         ]);
+        forgetSubmittedUris(working.map((s) => s.uri));
       };
 
       // Clear the list and camera before the native alert, otherwise the
@@ -1352,10 +1373,12 @@ export function TeacherOmrScannerScreen() {
             .map((s) => String(s.rollNumber || '').trim().toUpperCase())
             .filter(Boolean),
         );
+        const uploaded = working.filter((s) => doneRolls.has(s.rollNumber.trim().toUpperCase()));
         setSheets((prev) =>
           prev.filter((s) => !doneRolls.has(s.rollNumber.trim().toUpperCase())),
         );
         setExistingScannedRolls((prev) => [...new Set([...prev, ...doneRolls])]);
+        forgetSubmittedUris(uploaded.map((s) => s.uri));
 
         const remaining = working.filter((s) => !doneRolls.has(s.rollNumber.trim().toUpperCase()));
         const conflicts = remaining.filter((s) => dupRolls.has(s.rollNumber.trim().toUpperCase()));

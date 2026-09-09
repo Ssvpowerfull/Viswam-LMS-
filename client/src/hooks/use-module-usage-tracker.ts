@@ -116,6 +116,12 @@ class ModuleUsageController {
 
   private windowFocused = true;
 
+  /** Native <video>/<audio> currently playing in this document. */
+  private htmlMediaPlaying = false;
+
+  /** Explicit hold from iframe/OTT players that do not bubble HTML5 events. */
+  private playerHold = false;
+
   // ---------------------------------------------------------------- lifecycle
 
   attach(): void {
@@ -152,6 +158,10 @@ class ModuleUsageController {
     ACTIVITY_EVENTS.forEach((event) =>
       window.addEventListener(event, this.onActivity, { passive: true }),
     );
+    document.addEventListener("play", this.onMediaPlay, true);
+    document.addEventListener("playing", this.onMediaPlay, true);
+    document.addEventListener("pause", this.onMediaPause, true);
+    document.addEventListener("ended", this.onMediaPause, true);
     document.addEventListener("visibilitychange", this.onVisibilityChange);
     window.addEventListener("focus", this.onFocus);
     window.addEventListener("blur", this.onBlur);
@@ -182,6 +192,10 @@ class ModuleUsageController {
     this.unsubscribeBus?.();
     this.unsubscribeBus = null;
     ACTIVITY_EVENTS.forEach((event) => window.removeEventListener(event, this.onActivity));
+    document.removeEventListener("play", this.onMediaPlay, true);
+    document.removeEventListener("playing", this.onMediaPlay, true);
+    document.removeEventListener("pause", this.onMediaPause, true);
+    document.removeEventListener("ended", this.onMediaPause, true);
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
     window.removeEventListener("focus", this.onFocus);
     window.removeEventListener("blur", this.onBlur);
@@ -206,6 +220,45 @@ class ModuleUsageController {
     if (wasIdle || !this.session) void this.sync();
   };
 
+  /**
+   * Video/audio playback is active use. Iframe players (Bunny, YouTube) never
+   * bubble HTML5 events, so callers must also invoke `noteModuleUsagePlayback`.
+   * HTML5 document pause must not clear that iframe hold.
+   */
+  setMediaPlaying(playing: boolean): void {
+    const was = this.isMediaActive();
+    this.playerHold = playing;
+    this.lastActivityAt = Date.now();
+    this.lastActivityWriteAt = this.lastActivityAt;
+    this.windowFocused = true;
+    this.armIdleTimer();
+    if (this.isMediaActive() && (!was || !this.session)) void this.sync();
+  }
+
+  pingActivity(): void {
+    this.onActivity();
+  }
+
+  private isMediaActive(): boolean {
+    return this.htmlMediaPlaying || this.playerHold;
+  }
+
+  private onMediaPlay = (): void => {
+    const was = this.isMediaActive();
+    this.htmlMediaPlaying = true;
+    this.lastActivityAt = Date.now();
+    this.lastActivityWriteAt = this.lastActivityAt;
+    this.windowFocused = true;
+    this.armIdleTimer();
+    if (!was || !this.session) void this.sync();
+  };
+
+  private onMediaPause = (): void => {
+    this.htmlMediaPlaying = isHtmlMediaPlaying();
+    this.lastActivityAt = Date.now();
+    this.armIdleTimer();
+  };
+
   private onVisibilityChange = (): void => {
     if (typeof document === "undefined") return;
     if (document.visibilityState === "hidden") {
@@ -226,6 +279,8 @@ class ModuleUsageController {
     // Electron fires blur for DevTools, the title bar, and native menus while
     // the app is still on screen. Pause only when the document is actually hidden.
     if (isDesktopApp()) return;
+    // Bunny/YouTube iframes steal window focus while the tab stays visible.
+    if (this.isMediaActive() || isPlayerElementFocused()) return;
     this.windowFocused = false;
     void this.stop("hidden");
   };
@@ -302,6 +357,7 @@ class ModuleUsageController {
   // --------------------------------------------------------------- internals
 
   private isIdle(now = Date.now()): boolean {
+    if (this.isMediaActive()) return false;
     return now - this.lastActivityAt >= this.config.idleThresholdSeconds * 1000;
   }
 
@@ -314,7 +370,7 @@ class ModuleUsageController {
     if (!this.desiredModuleId) return false;
     if (!hasAuthToken()) return false;
     if (document.visibilityState !== "visible") return false;
-    if (!isDesktopApp() && !this.windowFocused) return false;
+    if (!isDesktopApp() && !this.windowFocused && !this.isMediaActive()) return false;
     if (this.isIdle()) return false;
     if (this.standbyModuleId === this.desiredModuleId) return false;
     return true;
@@ -554,6 +610,52 @@ let controller: ModuleUsageController | null = null;
 function getController(): ModuleUsageController {
   if (!controller) controller = new ModuleUsageController();
   return controller;
+}
+
+function isHtmlMediaPlaying(): boolean {
+  if (typeof document === "undefined") return false;
+  const nodes = document.querySelectorAll("video, audio");
+  for (const node of nodes) {
+    if (
+      node instanceof HTMLMediaElement &&
+      !node.paused &&
+      !node.ended &&
+      node.readyState > 1
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isPlayerElementFocused(): boolean {
+  if (typeof document === "undefined") return false;
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "IFRAME" || tag === "VIDEO" || tag === "AUDIO";
+}
+
+/** Keep the current module session alive for the duration of media playback. */
+export function noteModuleUsagePlayback(playing: boolean): void {
+  getController().setMediaPlaying(playing);
+}
+
+/** Throttled pointer-equivalent ping; used by players that only emit timeupdate. */
+export function noteModuleUsageActivity(): void {
+  getController().pingActivity();
+}
+
+/**
+ * YouTube/Bunny iframes never bubble HTML5 play events. Call while a dedicated
+ * iframe player is open so hands-off watching is still counted on web/desktop.
+ */
+export function useModuleUsageIframePlayback(active: boolean): void {
+  useEffect(() => {
+    if (!active) return;
+    noteModuleUsagePlayback(true);
+    return () => noteModuleUsagePlayback(false);
+  }, [active]);
 }
 
 /**

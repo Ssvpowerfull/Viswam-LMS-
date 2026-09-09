@@ -48,11 +48,20 @@ export function useBatchSession(assessmentId?: string, section?: string) {
             await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
             const nextFiles = { ...jobFiles };
             const obsolete: string[] = [];
+            const liveIds = new Set(snapshot.jobs.map(job => job.captureId));
             for (const job of dirty) {
               const uri = `${directory}${job.captureId}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`;
               await FileSystem.writeAsStringAsync(uri, JSON.stringify(job));
               if (nextFiles[job.captureId]) obsolete.push(nextFiles[job.captureId]);
               nextFiles[job.captureId] = uri;
+            }
+            for (const [captureId, uri] of Object.entries(nextFiles)) {
+              if (liveIds.has(captureId)) continue;
+              obsolete.push(uri);
+              delete nextFiles[captureId];
+              const dropped = lastSaved.get(captureId);
+              if (dropped?.uri) obsolete.push(dropped.uri);
+              lastSaved.delete(captureId);
             }
             await AsyncStorage.setItem(key, JSON.stringify({ sessionId: snapshot.sessionId, jobFiles: nextFiles }));
             jobFiles = nextFiles;

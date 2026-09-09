@@ -27,6 +27,7 @@ import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-ori
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 import { SubtitleOverlay, useSubtitleCues, useSubtitlePreference } from './SubtitleOverlay';
 import { useOttWatchProgress } from '@/src/hooks/useOttWatchProgress';
+import { noteModuleUsagePlayback } from '@/src/hooks/use-module-usage-tracker';
 import type { OttProgressAudience } from '@/src/lib/ott-api';
 
 /** When window is still portrait, OttLandscapeStage rotates — skip notch padding that crops the frame. */
@@ -130,6 +131,7 @@ export function OttOfflineVideoPlayer({
 
   useEffect(() => {
     return () => {
+      noteModuleUsagePlayback(false);
       if (recoverResetTimerRef.current) clearTimeout(recoverResetTimerRef.current);
     };
   }, []);
@@ -294,6 +296,7 @@ export function OttOfflineVideoPlayer({
             }}
             onPlayingChange={(playing) => {
               setIsPlaying(playing);
+              noteModuleUsagePlayback(playing);
               if (playing) {
                 playbackEngagedRef.current = true;
                 void ensureLandscapePlayback();
@@ -304,6 +307,7 @@ export function OttOfflineVideoPlayer({
             onPlayToEnd={() => {
               setEnded(true);
               setIsPlaying(false);
+              noteModuleUsagePlayback(false);
               progress.forceFlush();
             }}
             onTimeUpdate={(position, duration) => {

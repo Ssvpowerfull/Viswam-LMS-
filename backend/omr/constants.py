@@ -80,13 +80,13 @@ MOTION_BLUR_ERROR = (
 # Aliases kept so detect-live keeps working while process uses the tuned scan().
 DOC_MIN_AREA_FRACTION = 0.10
 DOC_MAX_AREA_FRACTION = 0.97
-LIVE_MIN_FILL_FRACTION = 0.35
-LIVE_MIN_BLUR_VARIANCE = 28.0
-LIVE_MIN_BRIGHTNESS = 60.0
-LIVE_MAX_BRIGHTNESS = 248.0
+LIVE_MIN_FILL_FRACTION = 0.18
+LIVE_MIN_BLUR_VARIANCE = 6.0
+LIVE_MIN_BRIGHTNESS = 45.0
+LIVE_MAX_BRIGHTNESS = 252.0
 # White paper naturally contains large saturated regions. Reject global
 # washout here; template evidence rejects local loss of printed content.
-LIVE_MAX_GLARE_FRACTION = 0.90
+LIVE_MAX_GLARE_FRACTION = 0.95
 LIVE_READY_STABILITY_TICKS = 2
 FULL_MIN_BLUR_VARIANCE = 30.0
 FULL_MIN_BRIGHTNESS = 60.0

@@ -224,8 +224,8 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
       if (!cameraRef.current) return undefined;
       if (opts?.fast) {
         const fast = await cameraRef.current.takePictureAsync({
-          quality: 0.3,
-          skipProcessing: false,
+          quality: 0.45,
+          skipProcessing: true,
           shutterSound: false,
         });
         if (!fast?.uri) return undefined;
@@ -253,9 +253,8 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
       return undefined;
     }
 
-    // Live-detect stills are stopped by the caller; give AF a moment to lock
-    // on the sheet before the OMR still (reduces soft/blurry bubble samples).
-    await new Promise((r) => setTimeout(r, 420));
+    // Live-detect stills are stopped by the caller; brief settle before the OMR still.
+    await new Promise((r) => setTimeout(r, 120));
     if (!cameraRef.current) return undefined;
 
     const shot = await cameraRef.current.takePictureAsync({

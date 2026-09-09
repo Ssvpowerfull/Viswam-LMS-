@@ -55,16 +55,18 @@ class DocumentDetector:
     def detect(self, bgr: np.ndarray) -> Detection:
         """Full-resolution pass — used right after a still is captured (or a
         gallery photo is uploaded), before perspective correction."""
-        return self._run(bgr, FULL_WORK_WIDTH)
+        return self._run(bgr, FULL_WORK_WIDTH, allow_edge_touch=False)
 
     def detect_live(self, bgr: np.ndarray) -> Detection:
         """Cheap pass for the live camera loop, called several times a
         second while the teacher frames the sheet."""
-        return self._run(bgr, LIVE_WORK_WIDTH)
+        # Phone framing often fills the preview; rejecting edge-touching
+        # sheets made live detect hang for minutes on "show all four edges".
+        return self._run(bgr, LIVE_WORK_WIDTH, allow_edge_touch=True)
 
     # -- internals ---------------------------------------------------
 
-    def _run(self, bgr: np.ndarray, work_width: int) -> Detection:
+    def _run(self, bgr: np.ndarray, work_width: int, *, allow_edge_touch: bool = False) -> Detection:
         h, w = bgr.shape[:2]
         if w <= 0 or h <= 0:
             return Detection(None, 0.0, 0, 0.0, reason='no-document')
@@ -75,7 +77,7 @@ class DocumentDetector:
             if scale < 1.0
             else bgr
         )
-        quad, confidence, partial_points = self._find_quad(work)
+        quad, confidence, partial_points = self._find_quad(work, allow_edge_touch=allow_edge_touch)
 
         if quad is not None:
             if scale < 1.0:
@@ -87,7 +89,7 @@ class DocumentDetector:
             return Detection(None, 0.0, min(partial_points, 3), 0.0, reason='partial-corners')
         return Detection(None, 0.0, 0, 0.0, reason='no-document')
 
-    def _find_quad(self, bgr: np.ndarray) -> tuple[Quad | None, float, int]:
+    def _find_quad(self, bgr: np.ndarray, *, allow_edge_touch: bool = False) -> tuple[Quad | None, float, int]:
         h, w = bgr.shape[:2]
         gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
         blurred = cv2.GaussianBlur(gray, (5, 5), 0)
@@ -126,24 +128,34 @@ class DocumentDetector:
                 best_partial_points = max(best_partial_points, 3)
                 continue
             # A clipped sheet can still form a convincing rectangle. Require
-            # visible background around every edge before calling it complete.
-            margin = max(3, min(w, h) * 0.015)
-            if (quad[:, 0].min() <= margin or quad[:, 1].min() <= margin
-                    or quad[:, 0].max() >= w - margin or quad[:, 1].max() >= h - margin):
-                best_partial_points = max(best_partial_points, 3)
-                continue
+            # visible background around every edge before calling it complete —
+            # except live framing, where filling the preview is normal.
+            if not allow_edge_touch:
+                margin = max(3, min(w, h) * 0.015)
+                if (quad[:, 0].min() <= margin or quad[:, 1].min() <= margin
+                        or quad[:, 0].max() >= w - margin or quad[:, 1].max() >= h - margin):
+                    best_partial_points = max(best_partial_points, 3)
+                    continue
             if not is_roughly_rectangular(quad):
                 best_partial_points = max(best_partial_points, 3)
                 continue
             lengths = [float(np.linalg.norm(quad[(i + 1) % 4] - quad[i])) for i in range(4)]
             # Interior angles alone miss severe foreshortening on a tall
             # trapezoid. Tiny far-edge bubbles cannot be recovered by a warp.
-            if any(max(lengths[i], lengths[i + 2]) / max(1.0, min(lengths[i], lengths[i + 2])) > 1.6
+            max_aspect = 1.85 if allow_edge_touch else 1.6
+            if any(max(lengths[i], lengths[i + 2]) / max(1.0, min(lengths[i], lengths[i + 2])) > max_aspect
                    for i in (0, 1)):
                 best_partial_points = max(best_partial_points, 3)
                 continue
 
-            score = area_frac
+            # Prefer bright page-like regions over dark desks / diagonal clutter.
+            mask = np.zeros((h, w), dtype=np.uint8)
+            cv2.fillConvexPoly(mask, np.round(quad).astype(np.int32), 255)
+            mean_bright = float(cv2.mean(gray, mask=mask)[0])
+            if mean_bright < (95.0 if allow_edge_touch else 70.0):
+                best_partial_points = max(best_partial_points, 3)
+                continue
+            score = area_frac * (0.35 + 0.65 * (mean_bright / 255.0))
             if score > best_score:
                 best_score = score
                 best_quad = quad

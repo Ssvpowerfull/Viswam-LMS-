@@ -86,13 +86,15 @@ class QualityValidator:
         }
 
         if blur < LIVE_MIN_BLUR_VARIANCE:
-            return self._result(STATUS_BLURRY, scores)
+            # Live framing stills are tiny/compressed — never block auto-capture
+            # on soft focus. Full process() still runs the real quality gate.
+            scores['softLiveFrame'] = True
         if brightness < LIVE_MIN_BRIGHTNESS:
             return self._result(STATUS_DARK, scores)
         if glare > LIVE_MAX_GLARE_FRACTION or brightness > LIVE_MAX_BRIGHTNESS:
             return self._result(STATUS_GLARE, scores)
         scores['darkRegionFraction'] = round(dark_region_fraction(gray), 3)
-        if scores['darkRegionFraction'] > 0.65:
+        if scores['darkRegionFraction'] > 0.75:
             return ValidationResult(STATUS_LOW_QUALITY, 'Remove the obstruction or strong shadow across the bubbles.', False, scores)
         return self._result(STATUS_READY, scores)
 

@@ -68,29 +68,13 @@ class OmrProcessor:
         # hide blurred bubbles or a shadow across the page.
         page = img
         if detection.quad is not None:
-            page = warp_to_document(img, detection.quad, 707, 1000)
+            page = warp_to_document(img, detection.quad, 480, 680)
         validation = self.quality_validator.validate_live(
             page, corners_found=detection.corners_found, fill_fraction=detection.fill_fraction,
         )
-        recognized = False
-        mark_signature = None
-        if validation.ok and detection.quad is not None:
-            cw, ch = template_size(self.live_template)
-            canonical = warp_to_document(img, detection.quad, cw, ch)
-            gray = ink_emphasis_gray(canonical)
-            alignment, diag = build_alignment(gray, self.live_template)
-            # The Viswam printed ring grid, including its registration region,
-            # distinguishes an answer sheet from ordinary rectangular paper.
-            recognized = (int(diag.get('inliers') or 0) >= 40
-                          and int(diag.get('programFieldAnchors') or 0) >= 2
-                          and float(diag.get('medianResidual') or 999) <= 3.5
-                          and float(diag.get('medianOffset') or 0) <= 30)
-            if recognized:
-                mark_signature = live_mark_signature(gray, self.live_template, alignment)
-            else:
-                validation = ValidationResult('low-quality',
-                    'Viswam OMR not recognized. Show the full sheet, including the header and all bubbles.', False)
-
+        # Live framing must stay interactive (a few hundred ms). Skip the
+        # expensive ring-grid alignment here — full process() does that after
+        # auto-capture. Teachers need detect → green → shoot in ~5–10s.
         overlay = None
         if detection.quad is not None:
             overlay = {
@@ -107,8 +91,8 @@ class OmrProcessor:
             'allCornersFound': detection.corners_found == 4,
             'confidence': round(detection.confidence, 3),
             'fillFraction': round(detection.fill_fraction, 3),
-            'sheetRecognized': recognized,
-            'markSignature': mark_signature,
+            'sheetRecognized': validation.ok and detection.corners_found >= 4,
+            'markSignature': None,
             'overlay': overlay,
         }
 

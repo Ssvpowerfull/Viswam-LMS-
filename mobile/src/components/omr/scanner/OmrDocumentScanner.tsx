@@ -12,7 +12,7 @@ import { CAMERA_ZOOM, useCameraEngine } from './CameraEngine';
 import { useBatchSession } from './useBatchSession';
 import { useLiveDetectionLoop } from './useLiveDetectionLoop';
 import { evaluateReadiness, isDocumentTooSmall, useAutoCaptureEngine } from './AutoCaptureEngine';
-import { liveMessage, MOVE_CLOSER_TEXT, networkErrorMessage } from './QualityValidator';
+import { MOVE_CLOSER_TEXT, networkErrorMessage } from './QualityValidator';
 import { CaptureOverlay } from './CaptureOverlay';
 import { CorrectedSheetPreview } from './CorrectedSheetPreview';
 import { ManualCornerEditor } from './ManualCornerEditor';
@@ -283,17 +283,36 @@ export function OmrDocumentScanner({
   const reviewing = state.phase === 'review-capture';
   const manualAdjusting = state.phase === 'manual-adjust';
   const tooSmall = isDocumentTooSmall(tick?.fillFraction ?? null);
-  const liveText = tick ? (tick.status === 'error' ? networkErrorMessage(tick.message) : tooSmall ? MOVE_CLOSER_TEXT : tick.message || liveMessage(tick.status)) : null;
+  const paperFound = Boolean(
+    tick &&
+      evaluateReadiness(tick).documentVisible &&
+      tick.overlay?.documentQuad?.length === 4,
+  );
+  const liveText = tick
+    ? tick.status === 'error'
+      ? networkErrorMessage(tick.message)
+      : tooSmall
+        ? MOVE_CLOSER_TEXT
+        : null
+    : null;
   const activeJob = batch?.jobs.find((job) => !job.discarded && !job.delivered && !['FAILED'].includes(job.state));
   const activeSheetNumber = batch
     ? batch.jobs.filter((job) => !job.discarded).findIndex((job) => job === activeJob) + 1
     : 0;
   const capturedCount = batch?.jobs.filter((job) => !job.discarded).length || 0;
-  const statusText = busy ? 'Saving sheet…'
-    : activeJob ? `Sheet ${activeSheetNumber || capturedCount} · Scanning ${Math.max(0, Math.min(100, Number(activeJob.progress) || 0))}%`
-    : capturedAt ? `Sheet ${capturedCount} saved · Scanning…`
-    : batchError || captureNotice || (ready ? 'Auto capture · Hold steady'
-    : autoCapture.waitingForRemoval ? 'Ready for next sheet · Replace the paper' : liveText || 'Auto scan · Place OMR sheet');
+  const statusText = busy
+    ? 'Saving sheet…'
+    : activeJob
+      ? `Sheet ${activeSheetNumber || capturedCount} · ${Math.max(0, Math.min(100, Number(activeJob.progress) || 0))}%`
+      : capturedAt
+        ? 'Got it — next sheet'
+        : batchError ||
+          captureNotice ||
+          (ready
+            ? 'Capturing now…'
+            : autoCapture.waitingForRemoval
+              ? 'Lift sheet, place the next one'
+              : liveText || (paperFound ? 'Sheet locked — capturing…' : 'Point camera at the OMR sheet'));
 
   let body = null;
   if (!permission) {
@@ -329,9 +348,8 @@ export function OmrDocumentScanner({
         {state.phase === 'idle' ? (
           <CaptureOverlay
             overlay={tick?.overlay}
-            allCornersFound={Boolean(tick?.allCornersFound)}
-            confidence={tick?.confidence}
             ready={ready}
+            found={paperFound}
           />
         ) : null}
         </View>
@@ -413,8 +431,12 @@ export function OmrDocumentScanner({
               </Pressable>
             </View>
 
-            <View style={[styles.status, ready && styles.statusReady]} accessibilityLiveRegion="polite">
-              <Ionicons name={ready ? 'checkmark-circle' : 'scan-outline'} size={20} color={ready ? '#5EEAD4' : '#fff'} />
+            <View style={[styles.status, ready && styles.statusReady, paperFound && !ready && styles.statusFound]} accessibilityLiveRegion="polite">
+              {detectionEnabled && !ready && !busy ? (
+                <ActivityIndicator color="#4ADE80" size="small" />
+              ) : (
+                <Ionicons name={ready ? 'checkmark-circle' : 'scan-outline'} size={20} color={ready || paperFound ? '#4ADE80' : '#fff'} />
+              )}
               <Text style={styles.statusText}>{statusText}</Text>
             </View>
             <View style={styles.spacer} pointerEvents="none" />
@@ -422,7 +444,7 @@ export function OmrDocumentScanner({
 
             <View style={styles.footer}>
               <ScannerFooter
-                ready={detectionEnabled}
+                ready={detectionEnabled && !capturing}
                 canAdjust={Boolean(state.photoUri)}
                 onImportImage={() => void importSheet('image')}
                 onImportFile={() => void importSheet('file')}
@@ -471,7 +493,8 @@ const styles = StyleSheet.create({
   captureTitle: { color: '#fff', fontSize: 26, fontWeight: '800' },
   captureNext: { color: '#BBF7D0', fontSize: 18, fontWeight: '600' },
   status: { marginHorizontal: 24, marginTop: 12, padding: 14, borderRadius: 24, backgroundColor: 'rgba(8,14,28,0.88)', flexDirection: 'row', gap: 10, alignItems: 'center', alignSelf: 'center' },
-  statusReady: { borderWidth: 1, borderColor: '#5EEAD4' },
+  statusReady: { borderWidth: 2, borderColor: '#4ADE80', backgroundColor: 'rgba(5,46,22,0.92)' },
+  statusFound: { borderWidth: 1, borderColor: '#4ADE80' },
   statusText: { color: '#fff', fontSize: 14, fontWeight: '600', flexShrink: 1 },
   root: { flex: 1, backgroundColor: '#050A14' },
   stillCover: { backgroundColor: '#050A14' },

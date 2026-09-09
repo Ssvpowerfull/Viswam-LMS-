@@ -37,7 +37,7 @@ export function useLiveDetectionLoop({ enabled, camera }: { enabled: boolean; ca
         if (stopped) return;
         if (!uri) throw new Error('Camera is not ready. Please wait.');
         controller = new AbortController();
-        deadline = setTimeout(() => controller?.abort(), 10000);
+        deadline = setTimeout(() => controller?.abort(), 4500);
         const result = await detectDocument(uri, controller.signal);
         if (!stopped) setTick(controller.signal.aborted
           ? { ok: false, status: 'error', message: 'Detection timed out. Check your connection; retrying…' }
@@ -47,10 +47,10 @@ export function useLiveDetectionLoop({ enabled, camera }: { enabled: boolean; ca
       } finally {
         clearTimeout(deadline);
         if (uri) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
-        if (!stopped) timer = setTimeout(() => { inFlight = poll(); }, 400);
+        if (!stopped) timer = setTimeout(() => { inFlight = poll(); }, 50);
       }
     };
-    timer = setTimeout(() => { inFlight = poll(); }, 400);
+    timer = setTimeout(() => { inFlight = poll(); }, 0);
     return () => { void halt(); };
   }, [enabled]);
 

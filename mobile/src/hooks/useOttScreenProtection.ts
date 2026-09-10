@@ -1,23 +1,39 @@
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
-import * as ScreenCapture from 'expo-screen-capture';
-import { isExpoGo } from '@/src/lib/viswam-video-playback';
+import Constants from 'expo-constants';
 
 const OTT_CAPTURE_KEY = 'viswam-ott-playback';
 let activeProtectionConsumers = 0;
 
+type ScreenCaptureModule = typeof import('expo-screen-capture');
+
+let screenCaptureModule: ScreenCaptureModule | null | undefined;
+
+/** Lazy-load so a missing native module never crashes app boot / OTT screens. */
+function getScreenCapture(): ScreenCaptureModule | null {
+  if (screenCaptureModule !== undefined) return screenCaptureModule;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    screenCaptureModule = require('expo-screen-capture') as ScreenCaptureModule;
+  } catch {
+    screenCaptureModule = null;
+  }
+  return screenCaptureModule;
+}
+
 function canProtectScreen(): boolean {
   if (Platform.OS === 'web') return false;
   // iOS Expo Go can crash when screen capture protection and video are combined.
-  // Android Expo Go supports FLAG_SECURE, so protection must not be skipped there.
-  return !(Platform.OS === 'ios' && isExpoGo());
+  if (Platform.OS === 'ios' && Constants.appOwnership === 'expo') return false;
+  return getScreenCapture() != null;
 }
 
 async function applyProtection(): Promise<void> {
-  if (!canProtectScreen()) return;
+  const ScreenCapture = getScreenCapture();
+  if (!ScreenCapture || !canProtectScreen()) return;
   try {
     await ScreenCapture.preventScreenCaptureAsync(OTT_CAPTURE_KEY);
-    if (Platform.OS === 'ios') {
+    if (Platform.OS === 'ios' && typeof ScreenCapture.enableAppSwitcherProtectionAsync === 'function') {
       await ScreenCapture.enableAppSwitcherProtectionAsync();
     }
   } catch (error) {
@@ -26,10 +42,11 @@ async function applyProtection(): Promise<void> {
 }
 
 async function removeProtection(): Promise<void> {
-  if (!canProtectScreen()) return;
+  const ScreenCapture = getScreenCapture();
+  if (!ScreenCapture || Platform.OS === 'web') return;
   try {
     await ScreenCapture.allowScreenCaptureAsync(OTT_CAPTURE_KEY);
-    if (Platform.OS === 'ios') {
+    if (Platform.OS === 'ios' && typeof ScreenCapture.disableAppSwitcherProtectionAsync === 'function') {
       await ScreenCapture.disableAppSwitcherProtectionAsync();
     }
   } catch (error) {
@@ -46,7 +63,6 @@ export function useOttScreenProtection(enabled: boolean) {
     void applyProtection();
 
     const appStateSubscription = AppState.addEventListener('change', (state) => {
-      // Reapply FLAG_SECURE after activity/background transitions.
       if (state === 'active' && activeProtectionConsumers > 0) {
         void applyProtection();
       }

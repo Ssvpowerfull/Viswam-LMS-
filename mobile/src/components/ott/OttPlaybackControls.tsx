@@ -43,7 +43,8 @@ function formatTime(totalSeconds: number) {
 }
 
 /**
- * Title + back stay visible while playing. Scrubber / transport auto-hide on tap timeout.
+ * Shared OTT chrome for stream + offline.
+ * Center: single play when paused. Transport (±10, scrubber) lives in the bottom bar only.
  */
 export function OttPlaybackControls({
   title,
@@ -185,12 +186,18 @@ export function OttPlaybackControls({
     showChrome();
   }, [seekToSeconds, showChrome]);
 
+  const skipBy = useCallback(
+    (delta: number) => {
+      seekToSeconds(displayPositionSeconds + delta);
+      showChrome();
+    },
+    [displayPositionSeconds, seekToSeconds, showChrome],
+  );
+
   return (
     <View style={styles.root} pointerEvents="box-none">
       <Pressable style={styles.tapCatcher} onPress={toggleChrome} accessibilityLabel="Toggle controls" />
 
-      {/* Title/back and cast share the scrubber's auto-hide clock (chromeVisible) —
-          same layer, not pinned open. */}
       <VideoPlayerTopChrome title={title} onClose={onClose} compact visible={chromeVisible} />
       {chromeVisible ? topRight : null}
 
@@ -198,59 +205,25 @@ export function OttPlaybackControls({
         style={[styles.layer, !chromeVisible && styles.layerHidden]}
         pointerEvents={chromeVisible ? 'box-none' : 'none'}
       >
-        <View style={styles.centerWrap} pointerEvents="box-none">
-          <View style={styles.centerRow}>
-            <Pressable
-              onPress={() => {
-                seekToSeconds(displayPositionSeconds - 10);
-                showChrome();
-              }}
-              style={({ pressed }) => [styles.skipBtn, pressed && styles.centerBtnPressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Rewind 10 seconds"
-            >
-              <Ionicons name="play-back" size={28} color="#fff" />
-              <Text style={styles.skipLabel}>10</Text>
-            </Pressable>
-
+        {/* Only a single center play when paused — no ±10 trio covering the video. */}
+        {!playing ? (
+          <View style={styles.centerWrap} pointerEvents="box-none">
             <Pressable
               onPress={() => {
                 onTogglePlay();
                 showChrome();
               }}
-              style={({ pressed }) => [styles.centerBtn, pressed && styles.centerBtnPressed]}
+              style={({ pressed }) => [styles.centerPlay, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={playing ? 'Pause' : 'Play'}
+              accessibilityLabel="Play"
             >
-              <Ionicons
-                name={playing ? 'pause' : 'play'}
-                size={42}
-                color="#fff"
-                style={!playing ? styles.playIconOffset : undefined}
-              />
-            </Pressable>
-
-            <Pressable
-              onPress={() => {
-                if (durationSeconds <= 0) {
-                  showChrome();
-                  return;
-                }
-                seekToSeconds(displayPositionSeconds + 10);
-                showChrome();
-              }}
-              style={({ pressed }) => [styles.skipBtn, pressed && styles.centerBtnPressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Forward 10 seconds"
-            >
-              <Ionicons name="play-forward" size={28} color="#fff" />
-              <Text style={styles.skipLabel}>10</Text>
+              <Ionicons name="play" size={36} color="#fff" style={styles.playIconOffset} />
             </Pressable>
           </View>
-        </View>
+        ) : null}
 
         <View
-          style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 10) + 8 }]}
+          style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 8) + 6 }]}
           pointerEvents="box-none"
         >
           <View style={styles.bottomRow}>
@@ -259,12 +232,23 @@ export function OttPlaybackControls({
                 onTogglePlay();
                 showChrome();
               }}
-              hitSlop={12}
-              style={styles.playBtn}
+              hitSlop={10}
+              style={styles.iconBtn}
               accessibilityRole="button"
               accessibilityLabel={playing ? 'Pause' : 'Play'}
             >
-              <Ionicons name={playing ? 'pause' : 'play'} size={26} color="#fff" />
+              <Ionicons name={playing ? 'pause' : 'play'} size={22} color="#fff" />
+            </Pressable>
+
+            <Pressable
+              onPress={() => skipBy(-10)}
+              hitSlop={10}
+              style={styles.iconBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Rewind 10 seconds"
+            >
+              <Ionicons name="play-back" size={18} color="#fff" />
+              <Text style={styles.skipBadge}>10</Text>
             </Pressable>
 
             <Text style={styles.time}>{formatTime(displayPositionSeconds)}</Text>
@@ -280,8 +264,6 @@ export function OttPlaybackControls({
               onResponderMove={onScrubMove}
               onResponderRelease={onScrubEnd}
               onResponderTerminate={onScrubEnd}
-              // Keep the gesture once it starts - handing the responder to an ancestor
-              // mid-drag commits the seek at whatever point the drag died at.
               onResponderTerminationRequest={() => false}
             >
               <View style={styles.track} pointerEvents="none">
@@ -293,12 +275,24 @@ export function OttPlaybackControls({
               />
             </View>
 
-            <Text style={styles.time}>
-              -
-              {formatTime(
-                durationSeconds > 0 ? Math.max(0, durationSeconds - displayPositionSeconds) : 0,
-              )}
-            </Text>
+            <Text style={styles.time}>{formatTime(durationSeconds)}</Text>
+
+            <Pressable
+              onPress={() => {
+                if (durationSeconds <= 0) {
+                  showChrome();
+                  return;
+                }
+                skipBy(10);
+              }}
+              hitSlop={10}
+              style={styles.iconBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Forward 10 seconds"
+            >
+              <Ionicons name="play-forward" size={18} color="#fff" />
+              <Text style={styles.skipBadge}>10</Text>
+            </Pressable>
 
             {subtitlesAvailable && onToggleSubtitles ? (
               <Pressable
@@ -306,7 +300,7 @@ export function OttPlaybackControls({
                   onToggleSubtitles();
                   showChrome();
                 }}
-                hitSlop={12}
+                hitSlop={10}
                 style={[styles.ccBtn, subtitlesEnabled && styles.ccBtnOn]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: subtitlesEnabled }}
@@ -345,79 +339,61 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 3,
   },
-  centerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 28,
-  },
-  skipBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
-  },
-  skipLabel: {
-    position: 'absolute',
-    bottom: 8,
-    color: '#fff',
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  centerBtn: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+  centerPlay: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(0, 0, 0, 0.55)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.28)',
   },
-  centerBtnPressed: {
-    opacity: 0.85,
+  pressed: {
+    opacity: 0.88,
     transform: [{ scale: 0.96 }],
   },
   playIconOffset: {
-    marginLeft: 4,
+    marginLeft: 3,
   },
   bottom: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    paddingHorizontal: 14,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    paddingTop: 12,
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    backgroundColor: 'rgba(0,0,0,0.55)',
   },
   bottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 6,
   },
-  playBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  iconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  skipBadge: {
+    position: 'absolute',
+    bottom: 4,
+    color: '#fff',
+    fontSize: 8,
+    fontWeight: '800',
   },
   time: {
     color: '#fff',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
-    minWidth: 36,
+    minWidth: 34,
     fontVariant: ['tabular-nums'],
   },
   ccBtn: {
-    minWidth: 40,
-    height: 30,
-    paddingHorizontal: 8,
-    borderRadius: 8,
+    minWidth: 34,
+    height: 26,
+    paddingHorizontal: 6,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
@@ -430,9 +406,9 @@ const styles = StyleSheet.create({
   },
   ccText: {
     color: '#fff',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   ccTextOn: {
     color: '#111',
@@ -443,7 +419,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   track: {
-    height: 4,
+    height: 3,
     borderRadius: 2,
     backgroundColor: 'rgba(255,255,255,0.28)',
     overflow: 'hidden',
@@ -455,11 +431,11 @@ const styles = StyleSheet.create({
   },
   thumb: {
     position: 'absolute',
-    marginLeft: -6,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
+    marginLeft: -5,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     backgroundColor: '#E11D48',
-    top: 8,
+    top: 9,
   },
 });

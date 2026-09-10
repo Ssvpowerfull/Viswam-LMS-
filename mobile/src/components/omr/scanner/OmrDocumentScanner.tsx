@@ -79,7 +79,7 @@ export function OmrDocumentScanner({
   }, [capturedAt]);
   const committing = useRef(new Set<string>());
   const queueSig = batch?.jobs
-    .map((job) => `${job.captureId}:${job.state}:${job.progress}:${job.stage}:${job.delivered ? 1 : 0}:${job.discarded ? 1 : 0}:${job.error || ''}`)
+    .map((job) => `${job.captureId}:${job.state}:${job.progress}:${job.stage}:${job.delivered ? 1 : 0}:${job.discarded ? 1 : 0}:${job.result ? 1 : 0}:${job.error || ''}`)
     .join('|') || '';
   useEffect(() => {
     if (!onQueueChange || !batch) {
@@ -125,12 +125,12 @@ export function OmrDocumentScanner({
     if (!batch) return;
     for (const job of batch.jobs) {
       if (job.discarded || job.delivered || !job.result || committing.current.has(job.captureId)) continue;
-      // Always push successful reads into the Captured batch. Teachers review
-      // roll/answers there — no separate Queue / Needs-review screen.
+      // Push finished reads into Captured even when roll is unclear or the
+      // corrected crop is missing — otherwise the list spins at 100% forever.
       const canDeliver =
-        (job.state === 'COMPLETED' || job.state === 'NEEDS_REVIEW' || job.state === 'FAILED') &&
-        job.result.ok &&
-        Boolean(job.result.correctedImageUrl);
+        job.state === 'COMPLETED' ||
+        job.state === 'NEEDS_REVIEW' ||
+        (job.state === 'FAILED' && Boolean(job.result.answers || job.result.correctedImageUrl));
       if (!canDeliver) continue;
       committing.current.add(job.captureId);
       void batch

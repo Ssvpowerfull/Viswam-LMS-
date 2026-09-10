@@ -87,17 +87,43 @@ export class BatchSession {
       })();
     }
   }
+  /** Still poll finished jobs that never got a result payload (so soft-deliver can run). */
+  private needsPoll(job: CapturedJob) {
+    if (!job.id || job.discarded) return false;
+    if (!terminalJob(job)) return true;
+    return !job.delivered && !job.result && ['COMPLETED', 'NEEDS_REVIEW'].includes(job.state);
+  }
   async poll() {
-    if (this.polling || !this.jobs.some(j => j.id && !j.discarded && !terminalJob(j))) return;
+    if (this.polling || !this.jobs.some((j) => this.needsPoll(j))) return;
     this.polling = true;
     try {
       const remote = await this.deps.poll(
         this.sessionId,
-        this.jobs.filter(job => job.id && !job.discarded && !terminalJob(job)).slice(0, 200).map(job => job.id),
+        this.jobs.filter((job) => this.needsPoll(job)).slice(0, 200).map((job) => job.id),
       );
       for (const update of remote) {
-        const local = this.jobs.find(j => j.captureId === update.captureId);
-        if (local && !local.discarded && !terminalJob(local)) Object.assign(local, update);
+        const local = this.jobs.find((j) => j.captureId === update.captureId);
+        if (!local || local.discarded) continue;
+        // Client-only fields must survive server envelopes.
+        const { delivered, discarded, uri, manualQuad } = local;
+        if (!terminalJob(local) || (!local.delivered && !local.result)) {
+          Object.assign(local, update);
+          local.delivered = delivered;
+          local.discarded = discarded;
+          local.uri = uri;
+          local.manualQuad = manualQuad;
+        }
+        if (
+          !local.delivered &&
+          !local.result &&
+          (local.state === 'COMPLETED' || local.state === 'NEEDS_REVIEW') &&
+          (Number(local.progress) || 0) >= 100
+        ) {
+          local.state = 'FAILED';
+          local.error =
+            local.error || 'Scan finished but no readable result was returned. Remove and rescan.';
+          local.stage = 'Could not open in Captured';
+        }
       }
       this.error = '';
       await this.changed();
@@ -116,6 +142,16 @@ export class BatchSession {
     if (job.state === 'NEEDS_REVIEW' && job.error === reason) return;
     job.state = 'NEEDS_REVIEW';
     job.error = reason;
+    await this.changed();
+  }
+  /** Unblock Captured when the server says finished but sent no result. */
+  async markFailed(job: CapturedJob, error: string) {
+    if (job.discarded || job.delivered) return;
+    if (job.state === 'FAILED' && job.error === error) return;
+    job.state = 'FAILED';
+    job.error = error;
+    job.progress = Math.max(job.progress || 0, 100);
+    job.stage = 'Could not open in Captured';
     await this.changed();
   }
   async discard(job: CapturedJob) {
@@ -139,10 +175,14 @@ export class BatchSession {
     await this.changed();
   }
   async deliver(job: CapturedJob, commit: (result: OmrScanResult, uri: string) => void) {
-    if (job.discarded || job.delivered || !job.result?.ok || !job.result.correctedImageUrl) return;
+    // Soft-deliver any finished read into Captured — unclear roll / missing
+    // corrected URL must not leave the list stuck at "100% saved" forever.
+    if (job.discarded || job.delivered || !job.result) return;
     commit(job.result, job.uri);
     job.delivered = true;
     if (job.result.manuallyVerified) { job.state = 'COMPLETED'; job.stage = 'Manually reviewed and added to batch'; }
+    else if (job.state === 'NEEDS_REVIEW') job.stage = 'Added to Captured — check roll and answers';
+    else if (!job.stage || job.progress >= 100) job.stage = 'Added to Captured';
     await this.changed();
   }
 }

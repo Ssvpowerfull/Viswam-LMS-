@@ -32,6 +32,8 @@ export type CaptureReadiness = {
 
 export function hasValidQuad(tick: OmrLiveDetectionResult): boolean {
   const quad = tick.overlay?.documentQuad;
+  // Live detect allows edge-touching pages (sheet filling the preview).
+  // Rejecting coords near 0/1 blocked auto-capture while the green overlay still drew.
   return Boolean(
     Array.isArray(quad) &&
       quad.length === 4 &&
@@ -39,7 +41,7 @@ export function hasValidQuad(tick: OmrLiveDetectionResult): boolean {
         (p) =>
           Array.isArray(p) &&
           p.length === 2 &&
-          p.every((n) => Number.isFinite(n) && n > 0.002 && n < 0.998),
+          p.every((n) => Number.isFinite(n) && n >= 0 && n <= 1),
       ),
   );
 }
@@ -86,6 +88,8 @@ export function evaluateReadiness(tick: OmrLiveDetectionResult): CaptureReadines
     tick.ok === true &&
     status !== 'error' &&
     status !== 'no-document' &&
+    status !== 'partial-corners' &&
+    status !== 'low-quality' &&
     hasValidQuad(tick) &&
     quadLooksLikePage(tick) &&
     (corners >= 3 || allCornersFound || status === 'ready') &&

@@ -291,10 +291,10 @@ export function TeacherOmrScannerScreen() {
   const handleQueueChange = useCallback((jobs: OmrQueueJob[]) => {
     setQueueJobs((prev) => {
       const nextSig = jobs
-        .map((j) => `${j.captureId}:${j.state}:${j.progress}:${j.stage}:${j.delivered ? 1 : 0}:${j.discarded ? 1 : 0}`)
+        .map((j) => `${j.captureId}:${j.state}:${j.progress}:${j.stage}:${j.delivered ? 1 : 0}:${j.discarded ? 1 : 0}:${j.error || ''}`)
         .join('|');
       const prevSig = prev
-        .map((j) => `${j.captureId}:${j.state}:${j.progress}:${j.stage}:${j.delivered ? 1 : 0}:${j.discarded ? 1 : 0}`)
+        .map((j) => `${j.captureId}:${j.state}:${j.progress}:${j.stage}:${j.delivered ? 1 : 0}:${j.discarded ? 1 : 0}:${j.error || ''}`)
         .join('|');
       return nextSig === prevSig ? prev : jobs;
     });
@@ -1170,7 +1170,7 @@ export function TeacherOmrScannerScreen() {
         rows.push({ key: job.captureId, kind: 'failed', sheetNumber, job });
         continue;
       }
-      // NEEDS_REVIEW still auto-delivers into the batch — show as saving % until ready.
+      // NEEDS_REVIEW / COMPLETED soft-deliver into Captured — show % until ready.
       rows.push({ key: job.captureId, kind: 'processing', sheetNumber, job });
     }
     for (const sheet of sheets) {
@@ -1740,14 +1740,22 @@ export function TeacherOmrScannerScreen() {
                           Number(row.job.progress) || (row.kind === 'failed' ? 100 : 0),
                         ),
                       );
+                      const finishing =
+                        row.kind === 'processing' &&
+                        pct >= 100 &&
+                        ['COMPLETED', 'NEEDS_REVIEW'].includes(row.job.state);
                       const title =
                         row.kind === 'failed'
                           ? `Sheet ${row.sheetNumber} · Failed`
-                          : `Sheet ${row.sheetNumber} · ${pct}% saved`;
+                          : finishing
+                            ? `Sheet ${row.sheetNumber} · Opening…`
+                            : `Sheet ${row.sheetNumber} · ${pct}% saved`;
                       const subtitle =
                         row.kind === 'failed'
                           ? row.job.error || row.job.stage || 'Processing failed — remove and rescan'
-                          : row.job.stage || 'Saving & reading OMR…';
+                          : finishing
+                            ? 'Almost done — adding to Captured'
+                            : row.job.stage || 'Saving & reading OMR…';
                       return (
                         <View style={styles.sheetBlock}>
                           <View style={styles.sheetRow}>
@@ -1763,12 +1771,14 @@ export function TeacherOmrScannerScreen() {
                                     <View style={[styles.progressFill, { width: `${pct}%` }]} />
                                   </View>
                                   <Text style={[styles.sheetSub, { fontWeight: '700', color: colors.accent }]}>
-                                    {pct}%
+                                    {finishing ? 'Done' : `${pct}%`}
                                   </Text>
-                                  <ActivityIndicator
-                                    style={{ alignSelf: 'flex-start', marginTop: 2 }}
-                                    color={colors.accent}
-                                  />
+                                  {!finishing ? (
+                                    <ActivityIndicator
+                                      style={{ alignSelf: 'flex-start', marginTop: 2 }}
+                                      color={colors.accent}
+                                    />
+                                  ) : null}
                                 </>
                               ) : null}
                             </View>

@@ -177,7 +177,7 @@ export default ({ config }: ConfigContext) => ({
   extra: {
     router: {},
     eas: {
-      projectId: 'a7076fdd-3725-4bea-a5ca-9a3d718f4c06',
+      projectId: 'a2dd0fd0-9a12-4f1e-9daf-039d9aada1b5',
     },
     productionUrls: PRODUCTION_URLS,
   },

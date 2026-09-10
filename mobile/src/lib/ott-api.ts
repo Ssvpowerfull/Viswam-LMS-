@@ -804,8 +804,13 @@ export async function postOttWatchProgress(
   if (!path) return;
   const owner = capturedOwner === undefined ? await ottProgressOwner() : capturedOwner;
   if (owner && payload.watchSessionId && payload.sessionWatchSeconds !== undefined && payload.watchedAt) {
-    await ottProgressOutbox.enqueue({ owner, audience, payload: payload as import('./ott/progress-outbox').QueuedWatch['payload'] });
-    return;
+    try {
+      await ottProgressOutbox.enqueue({ owner, audience, payload: payload as import('./ott/progress-outbox').QueuedWatch['payload'] });
+      return;
+    } catch (error) {
+      // AsyncStorage unavailable: still deliver this heartbeat directly.
+      console.warn('OTT watch outbox unavailable; sending directly:', error);
+    }
   }
   await apiFetch(path, {
     method: 'POST',

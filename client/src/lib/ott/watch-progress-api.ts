@@ -25,8 +25,13 @@ export async function postOttWatchProgress(
 ): Promise<boolean> {
   if (!audience || !payload.contentId) return false;
   if (owner && payload.watchSessionId && payload.sessionWatchSeconds !== undefined && payload.watchedAt) {
-    await ottProgressOutbox.enqueue({ owner, audience, payload: payload as import("./progress-outbox").QueuedWatch["payload"] });
-    return true;
+    try {
+      await ottProgressOutbox.enqueue({ owner, audience, payload: payload as import("./progress-outbox").QueuedWatch["payload"] });
+      return true;
+    } catch (error) {
+      // Storage unavailable (private mode, quota): still deliver this heartbeat directly.
+      console.warn("OTT watch outbox unavailable; sending directly:", error);
+    }
   }
   try {
     const res = await apiFetch(`/api/${audience}/ott/progress`, {

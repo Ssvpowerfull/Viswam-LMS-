@@ -2,16 +2,23 @@ import mongoose from 'mongoose';
 import Progress from '../models/OttWatchProgress.js';
 import Daily from '../models/OttDailyActivity.js';
 
-/** Cumulative session/day receipts make offline retries and lost responses safe. */
+/**
+ * Cumulative session/day receipts make offline retries and lost responses safe.
+ * Returns null (caller falls back to the plain delta write) instead of throwing:
+ * a rejected heartbeat would sit at the head of the client's offline outbox and
+ * block every later snapshot, so watch time must never be refused outright.
+ */
 export function parseWatchSession(payload, now = new Date()) {
   if (!payload.watchSessionId) return null;
   const seconds = Number(payload.sessionWatchSeconds);
-  const watchedAt = new Date(payload.watchedAt || now);
-  if (!/^[a-zA-Z0-9-]{10,100}$/.test(payload.watchSessionId) ||
-      !Number.isFinite(seconds) || seconds < 0 || seconds > 172800 ||
-      !Number.isFinite(watchedAt.getTime()) || watchedAt.getTime() > now.getTime() + 300000) {
-    throw Object.assign(new Error('Invalid watch session'), { status: 400 });
+  if (!/^[a-zA-Z0-9-]{10,100}$/.test(String(payload.watchSessionId)) ||
+      !Number.isFinite(seconds) || seconds < 0 || seconds > 172800) {
+    return null;
   }
+  let watchedAt = new Date(payload.watchedAt || now);
+  // Device clocks drift; a future timestamp is clamped to server time rather than rejected.
+  if (!Number.isFinite(watchedAt.getTime())) watchedAt = new Date(now);
+  if (watchedAt.getTime() > now.getTime()) watchedAt = new Date(now);
   const dayKey = watchedAt.toISOString().slice(0, 10);
   return { seconds, watchedAt, dayKey, monthKey: dayKey.slice(0, 7), key: `${payload.contentId}-${payload.watchSessionId}-${dayKey}` };
 }

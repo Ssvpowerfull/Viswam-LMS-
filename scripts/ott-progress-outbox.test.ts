@@ -49,3 +49,17 @@ test('cumulative watch receipts reset at the UTC day boundary', () => {
   assert.equal(receipt(30, new Date('2026-07-01T00:00:15Z')).sessionWatchSeconds, 30);
   assert.equal(receipt(15, new Date('2026-07-01T00:00:30Z')).sessionWatchSeconds, 45);
 });
+
+for (const [name, Outbox] of [['web', WatchProgressOutbox], ['mobile', MobileOutbox]] as const) {
+  test(`${name}: one snapshot the server keeps refusing does not block the others`, async () => {
+    let stored: QueuedWatch[] = [];
+    const received: string[] = [];
+    const outbox = new Outbox({ read: async () => structuredClone(stored), write: async (rows) => { stored = structuredClone(rows); }, owner: async () => 'a',
+      send: async (entry) => { if (entry.payload.contentId === 'broken') return false; received.push(entry.payload.contentId); return true; } });
+    const entry = (contentId: string): QueuedWatch => ({ owner: 'a', audience: 'teacher', payload: { contentId, positionSeconds: 30, durationSeconds: 3000, watchSessionId: `session-${contentId}`, sessionWatchSeconds: 30, watchedAt: '2026-06-22T10:00:00Z' } });
+    stored = [entry('broken'), entry('first'), entry('second')];
+    await outbox.flush();
+    assert.deepEqual(received, ['first', 'second']);
+    assert.deepEqual(stored.map((row) => row.payload.contentId), ['broken']);
+  });
+}

@@ -63,11 +63,19 @@ export class WatchProgressOutbox {
   }
 
   private async drain() {
+    // A snapshot that keeps failing must not block the ones queued behind it:
+    // each pass skips keys that already failed, and stops once nothing is left to try.
+    const failed = new Set<string>();
     while (true) {
       const owner = await this.io.owner();
       if (!owner) return;
-      const entry = await this.change(async (entries) => entries.find((value) => value.owner === owner));
-      if (!entry || !(await this.io.send(entry))) return;
+      const entry = await this.change(async (entries) =>
+        entries.find((value) => value.owner === owner && !failed.has(key(value))));
+      if (!entry) return;
+      if (!(await this.io.send(entry))) {
+        failed.add(key(entry));
+        continue;
+      }
       await this.change(async (entries) => {
         await this.io.write(entries.filter((value) => key(value) !== key(entry) ||
           value.payload.sessionWatchSeconds !== entry.payload.sessionWatchSeconds ||

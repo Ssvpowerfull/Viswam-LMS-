@@ -102,18 +102,16 @@ export function OttStreamPlayerModal({
       progress.forceFlush();
     };
 
-    const handleReady = () => {
-      player.on("play", handlePlay);
-      player.on("timeupdate", handleTimeUpdate);
-      player.on("pause", handlePause);
-      player.on("ended", handleEnded);
-    };
-    player.on("ready", handleReady);
+    // Subscribe right away: player.js queues listeners until the embed reports
+    // ready, so nothing depends on the `ready` callback itself firing.
+    player.on("play", handlePlay);
+    player.on("timeupdate", handleTimeUpdate);
+    player.on("pause", handlePause);
+    player.on("ended", handleEnded);
 
     return () => {
       noteModuleUsagePlayback(false);
       progress.forceFlush();
-      player.off("ready", handleReady);
       player.off("play", handlePlay);
       player.off("timeupdate", handleTimeUpdate);
       player.off("pause", handlePause);

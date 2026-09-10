@@ -26,6 +26,7 @@ import { getToken } from '@/src/lib/api';
 import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-orientation';
 import { pickCastMediaUrl } from '@/src/lib/ott-cast-media';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
+import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 import { useOttWatchProgress } from '@/src/hooks/useOttWatchProgress';
 import { noteModuleUsagePlayback } from '@/src/hooks/use-module-usage-tracker';
 import type { OttProgressAudience } from '@/src/lib/ott-api';

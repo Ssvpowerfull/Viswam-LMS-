@@ -1,0 +1,986 @@
+{
+  "schema": "openai.presentation.layout/v4",
+  "unit": "px",
+  "slide": {
+    "aid": "sl/jzkkx5",
+    "id": "jzkkx5",
+    "slide": 7,
+    "layoutId": "11c9197c-93e2-4a49-b94e-0c0a9c216bc3",
+    "layoutName": "Title Slide",
+    "layoutType": "title",
+    "masterLayoutId": "22051e3d-7b10-4e97-a749-2daa71c0f016",
+    "masterLayoutName": "Master",
+    "backgroundColor": "#F7F4EE",
+    "frame": {
+      "left": 0,
+      "top": 0,
+      "width": 1280,
+      "height": 720
+    }
+  },
+  "theme": {
+    "colorSchemeName": "ChatGPT",
+    "colors": {
+      "accent1": "#156082",
+      "accent2": "#E97132",
+      "accent3": "#196B24",
+      "accent4": "#0F9ED5",
+      "accent5": "#A02B93",
+      "accent6": "#4EA72E",
+      "bg1": "#FFFFFF",
+      "bg2": "#000000",
+      "tx1": "#1F1F1F",
+      "tx2": "#FFFFFF",
+      "dk1": "#000000",
+      "lt1": "#FFFFFF",
+      "dk2": "#0E2841",
+      "lt2": "#E8E8E8",
+      "hlink": "#467886",
+      "folHlink": "#96607D"
+    },
+    "typefaces": [
+      "+mn-lt"
+    ]
+  },
+  "inheritedLayers": [
+    {
+      "scope": "layout",
+      "id": "11c9197c-93e2-4a49-b94e-0c0a9c216bc3",
+      "name": "Title Slide",
+      "type": "title",
+      "parentLayoutId": "22051e3d-7b10-4e97-a749-2daa71c0f016",
+      "elements": []
+    },
+    {
+      "scope": "master",
+      "id": "22051e3d-7b10-4e97-a749-2daa71c0f016",
+      "name": "Master",
+      "type": "master",
+      "elements": []
+    }
+  ],
+  "elements": [
+    {
+      "order": 1,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/pwbm98zq",
+      "id": "1",
+      "bbox": [
+        72,
+        42,
+        420,
+        24
+      ],
+      "geometry": "rect",
+      "text": "THE PROPOSAL",
+      "textPreview": "THE PROPOSAL",
+      "resolvedFontSize": 13,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 13,
+        "typeface": "+mn-lt",
+        "color": "#B56F43",
+        "bold": true,
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "THE PROPOSAL"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "THE PROPOSAL",
+          "resolvedTextStyle": {
+            "fontSize": 13,
+            "color": "#B56F43",
+            "bold": true,
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "THE PROPOSAL",
+              "fontSize": 13,
+              "color": "#B56F43",
+              "bold": true,
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 2,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/2tk3etgz",
+      "id": "2",
+      "bbox": [
+        72,
+        76,
+        1080,
+        64
+      ],
+      "geometry": "rect",
+      "text": "Let’s Build This Together",
+      "textPreview": "Let’s Build This Together",
+      "resolvedFontSize": 40,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 40,
+        "typeface": "+mn-lt",
+        "color": "#252726",
+        "bold": true,
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Let’s Build This Together"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Let’s Build This Together",
+          "resolvedTextStyle": {
+            "fontSize": 40,
+            "color": "#252726",
+            "bold": true,
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "Let’s Build This Together",
+              "fontSize": 40,
+              "color": "#252726",
+              "bold": true,
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 3,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/nut47yhk",
+      "id": "3",
+      "bbox": [
+        1160,
+        45,
+        48,
+        24
+      ],
+      "geometry": "rect",
+      "text": "07",
+      "textPreview": "07",
+      "resolvedFontSize": 13,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 13,
+        "typeface": "+mn-lt",
+        "color": "#6E706C",
+        "bold": true,
+        "alignment": "right",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "07"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "07",
+          "resolvedTextStyle": {
+            "fontSize": 13,
+            "color": "#6E706C",
+            "bold": true,
+            "alignment": "right"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "07",
+              "fontSize": 13,
+              "color": "#6E706C",
+              "bold": true,
+              "alignment": "right"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 4,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/0r2lc3y9",
+      "id": "4",
+      "bbox": [
+        72,
+        674,
+        1136,
+        1
+      ],
+      "geometry": "rect",
+      "fillColor": "#D8D3CA",
+      "lineColor": "#D8D3CA",
+      "lineWidth": 1
+    },
+    {
+      "order": 5,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/1sbm5ozu",
+      "id": "5",
+      "bbox": [
+        72,
+        682,
+        500,
+        18
+      ],
+      "geometry": "rect",
+      "text": "AMENITY FORGE  /  PARTNERSHIP PROPOSAL",
+      "textPreview": "AMENITY FORGE  /  PARTNERSHIP PROPOSAL",
+      "resolvedFontSize": 10,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 10,
+        "typeface": "+mn-lt",
+        "color": "#6E706C",
+        "bold": true,
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "AMENITY FORGE  /  PARTNERSHIP PROPOSAL"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "AMENITY FORGE  /  PARTNERSHIP PROPOSAL",
+          "resolvedTextStyle": {
+            "fontSize": 10,
+            "color": "#6E706C",
+            "bold": true,
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "AMENITY FORGE  /  PARTNERSHIP PROPOSAL",
+              "fontSize": 10,
+              "color": "#6E706C",
+              "bold": true,
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 6,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/epk3atg3",
+      "id": "6",
+      "bbox": [
+        72,
+        192,
+        330,
+        5
+      ],
+      "geometry": "rect",
+      "fillColor": "#252726",
+      "lineColor": "#252726",
+      "lineWidth": 1
+    },
+    {
+      "order": 7,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/fqt43yho",
+      "id": "7",
+      "bbox": [
+        72,
+        220,
+        330,
+        48
+      ],
+      "geometry": "rect",
+      "text": "INVESTORS",
+      "textPreview": "INVESTORS",
+      "resolvedFontSize": 20,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 20,
+        "typeface": "+mn-lt",
+        "color": "#252726",
+        "bold": true,
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "INVESTORS"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "INVESTORS",
+          "resolvedTextStyle": {
+            "fontSize": 20,
+            "color": "#252726",
+            "bold": true,
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "INVESTORS",
+              "fontSize": 20,
+              "color": "#252726",
+              "bold": true,
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 8,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/knm5onyd",
+      "id": "8",
+      "bbox": [
+        72,
+        282,
+        310,
+        62
+      ],
+      "geometry": "rect",
+      "text": "Capital & financial support",
+      "textPreview": "Capital & financial support",
+      "resolvedFontSize": 18,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 18,
+        "typeface": "+mn-lt",
+        "color": "#6E706C",
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Capital & financial support"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Capital & financial support",
+          "resolvedTextStyle": {
+            "fontSize": 18,
+            "color": "#6E706C",
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "Capital & financial support",
+              "fontSize": 18,
+              "color": "#6E706C",
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 9,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/lofmhsfy",
+      "id": "9",
+      "bbox": [
+        451,
+        192,
+        330,
+        5
+      ],
+      "geometry": "rect",
+      "fillColor": "#B56F43",
+      "lineColor": "#B56F43",
+      "lineWidth": 1
+    },
+    {
+      "order": 10,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/dsfm5gja",
+      "id": "10",
+      "bbox": [
+        451,
+        220,
+        330,
+        48
+      ],
+      "geometry": "rect",
+      "text": "SALES LEADERSHIP PARTNER",
+      "textPreview": "SALES LEADERSHIP PARTNER",
+      "resolvedFontSize": 20,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 20,
+        "typeface": "+mn-lt",
+        "color": "#B56F43",
+        "bold": true,
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "SALES LEADERSHIP PARTNER"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "SALES LEADERSHIP PARTNER",
+          "resolvedTextStyle": {
+            "fontSize": 20,
+            "color": "#B56F43",
+            "bold": true,
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "SALES LEADERSHIP PARTNER",
+              "fontSize": 20,
+              "color": "#B56F43",
+              "bold": true,
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 11,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/crmlcb2p",
+      "id": "11",
+      "bbox": [
+        451,
+        282,
+        310,
+        62
+      ],
+      "geometry": "rect",
+      "text": "Revenue generation & deal closure",
+      "textPreview": "Revenue generation & deal closure",
+      "resolvedFontSize": 18,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 18,
+        "typeface": "+mn-lt",
+        "color": "#6E706C",
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Revenue generation & deal closure"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Revenue generation & deal closure",
+          "resolvedTextStyle": {
+            "fontSize": 18,
+            "color": "#6E706C",
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "Revenue generation & deal closure",
+              "fontSize": 18,
+              "color": "#6E706C",
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 12,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/rqd43q14",
+      "id": "12",
+      "bbox": [
+        830,
+        192,
+        330,
+        5
+      ],
+      "geometry": "rect",
+      "fillColor": "#46685A",
+      "lineColor": "#46685A",
+      "lineWidth": 1
+    },
+    {
+      "order": 13,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/q543alkj",
+      "id": "13",
+      "bbox": [
+        830,
+        220,
+        330,
+        48
+      ],
+      "geometry": "rect",
+      "text": "AMENITY FORGE",
+      "textPreview": "AMENITY FORGE",
+      "resolvedFontSize": 20,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 20,
+        "typeface": "+mn-lt",
+        "color": "#46685A",
+        "bold": true,
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "AMENITY FORGE"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "AMENITY FORGE",
+          "resolvedTextStyle": {
+            "fontSize": 20,
+            "color": "#46685A",
+            "bold": true,
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "AMENITY FORGE",
+              "fontSize": 20,
+              "color": "#46685A",
+              "bold": true,
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 14,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/p4v21gje",
+      "id": "14",
+      "bbox": [
+        830,
+        282,
+        310,
+        62
+      ],
+      "geometry": "rect",
+      "text": "Technology, delivery & execution",
+      "textPreview": "Technology, delivery & execution",
+      "resolvedFontSize": 18,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 18,
+        "typeface": "+mn-lt",
+        "color": "#6E706C",
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Technology, delivery & execution"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Technology, delivery & execution",
+          "resolvedTextStyle": {
+            "fontSize": 18,
+            "color": "#6E706C",
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "Technology, delivery & execution",
+              "fontSize": 18,
+              "color": "#6E706C",
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 15,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/43ml8b2t",
+      "id": "15",
+      "bbox": [
+        72,
+        400,
+        1136,
+        42
+      ],
+      "geometry": "rect",
+      "text": "Three functions. One objective.",
+      "textPreview": "Three functions. One objective.",
+      "resolvedFontSize": 34,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 34,
+        "typeface": "+mn-lt",
+        "color": "#252726",
+        "bold": true,
+        "alignment": "center",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Three functions. One objective."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Three functions. One objective.",
+          "resolvedTextStyle": {
+            "fontSize": 34,
+            "color": "#252726",
+            "bold": true,
+            "alignment": "center"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "Three functions. One objective.",
+              "fontSize": 34,
+              "color": "#252726",
+              "bold": true,
+              "alignment": "center"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 16,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/32dkz618",
+      "id": "16",
+      "bbox": [
+        72,
+        447,
+        1136,
+        42
+      ],
+      "geometry": "rect",
+      "text": "Sustainable, profitable growth.",
+      "textPreview": "Sustainable, profitable growth.",
+      "resolvedFontSize": 34,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 34,
+        "typeface": "+mn-lt",
+        "color": "#B56F43",
+        "bold": true,
+        "alignment": "center",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Sustainable, profitable growth."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Sustainable, profitable growth.",
+          "resolvedTextStyle": {
+            "fontSize": 34,
+            "color": "#B56F43",
+            "bold": true,
+            "alignment": "center"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "Sustainable, profitable growth.",
+              "fontSize": 34,
+              "color": "#B56F43",
+              "bold": true,
+              "alignment": "center"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 17,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/214361kn",
+      "id": "17",
+      "bbox": [
+        155,
+        532,
+        970,
+        82
+      ],
+      "geometry": "roundRect",
+      "fillColor": "#252726",
+      "lineColor": "#252726",
+      "lineWidth": 1
+    },
+    {
+      "order": 18,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/90zmd0ji",
+      "id": "18",
+      "bbox": [
+        190,
+        548,
+        900,
+        48
+      ],
+      "geometry": "rect",
+      "text": "If you bring the opportunity and help close it, you participate directly in the profit it creates.",
+      "textPreview": "If you bring the opportunity and help close it, you participate directly in the profit it creates.",
+      "resolvedFontSize": 21,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 21,
+        "typeface": "+mn-lt",
+        "color": "#FFFDF9",
+        "bold": true,
+        "alignment": "center",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "If you bring the opportunity and help close it, you participate directly in the profit it creates."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "If you bring the opportunity and help close it, you participate directly in the profit it creates.",
+          "resolvedTextStyle": {
+            "fontSize": 21,
+            "color": "#FFFDF9",
+            "bold": true,
+            "alignment": "center"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "If you bring the opportunity and help close it, you participate directly in the profit it creates.",
+              "fontSize": 21,
+              "color": "#FFFDF9",
+              "bold": true,
+              "alignment": "center"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    }
+  ],
+  "composeRuns": []
+}

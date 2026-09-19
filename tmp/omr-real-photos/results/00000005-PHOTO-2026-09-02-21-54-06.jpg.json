@@ -1,0 +1,35 @@
+{
+  "name": "00000005-PHOTO-2026-09-02-21-54-06.jpg",
+  "detection": {
+    "ok": true,
+    "status": "partial-corners",
+    "message": "Show all four edges. Keep the phone parallel to the sheet.",
+    "cornersFound": 3,
+    "allCornersFound": false,
+    "confidence": 0,
+    "fillFraction": 0,
+    "sheetRecognized": false,
+    "overlay": null,
+    "id": 4
+  },
+  "result": {
+    "ok": false,
+    "status": "low-quality",
+    "error": "Invalid or incomplete OMR sheet. Include the header, registration area and all answer bubbles.",
+    "message": "Invalid or incomplete OMR sheet. Include the header, registration area and all answer bubbles.",
+    "id": 2
+  },
+  "events": [
+    {
+      "progress": 15,
+      "stage": "Loading image and template",
+      "ms": 47.099599999999555
+    },
+    {
+      "progress": 20,
+      "stage": "Image loaded; normalizing perspective",
+      "ms": 84.59790000000066
+    }
+  ],
+  "totalMs": 1431.4946999999993
+}

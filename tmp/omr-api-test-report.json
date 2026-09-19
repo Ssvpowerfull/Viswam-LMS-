@@ -1,0 +1,34 @@
+{
+  "captures": 12,
+  "acknowledgementMs": 557.8723000000009,
+  "allResultsMs": 36676.8156,
+  "testTotalMs": 40310.3981,
+  "peakRecognitionJobs": 2,
+  "realProgressObserved": true,
+  "resultStates": [
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW"
+  ],
+  "timings": {
+    "Upload and assessment loaded": 2,
+    "Loading image and template": 10,
+    "Image loaded; normalizing perspective": 220,
+    "Perspective normalized; aligning OMR regions": 1234,
+    "OMR regions aligned; measuring bubbles": 5854,
+    "Bubble measurements complete; interpreting answers": 6145,
+    "Answer interpretation complete": 6663,
+    "Recognition complete; validating student and assessment": 6695,
+    "Validation complete; storing result": 6706,
+    "totalMs": 6709
+  }
+}

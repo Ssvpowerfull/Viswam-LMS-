@@ -1,0 +1,482 @@
+[
+  {
+    "file": "00000002-PHOTO-2026-09-02-21-54-05.jpg",
+    "dims": [
+      1600,
+      717
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 302,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000003-PHOTO-2026-09-02-21-54-06.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "ready",
+    "recognized": true,
+    "liveCorners": 4,
+    "detectMs": 1744,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000004-PHOTO-2026-09-02-21-54-06.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 401,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000005-PHOTO-2026-09-02-21-54-06.jpg",
+    "dims": [
+      1600,
+      717
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 249,
+    "ok": false,
+    "roll": null,
+    "rollComplete": null,
+    "answered": null,
+    "uncertain": 0,
+    "scanConfidence": null,
+    "processMs": 7578,
+    "scanStatus": "low-quality",
+    "error": "Invalid or incomplete OMR sheet. Include the header, registration area and all answer bubbles."
+  },
+  {
+    "file": "00000006-PHOTO-2026-09-02-21-54-07.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "ready",
+    "recognized": true,
+    "liveCorners": 4,
+    "detectMs": 1242,
+    "ok": false,
+    "roll": null,
+    "rollComplete": null,
+    "answered": null,
+    "uncertain": 0,
+    "scanConfidence": null,
+    "processMs": 5104,
+    "scanStatus": "low-quality",
+    "error": "Invalid or incomplete OMR sheet. Include the header, registration area and all answer bubbles."
+  },
+  {
+    "file": "00000007-PHOTO-2026-09-02-21-54-07.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "ready",
+    "recognized": true,
+    "liveCorners": 4,
+    "detectMs": 691,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000008-PHOTO-2026-09-02-21-54-08.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 174,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000009-PHOTO-2026-09-02-21-54-08.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 145,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000010-PHOTO-2026-09-02-21-54-09.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 148,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000011-PHOTO-2026-09-02-21-54-09.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 178,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000012-PHOTO-2026-09-02-21-54-10.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "ready",
+    "recognized": true,
+    "liveCorners": 4,
+    "detectMs": 748,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000013-PHOTO-2026-09-02-21-54-10.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 242,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000014-PHOTO-2026-09-02-21-54-11.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 141,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000015-PHOTO-2026-09-02-21-54-11.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 152,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000016-PHOTO-2026-09-02-21-54-12.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 160,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000017-PHOTO-2026-09-02-21-54-12.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 170,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000018-PHOTO-2026-09-02-21-54-12.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "ready",
+    "recognized": true,
+    "liveCorners": 4,
+    "detectMs": 944,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000019-PHOTO-2026-09-02-21-54-13.jpg",
+    "dims": [
+      1600,
+      717
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 249,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000020-PHOTO-2026-09-02-21-54-13.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 134,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000021-PHOTO-2026-09-02-21-54-13.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 128,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000022-PHOTO-2026-09-02-21-54-14.jpg",
+    "dims": [
+      1600,
+      717
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 107,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000023-PHOTO-2026-09-02-21-54-14.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 194,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000024-PHOTO-2026-09-02-21-54-14.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 168,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000025-PHOTO-2026-09-02-21-54-15.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 159,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000026-PHOTO-2026-09-02-21-54-15.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 142,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000027-PHOTO-2026-09-02-21-54-16.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 161,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000028-PHOTO-2026-09-02-21-54-16.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 168,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000029-PHOTO-2026-09-02-21-54-16.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 126,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000030-PHOTO-2026-09-02-21-54-17.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "partial-corners",
+    "recognized": false,
+    "liveCorners": 3,
+    "detectMs": 160,
+    "ok": false,
+    "roll": null,
+    "rollComplete": null,
+    "answered": null,
+    "uncertain": 0,
+    "scanConfidence": null,
+    "processMs": 5584,
+    "scanStatus": "low-quality",
+    "error": "Invalid or incomplete OMR sheet. Include the header, registration area and all answer bubbles."
+  },
+  {
+    "file": "00000031-PHOTO-2026-09-02-21-54-17.jpg",
+    "dims": [
+      718,
+      1601
+    ],
+    "liveStatus": "ready",
+    "recognized": true,
+    "liveCorners": 4,
+    "detectMs": 908,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  },
+  {
+    "file": "00000032-PHOTO-2026-09-02-21-54-17.jpg",
+    "dims": [
+      1600,
+      717
+    ],
+    "liveStatus": "low-quality",
+    "recognized": false,
+    "liveCorners": 4,
+    "detectMs": 1601,
+    "ok": false,
+    "scanStatus": "timeout",
+    "processMs": 20000,
+    "error": "per-sheet timeout"
+  }
+]

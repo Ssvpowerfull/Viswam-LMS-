@@ -1,0 +1,87 @@
+env: load .env
+env: export EXPO_PUBLIC_ABACUS_API_URL EXPO_PUBLIC_API_URL EXPO_PUBLIC_USE_RN_FETCH EXPO_PUBLIC_WEB_APP_URL
+Starting Metro Bundler
+
+| (node:29664) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:29664) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:29664) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:29664) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:29664) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:29664) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:29664) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:29664) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:29664) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+| (node:29664) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+| (Use `node --trace-warnings ...` to show where the warning was created)
+ WARN  The package E:\Vishwam LMS\mobile\node_modules\react-native contains an invalid package.json configuration. Consider raising this issue with the package maintainer(s).
+Reason: The resolution for "E:\Vishwam LMS\mobile\node_modules\react-native\Libraries\Components\TV\TVEventHandler" defined in "exports" is E:\Vishwam LMS\mobile\node_modules\react-native\Libraries\Components\TV\TVEventHandler.js, however this file does not exist. Falling back to file-based resolution.
+ WARN  The package E:\Vishwam LMS\mobile\node_modules\react-native contains an invalid package.json configuration. Consider raising this issue with the package maintainer(s).
+Reason: The resolution for "E:\Vishwam LMS\mobile\node_modules\react-native\Libraries\Components\TV\TVEventHandler" defined in "exports" is E:\Vishwam LMS\mobile\node_modules\react-native\Libraries\Components\TV\TVEventHandler.js, however this file does not exist. Falling back to file-based resolution.
+ WARN  The package E:\Vishwam LMS\mobile\node_modules\react-native contains an invalid package.json configuration. Consider raising this issue with the package maintainer(s).
+Reason: The resolution for "E:\Vishwam LMS\mobile\node_modules\react-native\Libraries\Components\TV\TVEventHandler" defined in "exports" is E:\Vishwam LMS\mobile\node_modules\react-native\Libraries\Components\TV\TVEventHandler.js, however this file does not exist. Falling back to file-based resolution.
+Android Bundled 69754ms node_modules\expo-router\entry.js (2463 modules)
+
+› Assets (58):
+assets\abacus\a.png (118KB)
+assets\abacus\index-addition.png (112KB)
+assets\abacus\index-earth.png (110KB)
+assets\abacus\index-heaven.png (109KB)
+assets\abacus\thumb-up.png (105KB)
+assets\products\abacus.jpg (214KB)
+assets\products\eel.jpg (64KB)
+assets\products\iit_prime.jpg (65KB)
+assets\products\iit_risers.jpg (62KB)
+assets\products\iit_winners.jpg (71KB)
+assets\products\vedic_math.jpg (280KB)
+assets\skillhour.png (125KB)
+node_modules\@expo-google-fonts\material-symbols\400Regular\MaterialSymbols_400Regular.ttf (964KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\AntDesign.ttf (130KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\Entypo.ttf (66KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\EvilIcons.ttf (13KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\Feather.ttf (56KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\FontAwesome.ttf (166KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\FontAwesome5_Brands.ttf (134KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\FontAwesome5_Regular.ttf (34KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\FontAwesome5_Solid.ttf (203KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\FontAwesome6_Brands.ttf (209KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\FontAwesome6_Regular.ttf (68KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\FontAwesome6_Solid.ttf (424KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\Fontisto.ttf (314KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\Foundation.ttf (57KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\Ionicons.ttf (390KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\MaterialCommunityIcons.ttf (1.3MB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\MaterialIcons.ttf (357KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\Octicons.ttf (69KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\SimpleLineIcons.ttf (54KB)
+node_modules\@expo\vector-icons\build\vendor\react-native-vector-icons\Fonts\Zocial.ttf (26KB)
+node_modules\expo-router\assets\arrow_down.png (9.5KB)
+node_modules\expo-router\assets\arrow_right.xml (307B)
+node_modules\expo-router\assets\checkmark.xml (312B)
+node_modules\expo-router\assets\error.png (469B)
+node_modules\expo-router\assets\file.png (138B)
+node_modules\expo-router\assets\forward.png (188B)
+node_modules\expo-router\assets\pkg.png (364B)
+node_modules\expo-router\assets\react-navigation\elements\back-icon-mask.png (653B)
+node_modules\expo-router\assets\react-navigation\elements\back-icon.png (4 variations | 152B)
+node_modules\expo-router\assets\react-navigation\elements\clear-icon.png (4 variations | 425B)
+node_modules\expo-router\assets\react-navigation\elements\close-icon.png (4 variations | 235B)
+node_modules\expo-router\assets\react-navigation\elements\search-icon.png (4 variations | 599B)
+node_modules\expo-router\assets\sitemap.png (465B)
+node_modules\expo-router\assets\unmatched.png (4.8KB)
+
+› android bundles (1):
+_expo/static/js/android/entry-9cfc4cf5ca661418b1d02feca70278fc.hbc (8.6MB)
+
+› Files (1):
+metadata.json (3.9KB)
+
+Exported: ../tmp/omr-android-export

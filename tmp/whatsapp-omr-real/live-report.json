@@ -1,0 +1,188 @@
+[
+  {
+    "file": "00000002-PHOTO-2026-09-02-21-54-05.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000003-PHOTO-2026-09-02-21-54-06.jpg",
+    "status": "ready",
+    "recognized": true,
+    "corners": 4
+  },
+  {
+    "file": "00000004-PHOTO-2026-09-02-21-54-06.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000005-PHOTO-2026-09-02-21-54-06.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000006-PHOTO-2026-09-02-21-54-07.jpg",
+    "status": "ready",
+    "recognized": true,
+    "corners": 4
+  },
+  {
+    "file": "00000007-PHOTO-2026-09-02-21-54-07.jpg",
+    "status": "ready",
+    "recognized": true,
+    "corners": 4
+  },
+  {
+    "file": "00000008-PHOTO-2026-09-02-21-54-08.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000009-PHOTO-2026-09-02-21-54-08.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000010-PHOTO-2026-09-02-21-54-09.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000011-PHOTO-2026-09-02-21-54-09.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000012-PHOTO-2026-09-02-21-54-10.jpg",
+    "status": "ready",
+    "recognized": true,
+    "corners": 4
+  },
+  {
+    "file": "00000013-PHOTO-2026-09-02-21-54-10.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000014-PHOTO-2026-09-02-21-54-11.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000015-PHOTO-2026-09-02-21-54-11.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000016-PHOTO-2026-09-02-21-54-12.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000017-PHOTO-2026-09-02-21-54-12.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000018-PHOTO-2026-09-02-21-54-12.jpg",
+    "status": "ready",
+    "recognized": true,
+    "corners": 4
+  },
+  {
+    "file": "00000019-PHOTO-2026-09-02-21-54-13.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000020-PHOTO-2026-09-02-21-54-13.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000021-PHOTO-2026-09-02-21-54-13.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000022-PHOTO-2026-09-02-21-54-14.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000023-PHOTO-2026-09-02-21-54-14.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000024-PHOTO-2026-09-02-21-54-14.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000025-PHOTO-2026-09-02-21-54-15.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000026-PHOTO-2026-09-02-21-54-15.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000027-PHOTO-2026-09-02-21-54-16.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000028-PHOTO-2026-09-02-21-54-16.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000029-PHOTO-2026-09-02-21-54-16.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000030-PHOTO-2026-09-02-21-54-17.jpg",
+    "status": "partial-corners",
+    "recognized": false,
+    "corners": 3
+  },
+  {
+    "file": "00000031-PHOTO-2026-09-02-21-54-17.jpg",
+    "status": "ready",
+    "recognized": true,
+    "corners": 4
+  },
+  {
+    "file": "00000032-PHOTO-2026-09-02-21-54-17.jpg",
+    "status": "low-quality",
+    "recognized": false,
+    "corners": 4
+  }
+]

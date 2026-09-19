@@ -1,0 +1,977 @@
+{
+  "schema": "openai.presentation.layout/v4",
+  "unit": "px",
+  "slide": {
+    "aid": "sl/tn6yon",
+    "id": "tn6yon",
+    "slide": 1,
+    "layoutId": "11c9197c-93e2-4a49-b94e-0c0a9c216bc3",
+    "layoutName": "Title Slide",
+    "layoutType": "title",
+    "masterLayoutId": "22051e3d-7b10-4e97-a749-2daa71c0f016",
+    "masterLayoutName": "Master",
+    "backgroundColor": "#F7F4EE",
+    "frame": {
+      "left": 0,
+      "top": 0,
+      "width": 1280,
+      "height": 720
+    }
+  },
+  "theme": {
+    "colorSchemeName": "ChatGPT",
+    "colors": {
+      "accent1": "#156082",
+      "accent2": "#E97132",
+      "accent3": "#196B24",
+      "accent4": "#0F9ED5",
+      "accent5": "#A02B93",
+      "accent6": "#4EA72E",
+      "bg1": "#FFFFFF",
+      "bg2": "#000000",
+      "tx1": "#1F1F1F",
+      "tx2": "#FFFFFF",
+      "dk1": "#000000",
+      "lt1": "#FFFFFF",
+      "dk2": "#0E2841",
+      "lt2": "#E8E8E8",
+      "hlink": "#467886",
+      "folHlink": "#96607D"
+    },
+    "typefaces": [
+      "+mn-lt"
+    ]
+  },
+  "inheritedLayers": [
+    {
+      "scope": "layout",
+      "id": "11c9197c-93e2-4a49-b94e-0c0a9c216bc3",
+      "name": "Title Slide",
+      "type": "title",
+      "parentLayoutId": "22051e3d-7b10-4e97-a749-2daa71c0f016",
+      "elements": []
+    },
+    {
+      "scope": "master",
+      "id": "22051e3d-7b10-4e97-a749-2daa71c0f016",
+      "name": "Master",
+      "type": "master",
+      "elements": []
+    }
+  ],
+  "elements": [
+    {
+      "order": 1,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/8f6h8bi1",
+      "id": "1",
+      "bbox": [
+        72,
+        48,
+        300,
+        28
+      ],
+      "geometry": "rect",
+      "text": "AMENITY FORGE",
+      "textPreview": "AMENITY FORGE",
+      "resolvedFontSize": 14,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 14,
+        "typeface": "+mn-lt",
+        "color": "#B56F43",
+        "bold": true,
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "AMENITY FORGE"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "AMENITY FORGE",
+          "resolvedTextStyle": {
+            "fontSize": 14,
+            "color": "#B56F43",
+            "bold": true,
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "AMENITY FORGE",
+              "fontSize": 14,
+              "color": "#B56F43",
+              "bold": true,
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 2,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/7exgz61g",
+      "id": "2",
+      "bbox": [
+        994,
+        48,
+        214,
+        28
+      ],
+      "geometry": "rect",
+      "text": "PARTNERSHIP PROPOSAL",
+      "textPreview": "PARTNERSHIP PROPOSAL",
+      "resolvedFontSize": 12,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 12,
+        "typeface": "+mn-lt",
+        "color": "#6E706C",
+        "bold": true,
+        "alignment": "right",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "PARTNERSHIP PROPOSAL"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "PARTNERSHIP PROPOSAL",
+          "resolvedTextStyle": {
+            "fontSize": 12,
+            "color": "#6E706C",
+            "bold": true,
+            "alignment": "right"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "PARTNERSHIP PROPOSAL",
+              "fontSize": 12,
+              "color": "#6E706C",
+              "bold": true,
+              "alignment": "right"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 3,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/mdoz610v",
+      "id": "3",
+      "bbox": [
+        72,
+        135,
+        690,
+        150
+      ],
+      "geometry": "rect",
+      "text": "Let’s Build the\nRevenue Engine Together",
+      "textPreview": "Let’s Build the | Revenue Engine Together",
+      "resolvedFontSize": 54,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 54,
+        "typeface": "+mn-lt",
+        "color": "#252726",
+        "bold": true,
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 2,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Let’s Build the"
+          },
+          {
+            "index": 2,
+            "text": "Revenue Engine Together"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Let’s Build the",
+          "resolvedTextStyle": {
+            "fontSize": 54,
+            "color": "#252726",
+            "bold": true,
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "Let’s Build the",
+              "fontSize": 54,
+              "color": "#252726",
+              "bold": true,
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        },
+        {
+          "index": 2,
+          "text": "Revenue Engine Together",
+          "resolvedTextStyle": {
+            "fontSize": 54,
+            "color": "#252726",
+            "bold": true,
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "Revenue Engine Together",
+              "fontSize": 54,
+              "color": "#252726",
+              "bold": true,
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 4,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/h4zy5gji",
+      "id": "4",
+      "bbox": [
+        72,
+        305,
+        670,
+        36
+      ],
+      "geometry": "rect",
+      "text": "A Sales Leadership Partnership with Amenity Forge",
+      "textPreview": "A Sales Leadership Partnership with Amenity Forge",
+      "resolvedFontSize": 23,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 23,
+        "typeface": "+mn-lt",
+        "color": "#B56F43",
+        "bold": true,
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "A Sales Leadership Partnership with Amenity Forge"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "A Sales Leadership Partnership with Amenity Forge",
+          "resolvedTextStyle": {
+            "fontSize": 23,
+            "color": "#B56F43",
+            "bold": true,
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "A Sales Leadership Partnership with Amenity Forge",
+              "fontSize": 23,
+              "color": "#B56F43",
+              "bold": true,
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 5,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/w3qhcvid",
+      "id": "5",
+      "bbox": [
+        72,
+        382,
+        655,
+        112
+      ],
+      "geometry": "rect",
+      "text": "Amenity Forge is building a scalable technology business. We’re looking for a partner who can take opportunities from first conversation to signed deal — and participate directly in the value created.",
+      "textPreview": "Amenity Forge is building a scalable technology business. We’re looking for a partner who can take opportunities from first conversation ...",
+      "resolvedFontSize": 20,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 20,
+        "typeface": "+mn-lt",
+        "color": "#6E706C",
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 3,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Amenity Forge is building a scalable technology business. We’re looking for a"
+          },
+          {
+            "index": 2,
+            "text": "partner who can take opportunities from first conversation to signed deal —"
+          },
+          {
+            "index": 3,
+            "text": "and participate directly in the value created."
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Amenity Forge is building a scalable technology business. We’re looking for a partner who can take opportunities from first conversation to signed deal — and participate directly in the value created.",
+          "resolvedTextStyle": {
+            "fontSize": 20,
+            "color": "#6E706C",
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "Amenity Forge is building a scalable technology business. We’re looking for a partner who can take opportunities from first conversation to signed deal — and participate directly in the value created.",
+              "fontSize": 20,
+              "color": "#6E706C",
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 6,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/v2hg3q1s",
+      "id": "6",
+      "bbox": [
+        72,
+        548,
+        330,
+        3
+      ],
+      "geometry": "rect",
+      "fillColor": "#B56F43",
+      "lineColor": "#B56F43",
+      "lineWidth": 1
+    },
+    {
+      "order": 7,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/uh8zal07",
+      "id": "7",
+      "bbox": [
+        72,
+        568,
+        600,
+        28
+      ],
+      "geometry": "rect",
+      "text": "OPPORTUNITY  →  LEADERSHIP  →  SHARED VALUE",
+      "textPreview": "OPPORTUNITY  →  LEADERSHIP  →  SHARED VALUE",
+      "resolvedFontSize": 14,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 14,
+        "typeface": "+mn-lt",
+        "color": "#252726",
+        "bold": true,
+        "alignment": "left",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "OPPORTUNITY  →  LEADERSHIP  →  SHARED VALUE"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "OPPORTUNITY  →  LEADERSHIP  →  SHARED VALUE",
+          "resolvedTextStyle": {
+            "fontSize": 14,
+            "color": "#252726",
+            "bold": true,
+            "alignment": "left"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "OPPORTUNITY  →  LEADERSHIP  →  SHARED VALUE",
+              "fontSize": 14,
+              "color": "#252726",
+              "bold": true,
+              "alignment": "left"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 8,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/58jy90ju",
+      "id": "8",
+      "bbox": [
+        820,
+        476,
+        255,
+        3
+      ],
+      "geometry": "rect",
+      "fillColor": "#E9DED2",
+      "lineColor": "#E9DED2",
+      "lineWidth": 1
+    },
+    {
+      "order": 9,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/47qhgvi9",
+      "id": "9",
+      "bbox": [
+        946,
+        350,
+        3,
+        128
+      ],
+      "geometry": "rect",
+      "fillColor": "#E9DED2",
+      "lineColor": "#E9DED2",
+      "lineWidth": 1
+    },
+    {
+      "order": 10,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/ehcr6hwj",
+      "id": "10",
+      "bbox": [
+        785,
+        438,
+        76,
+        76
+      ],
+      "geometry": "ellipse",
+      "fillColor": "#252726",
+      "lineColor": "#252726",
+      "lineWidth": 1
+    },
+    {
+      "order": 11,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/zilsf2x4",
+      "id": "11",
+      "bbox": [
+        785,
+        466,
+        76,
+        44
+      ],
+      "geometry": "rect",
+      "text": "AF",
+      "textPreview": "AF",
+      "resolvedFontSize": 28,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 28,
+        "typeface": "+mn-lt",
+        "color": "#FFFDF9",
+        "bold": true,
+        "alignment": "center",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "AF"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "AF",
+          "resolvedTextStyle": {
+            "fontSize": 28,
+            "color": "#FFFDF9",
+            "bold": true,
+            "alignment": "center"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "AF",
+              "fontSize": 28,
+              "color": "#FFFDF9",
+              "bold": true,
+              "alignment": "center"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 12,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/0ju987e9",
+      "id": "12",
+      "bbox": [
+        1040,
+        438,
+        76,
+        76
+      ],
+      "geometry": "ellipse",
+      "fillColor": "#46685A",
+      "lineColor": "#46685A",
+      "lineWidth": 1
+    },
+    {
+      "order": 13,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/1k3ahcfu",
+      "id": "13",
+      "bbox": [
+        1040,
+        466,
+        76,
+        44
+      ],
+      "geometry": "rect",
+      "text": "SL",
+      "textPreview": "SL",
+      "resolvedFontSize": 28,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 28,
+        "typeface": "+mn-lt",
+        "color": "#FFFDF9",
+        "bold": true,
+        "alignment": "center",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "SL"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "SL",
+          "resolvedTextStyle": {
+            "fontSize": 28,
+            "color": "#FFFDF9",
+            "bold": true,
+            "alignment": "center"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "SL",
+              "fontSize": 28,
+              "color": "#FFFDF9",
+              "bold": true,
+              "alignment": "center"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 14,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/m5wrahwf",
+      "id": "14",
+      "bbox": [
+        912,
+        312,
+        76,
+        76
+      ],
+      "geometry": "ellipse",
+      "fillColor": "#B56F43",
+      "lineColor": "#B56F43",
+      "lineWidth": 1
+    },
+    {
+      "order": 15,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/n65sjmx0",
+      "id": "15",
+      "bbox": [
+        912,
+        340,
+        76,
+        44
+      ],
+      "geometry": "rect",
+      "text": "↑",
+      "textPreview": "↑",
+      "resolvedFontSize": 28,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 28,
+        "typeface": "+mn-lt",
+        "color": "#FFFDF9",
+        "bold": true,
+        "alignment": "center",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "↑"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "↑",
+          "resolvedTextStyle": {
+            "fontSize": 28,
+            "color": "#FFFDF9",
+            "bold": true,
+            "alignment": "center"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "↑",
+              "fontSize": 28,
+              "color": "#FFFDF9",
+              "bold": true,
+              "alignment": "center"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 16,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/o7e9crel",
+      "id": "16",
+      "bbox": [
+        760,
+        530,
+        126,
+        24
+      ],
+      "geometry": "rect",
+      "text": "Technology",
+      "textPreview": "Technology",
+      "resolvedFontSize": 14,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 14,
+        "typeface": "+mn-lt",
+        "color": "#6E706C",
+        "bold": true,
+        "alignment": "center",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Technology"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Technology",
+          "resolvedTextStyle": {
+            "fontSize": 14,
+            "color": "#6E706C",
+            "bold": true,
+            "alignment": "center"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "Technology",
+              "fontSize": 14,
+              "color": "#6E706C",
+              "bold": true,
+              "alignment": "center"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 17,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/98nalwf6",
+      "id": "17",
+      "bbox": [
+        1017,
+        530,
+        126,
+        24
+      ],
+      "geometry": "rect",
+      "text": "Revenue",
+      "textPreview": "Revenue",
+      "resolvedFontSize": 14,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 14,
+        "typeface": "+mn-lt",
+        "color": "#6E706C",
+        "bold": true,
+        "alignment": "center",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Revenue"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Revenue",
+          "resolvedTextStyle": {
+            "fontSize": 14,
+            "color": "#6E706C",
+            "bold": true,
+            "alignment": "center"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "Revenue",
+              "fontSize": 14,
+              "color": "#6E706C",
+              "bold": true,
+              "alignment": "center"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    },
+    {
+      "order": 18,
+      "kind": "shape",
+      "scope": "slide",
+      "aid": "sh/2psryxwb",
+      "id": "18",
+      "bbox": [
+        888,
+        402,
+        126,
+        24
+      ],
+      "geometry": "rect",
+      "text": "Growth",
+      "textPreview": "Growth",
+      "resolvedFontSize": 14,
+      "resolvedTextStyle": {
+        "anchor": 2,
+        "fontSize": 14,
+        "typeface": "+mn-lt",
+        "color": "#6E706C",
+        "bold": true,
+        "alignment": "center",
+        "verticalAlignment": "middle",
+        "insets": {
+          "top": 4.8,
+          "right": 9.6,
+          "bottom": 4.8,
+          "left": 9.6
+        }
+      },
+      "textLayout": {
+        "lineCount": 1,
+        "lines": [
+          {
+            "index": 1,
+            "text": "Growth"
+          }
+        ]
+      },
+      "paragraphs": [
+        {
+          "index": 1,
+          "text": "Growth",
+          "resolvedTextStyle": {
+            "fontSize": 14,
+            "color": "#6E706C",
+            "bold": true,
+            "alignment": "center"
+          },
+          "runs": [
+            {
+              "index": 1,
+              "text": "Growth",
+              "fontSize": 14,
+              "color": "#6E706C",
+              "bold": true,
+              "alignment": "center"
+            }
+          ],
+          "marginLeft": 0
+        }
+      ],
+      "lineWidth": 0
+    }
+  ],
+  "composeRuns": []
+}

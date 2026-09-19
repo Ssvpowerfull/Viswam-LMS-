@@ -1,0 +1,13 @@
+0.0 15 Loading image and template
+[omr-debug] PROCESS_START image=tmp/omr-real-photos/00000003-PHOTO-2026-09-02-21-54-06.jpg
+0.05 20 Image loaded; normalizing perspective
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=tmp/omr-real-photos/00000003-PHOTO-2026-09-02-21-54-06.jpg dims=1256x2800 sha256=fde65e15bf6903a9b89f6884978bf6895608a51fdb072d96354cfa19d27ea45b bytes=141213
+1.01 40 Perspective normalized; aligning OMR regions
+2.58 60 OMR regions aligned; measuring bubbles
+5.89 80 Bubble measurements complete; interpreting answers
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=80 uncertainCount=0 overallConfidence=0.780 warpLock=0.821
+6.41 88 Answer interpretation complete
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+RESULT True 10 80 6.500596500001848

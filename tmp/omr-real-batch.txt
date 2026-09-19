@@ -1,0 +1,168 @@
+[omr-python] using: C:\Users\Asus\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000002-PHOTO-2026-09-02-21-54-05.jpg
+[omr-debug] WARN low-res-input dims=1600x717 longEdge=1600 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=2800x1255
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000002-PHOTO-2026-09-02-21-54-05.jpg dims=2800x1255 sha256=b3244e13e042279c83aae16181b430b2c85f8d0b8018d61cf551a3e1fdd985b8 bytes=124359
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000003-PHOTO-2026-09-02-21-54-06.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000003-PHOTO-2026-09-02-21-54-06.jpg dims=1256x2800 sha256=fde65e15bf6903a9b89f6884978bf6895608a51fdb072d96354cfa19d27ea45b bytes=141213
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=80 uncertainCount=0 overallConfidence=0.780 warpLock=0.821
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000003-PHOTO-2026-09-02-21-54-06.jpg","liveStatus":"ready","fillFraction":0.493,"ok":true,"roll":"10","confidence":0.78,"answered":80,"uncertain":0,"multi":0,"totalMs":7180.2006}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000004-PHOTO-2026-09-02-21-54-06.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000004-PHOTO-2026-09-02-21-54-06.jpg dims=1256x2800 sha256=a5a0a4da52e1d5969e71e53c03d5d2e23747d4385a32817879f3890bc5f48a51 bytes=138401
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=80 uncertainCount=0 overallConfidence=0.780 warpLock=0.799
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000002-PHOTO-2026-09-02-21-54-05.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"13","confidence":0.78,"answered":80,"uncertain":0,"multi":3,"totalMs":8810.4981}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000005-PHOTO-2026-09-02-21-54-06.jpg
+[omr-debug] WARN low-res-input dims=1600x717 longEdge=1600 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=2800x1255
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000005-PHOTO-2026-09-02-21-54-06.jpg dims=2800x1255 sha256=e9a69940da4ca0da5b5bf2d47cc577df48f2f1d2b2583abbf1210196e1d45245 bytes=110348
+[omr-debug] SCAN_RAW_RESULT ok=False status=low-quality error=Invalid or incomplete OMR sheet. Include the header, registration area and all answer bubbles. missingCorners=[]
+{"name":"00000005-PHOTO-2026-09-02-21-54-06.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":false,"status":"low-quality","error":"Invalid or incomplete OMR sheet. Include the header, registration area and all answer bubbles.","totalMs":1431.4946999999993}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000006-PHOTO-2026-09-02-21-54-07.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000006-PHOTO-2026-09-02-21-54-07.jpg dims=1256x2800 sha256=9bedaa290155463f041e7737570d26deab3b4e587c073f0f6a02b60a30da706d bytes=134139
+[omr-debug] SCAN_RAW_RESULT ok=False status=low-quality error=Invalid or incomplete OMR sheet. Include the header, registration area and all answer bubbles. missingCorners=[]
+{"name":"00000006-PHOTO-2026-09-02-21-54-07.jpg","liveStatus":"ready","fillFraction":0.511,"ok":false,"status":"low-quality","error":"Invalid or incomplete OMR sheet. Include the header, registration area and all answer bubbles.","totalMs":916.2762000000002}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000007-PHOTO-2026-09-02-21-54-07.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000007-PHOTO-2026-09-02-21-54-07.jpg dims=1256x2800 sha256=3d629ccc11ec5927a240b48f05121152fb61ef8be760078c6d5a9e5ffe20c0af bytes=130618
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=80 uncertainCount=0 overallConfidence=0.780 warpLock=0.809
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000004-PHOTO-2026-09-02-21-54-06.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"12","confidence":0.78,"answered":80,"uncertain":0,"multi":2,"totalMs":7658.0667}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000008-PHOTO-2026-09-02-21-54-08.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000008-PHOTO-2026-09-02-21-54-08.jpg dims=1256x2800 sha256=255b420819cefeb14fde5b7fbecde0cfedcd5a7f431822147bd34c510cf00383 bytes=127839
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=36 uncertainCount=0 overallConfidence=0.780 warpLock=0.806
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000007-PHOTO-2026-09-02-21-54-07.jpg","liveStatus":"ready","fillFraction":0.535,"ok":true,"roll":"30","confidence":0.78,"answered":36,"uncertain":0,"multi":3,"totalMs":7964.108700000001}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000009-PHOTO-2026-09-02-21-54-08.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000009-PHOTO-2026-09-02-21-54-08.jpg dims=1256x2800 sha256=b4d4a366f813705eef08c10e925487996ae2b9fadbabe84bda9176318a3468a6 bytes=121444
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=79 uncertainCount=0 overallConfidence=0.780 warpLock=0.797
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000008-PHOTO-2026-09-02-21-54-08.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"40","confidence":0.78,"answered":79,"uncertain":0,"multi":1,"totalMs":10533.1233}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000010-PHOTO-2026-09-02-21-54-09.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000010-PHOTO-2026-09-02-21-54-09.jpg dims=1256x2800 sha256=7cb0f6fcbd86c1703c45cb4f1e1872e171169de8db9065183e293c04dfaf22e5 bytes=140650
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=80 uncertainCount=0 overallConfidence=0.780 warpLock=0.724
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000009-PHOTO-2026-09-02-21-54-08.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"26","confidence":0.78,"answered":80,"uncertain":0,"multi":6,"totalMs":7348.491900000001}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000011-PHOTO-2026-09-02-21-54-09.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000011-PHOTO-2026-09-02-21-54-09.jpg dims=1256x2800 sha256=c70828d2676a36ac4db97adf84ece5537cbe9bee5203ef6526522433e0f3f41c bytes=139510
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=79 uncertainCount=0 overallConfidence=0.780 warpLock=0.854
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000010-PHOTO-2026-09-02-21-54-09.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"46","confidence":0.78,"answered":79,"uncertain":0,"multi":0,"totalMs":7955.026300000005}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000012-PHOTO-2026-09-02-21-54-10.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000012-PHOTO-2026-09-02-21-54-10.jpg dims=1256x2800 sha256=34b5c87525e9d4281b7e930392eb65952335e23e67afcf56ea4851c13ac8df2f bytes=132333
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=54 uncertainCount=0 overallConfidence=0.780 warpLock=0.885
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000011-PHOTO-2026-09-02-21-54-09.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"01","confidence":0.78,"answered":54,"uncertain":0,"multi":0,"totalMs":12744.113799999996}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000013-PHOTO-2026-09-02-21-54-10.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000013-PHOTO-2026-09-02-21-54-10.jpg dims=1256x2800 sha256=00236481347b00723fede0c8b8b2ea19d159639f9ce5aa1cc217d53146eca231 bytes=130441
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=80 uncertainCount=0 overallConfidence=0.780 warpLock=0.852
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000012-PHOTO-2026-09-02-21-54-10.jpg","liveStatus":"ready","fillFraction":0.488,"ok":true,"roll":"09","confidence":0.78,"answered":80,"uncertain":0,"multi":1,"totalMs":7915.590199999999}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000014-PHOTO-2026-09-02-21-54-11.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000014-PHOTO-2026-09-02-21-54-11.jpg dims=1256x2800 sha256=6a9bea7c7f6c2a0464bbfdbf9f5663b0f8f9957c6c15d1ad8a882ed721bd71d8 bytes=135258
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=80 uncertainCount=0 overallConfidence=0.780 warpLock=0.825
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000014-PHOTO-2026-09-02-21-54-11.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"07","confidence":0.78,"answered":80,"uncertain":0,"multi":3,"totalMs":10912.4222}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000015-PHOTO-2026-09-02-21-54-11.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000015-PHOTO-2026-09-02-21-54-11.jpg dims=1256x2800 sha256=87dd673c74e7be6140c7ce9694ec5cc759415dde1e61bd28ef1db295d090297f bytes=135774
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=80 uncertainCount=0 overallConfidence=0.780 warpLock=0.841
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000013-PHOTO-2026-09-02-21-54-10.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"08","confidence":0.78,"answered":80,"uncertain":0,"multi":3,"totalMs":16762.3114}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000016-PHOTO-2026-09-02-21-54-12.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000016-PHOTO-2026-09-02-21-54-12.jpg dims=1256x2800 sha256=9e082a844b0ec61c3f4f43b7b31306c5ec1e118c4bc6361358a0b18dd804a340 bytes=133390
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=64 uncertainCount=0 overallConfidence=0.780 warpLock=0.812
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000015-PHOTO-2026-09-02-21-54-11.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"04","confidence":0.78,"answered":64,"uncertain":0,"multi":1,"totalMs":21484.529800000004}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000017-PHOTO-2026-09-02-21-54-12.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000017-PHOTO-2026-09-02-21-54-12.jpg dims=1256x2800 sha256=e9ad2b09d1472bc6f0756d1d7d9ec792abea80037c61f3cac73ca473e7bef48e bytes=138040
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=80 uncertainCount=0 overallConfidence=0.780 warpLock=0.822
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000016-PHOTO-2026-09-02-21-54-12.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"06","confidence":0.78,"answered":80,"uncertain":0,"multi":2,"totalMs":21090.1535}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000018-PHOTO-2026-09-02-21-54-12.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000018-PHOTO-2026-09-02-21-54-12.jpg dims=1256x2800 sha256=0591673d0a2d1b40bcc12a57d971b19a8ae8d113d3d5043f43778c6cacb38294 bytes=133600
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=80 uncertainCount=0 overallConfidence=0.780 warpLock=0.891
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000017-PHOTO-2026-09-02-21-54-12.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"16","confidence":0.78,"answered":80,"uncertain":0,"multi":3,"totalMs":17714.75}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000019-PHOTO-2026-09-02-21-54-13.jpg
+[omr-debug] WARN low-res-input dims=1600x717 longEdge=1600 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=2800x1255
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000019-PHOTO-2026-09-02-21-54-13.jpg dims=2800x1255 sha256=eba5ac08c66825aa143ac60d57a9a36f8f1142c3e996ef4f1b0e4ccf05157e6b bytes=124091
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=80 uncertainCount=0 overallConfidence=0.780 warpLock=0.774
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000018-PHOTO-2026-09-02-21-54-12.jpg","liveStatus":"ready","fillFraction":0.541,"ok":true,"roll":"12","confidence":0.78,"answered":80,"uncertain":0,"multi":2,"totalMs":16380.407400000011}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000020-PHOTO-2026-09-02-21-54-13.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000020-PHOTO-2026-09-02-21-54-13.jpg dims=1256x2800 sha256=087dee4e68463761c3fdf48a496c9407c00c68e29da000da90397c3ab5c9d200 bytes=134711
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=80 uncertainCount=0 overallConfidence=0.780 warpLock=0.815
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000019-PHOTO-2026-09-02-21-54-13.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"01","confidence":0.78,"answered":80,"uncertain":0,"multi":3,"totalMs":16358.022299999997}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000021-PHOTO-2026-09-02-21-54-13.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000021-PHOTO-2026-09-02-21-54-13.jpg dims=1256x2800 sha256=25c909873cf97e21e4c5e98b6a45fcf612d59a97f855caf2c646021dae21762e bytes=137921
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=74 uncertainCount=0 overallConfidence=0.780 warpLock=0.649
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000020-PHOTO-2026-09-02-21-54-13.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"44","confidence":0.78,"answered":74,"uncertain":0,"multi":2,"totalMs":16291.250499999995}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000022-PHOTO-2026-09-02-21-54-14.jpg
+[omr-debug] WARN low-res-input dims=1600x717 longEdge=1600 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=2800x1255
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000022-PHOTO-2026-09-02-21-54-14.jpg dims=2800x1255 sha256=443c7172b959ac039687e3735983172c9fc651602a99c6059b7759343f2c8b14 bytes=128101
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=79 uncertainCount=0 overallConfidence=0.780 warpLock=0.792
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000022-PHOTO-2026-09-02-21-54-14.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"11","confidence":0.78,"answered":79,"uncertain":0,"multi":1,"totalMs":15837.374899999995}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000023-PHOTO-2026-09-02-21-54-14.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000023-PHOTO-2026-09-02-21-54-14.jpg dims=1256x2800 sha256=0f8ac8d56d49e79955bdc1fd40cfbb5afb46b79d5a8ef18ed104ffede674f239 bytes=140074
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=74 uncertainCount=0 overallConfidence=0.780 warpLock=0.799
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000021-PHOTO-2026-09-02-21-54-13.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"38","confidence":0.78,"answered":74,"uncertain":0,"multi":6,"totalMs":24293.89809999999}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000024-PHOTO-2026-09-02-21-54-14.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000024-PHOTO-2026-09-02-21-54-14.jpg dims=1256x2800 sha256=028eaf9dec8e571f181d6fd9257ec0175ffedd0a258670194c78107accea1e18 bytes=129113
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=80 uncertainCount=0 overallConfidence=0.780 warpLock=0.811
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000024-PHOTO-2026-09-02-21-54-14.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"24","confidence":0.78,"answered":80,"uncertain":0,"multi":0,"totalMs":23115.172099999996}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000025-PHOTO-2026-09-02-21-54-15.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000025-PHOTO-2026-09-02-21-54-15.jpg dims=1256x2800 sha256=302fe31c6d3bb9602061bb77b057d63108b088f350abd537ad2223ed9ec41c4f bytes=139116
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=79 uncertainCount=0 overallConfidence=0.780 warpLock=0.800
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{"name":"00000023-PHOTO-2026-09-02-21-54-14.jpg","liveStatus":"partial-corners","fillFraction":0,"ok":true,"roll":"48","confidence":0.78,"answered":79,"uncertain":0,"multi":4,"totalMs":29711.731}
+[omr-debug] PROCESS_START image=E:\Vishwam LMS\tmp\omr-real-photos\00000026-PHOTO-2026-09-02-21-54-15.jpg
+[omr-debug] WARN low-res-input dims=718x1601 longEdge=1601 (processing anyway)
+[omr-debug] UPSCALE applied scale=1.75 -> dims=1256x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\tmp\omr-real-photos\00000026-PHOTO-2026-09-02-21-54-15.jpg dims=1256x2800 sha256=03257f96a98c671efaa52d6830fab985c98cb366775ff6151e5ddec3360e7118 bytes=138672

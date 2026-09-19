@@ -1,0 +1,111 @@
+[omr-python] using: C:\Users\Asus\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe
+[omr-debug] PROCESS_START image=E:/Vishwam LMS/backend/scripts/omr/_test_fixtures/direct.png
+[omr-debug] PROCESS_START image=E:/Vishwam LMS/backend/scripts/omr/_test_fixtures/direct.png
+[omr-trace] scan() input file=E:/Vishwam LMS/backend/scripts/omr/_test_fixtures/direct.png dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-trace] scan() input file=E:/Vishwam LMS/backend/scripts/omr/_test_fixtures/direct.png dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+{
+  "baseline": [
+    {
+      "id": 1,
+      "ok": true,
+      "elapsedMs": 4177.3641
+    },
+    {
+      "id": 2,
+      "ok": true,
+      "elapsedMs": 7856.9312
+    },
+    {
+      "id": 3,
+      "ok": true,
+      "elapsedMs": 8085.5071
+    }
+  ],
+  "concurrent": {
+    "totalMs": 4246.3056,
+    "detectionMs": 912.1134999999995,
+    "success": [
+      true,
+      true,
+      true
+    ]
+  },
+  "events": [
+    {
+      "job": 2,
+      "progress": 15,
+      "stage": "Loading image and template",
+      "elapsedMs": 614.8371000000006
+    },
+    {
+      "job": 1,
+      "progress": 15,
+      "stage": "Loading image and template",
+      "elapsedMs": 619.4562999999998
+    },
+    {
+      "job": 1,
+      "progress": 20,
+      "stage": "Image loaded; normalizing perspective",
+      "elapsedMs": 699.6579999999994
+    },
+    {
+      "job": 2,
+      "progress": 20,
+      "stage": "Image loaded; normalizing perspective",
+      "elapsedMs": 710.116
+    },
+    {
+      "job": 1,
+      "progress": 40,
+      "stage": "Perspective normalized; aligning OMR regions",
+      "elapsedMs": 1203.1921000000002
+    },
+    {
+      "job": 2,
+      "progress": 40,
+      "stage": "Perspective normalized; aligning OMR regions",
+      "elapsedMs": 1222.5519999999997
+    },
+    {
+      "job": 2,
+      "progress": 60,
+      "stage": "OMR regions aligned; measuring bubbles",
+      "elapsedMs": 3717.289200000001
+    },
+    {
+      "job": 1,
+      "progress": 60,
+      "stage": "OMR regions aligned; measuring bubbles",
+      "elapsedMs": 3723.6826
+    },
+    {
+      "job": 2,
+      "progress": 80,
+      "stage": "Bubble measurements complete; interpreting answers",
+      "elapsedMs": 3907.6648999999998
+    },
+    {
+      "job": 1,
+      "progress": 80,
+      "stage": "Bubble measurements complete; interpreting answers",
+      "elapsedMs": 3914.1908999999996
+    },
+    {
+      "job": 2,
+      "progress": 88,
+      "stage": "Answer interpretation complete",
+      "elapsedMs": 4227.7318
+    },
+    {
+      "job": 1,
+      "progress": 88,
+      "stage": "Answer interpretation complete",
+      "elapsedMs": 4231.835300000001
+    }
+  ]
+}

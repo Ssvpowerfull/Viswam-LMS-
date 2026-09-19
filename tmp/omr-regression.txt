@@ -1,0 +1,62 @@
+[omr-trace] scan() input file=E:\Vishwam LMS\backend\scripts\omr\_test_fixtures\direct.png dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-trace] scan() input file=E:\Vishwam LMS\backend\scripts\omr\_test_fixtures\photo.png dims=1800x2600 sha256=2a9f51141bac68fe102169b49e8f97f561728ca053a614f37c021b6cd3750def bytes=3472134
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-trace] scan() input file=E:\Vishwam LMS\backend\scripts\omr\_test_fixtures\short_roll.png dims=1654x2339 sha256=1aaaaa18b1be5aac9201c934ad6e0b0d3c7d3f35949c388f62aadd57fd7e67ec bytes=1052177
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=2 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-trace] scan() input file=E:\Vishwam LMS\backend\scripts\omr\_test_fixtures\multimark.png dims=1654x2339 sha256=75fbcfd7d06eef855da14301dfc53b7c89afd65cdcd6afa151a955ceb1474959 bytes=1048835
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=1 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-trace] scan() input file=E:\Vishwam LMS\backend\scripts\omr\_test_fixtures\no_program.png dims=1654x2339 sha256=a78464ad5241c9c828a218a1844f988326f829ecb706643c2380310e6cbb3382 bytes=1048593
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=1 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] WARN low-res-input dims=576x1024 longEdge=1024 (processing anyway)
+[omr-debug] UPSCALE applied scale=2.73 -> dims=1575x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\backend\scripts\omr\_test_fixtures\user_sheets\sheet_yashodha_48.jpg dims=1575x2800 sha256=9ad575e3dc071f07dfb32059304fe31bb15f2795753a60851871d97f79ce2175 bytes=181294
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=79 uncertainCount=0 overallConfidence=0.780 warpLock=0.874
+[omr-debug] WARN low-res-input dims=576x1024 longEdge=1024 (processing anyway)
+[omr-debug] UPSCALE applied scale=2.73 -> dims=1575x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\backend\scripts\omr\_test_fixtures\user_sheets\sheet_yashodha_49.jpg dims=1575x2800 sha256=0a0f996fe2aa4fa2eba704e4acdf151e90236e9b5d86646644e900fb20432bae bytes=176766
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=74 uncertainCount=0 overallConfidence=0.780 warpLock=0.935
+[omr-debug] WARN low-res-input dims=576x1024 longEdge=1024 (processing anyway)
+[omr-debug] UPSCALE applied scale=2.73 -> dims=1575x2800
+[omr-trace] scan() input file=E:\Vishwam LMS\backend\scripts\omr\_test_fixtures\user_sheets\sheet_arjun_42.jpg dims=1575x2800 sha256=4b1904baec3c6a293c1fe405783007472faac583111b6b7a0839b42ddc0ed24c bytes=187645
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=73 uncertainCount=0 overallConfidence=0.780 warpLock=0.762
+PASS: alignment/reject-neighbor-option-alias
+PASS: alignment/accept-small-coherent-correction
+PASS: direct/ok
+PASS: direct/roll
+PASS: direct/roll-complete
+PASS: direct/answered-count
+PASS: direct/exact-answers
+PASS: direct/all-other-blank
+PASS: photo/ok
+PASS: photo/roll
+PASS: photo/answered-count
+PASS: photo/exact-answers
+PASS: short/ok
+PASS: short/roll
+PASS: short/complete
+PASS: short/two-columns
+PASS: short/exact-answers
+PASS: short/answered-count
+PASS: multi/ok
+PASS: multi/exact
+PASS: multi/only-question
+PASS: multi/flagged
+PASS: no-program/ok
+PASS: no-program/none
+PASS: no-program/warning
+FAIL: user/live-arjun-42 
+FAIL: user/live-yashodha-49 
+FAIL: user/live-yashodha-48 
+PASS: user/y48/roll
+PASS: user/y48/complete
+PASS: user/y48/test
+PASS: user/y49/bubbled-roll
+PASS: user/y49/complete
+PASS: user/y49/program
+PASS: user/arjun/ok
+PASS: user/arjun/bubbled-roll
+PASS: user/arjun/roll-complete
+PASS: user/arjun/program
+
+35 passed, 3 failed

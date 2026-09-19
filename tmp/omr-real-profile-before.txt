@@ -1,0 +1,53 @@
+         3058346 function calls (3058230 primitive calls) in 58.399 seconds
+
+   Ordered by: cumulative time
+   List reduced from 873 to 45 due to restriction <45>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.023    0.023   58.399   58.399 E:\Vishwam LMS\backend\omr\omr_processor.py:87(process)
+        1    0.078    0.078   58.374   58.374 E:\Vishwam LMS\backend\omr\scanner.py:263(scan)
+    16051    2.715    0.000   35.523    0.002 E:\Vishwam LMS\backend\omr\bubble_detector.py:100(_metrics_at)
+      133    0.128    0.001   31.692    0.238 E:\Vishwam LMS\backend\omr\scanner.py:1156(_header_metrics_at)
+      113    0.001    0.000   27.521    0.244 E:\Vishwam LMS\backend\omr\scanner.py:1195(header_metrics)
+   106343    4.501    0.000   12.037    0.000 E:\Vishwam LMS\.omr-test-deps\numpy\_core\_methods.py:118(_mean)
+    96965    1.039    0.000   11.989    0.000 E:\Vishwam LMS\.omr-test-deps\numpy\_core\fromnumeric.py:3735(mean)
+    16131    4.047    0.000    8.371    0.001 E:\Vishwam LMS\backend\omr\bubble_detector.py:60(sample_ring_pixels)
+    16051    3.090    0.000    7.310    0.000 E:\Vishwam LMS\backend\omr\bubble_detector.py:45(sample_bubble_pixels)
+    32582    5.390    0.000    6.560    0.000 E:\Vishwam LMS\.omr-test-deps\numpy\lib\_index_tricks_impl.py:149(__getitem__)
+   197026    6.195    0.000    6.195    0.000 {method 'reduce' of 'numpy.ufunc' objects}
+     1624    0.659    0.000    5.679    0.003 E:\Vishwam LMS\backend\omr\grid_offset.py:57(_mean_ring_score)
+       12    0.007    0.001    5.666    0.472 E:\Vishwam LMS\backend\omr\grid_offset.py:88(_best_ring_translation)
+     1588    0.012    0.000    5.577    0.004 E:\Vishwam LMS\backend\omr\grid_offset.py:118(_score_at)
+    16134    0.233    0.000    5.041    0.000 E:\Vishwam LMS\.omr-test-deps\numpy\_core\fromnumeric.py:3869(std)
+    16134    0.484    0.000    4.808    0.000 E:\Vishwam LMS\.omr-test-deps\numpy\_core\_methods.py:221(_std)
+    16137    2.814    0.000    4.551    0.000 E:\Vishwam LMS\.omr-test-deps\numpy\_core\_methods.py:151(_var)
+       20    0.000    0.000    4.478    0.224 E:\Vishwam LMS\backend\omr\scanner.py:1202(header_metrics_raw)
+    27372    3.980    0.000    3.980    0.000 {matchTemplate}
+        1    0.001    0.001    3.684    3.684 E:\Vishwam LMS\backend\omr\quality.py:130(evaluate_quality)
+   122480    3.255    0.000    3.443    0.000 E:\Vishwam LMS\.omr-test-deps\numpy\_core\_methods.py:76(_count_reduce_items)
+        2    0.023    0.012    3.380    1.690 E:\Vishwam LMS\backend\omr\header_decode.py:100(decode_labeled_field_mark)
+    39843    0.432    0.000    3.302    0.000 E:\Vishwam LMS\.omr-test-deps\numpy\_core\fromnumeric.py:2241(clip)
+        1    0.000    0.000    3.286    3.286 E:\Vishwam LMS\backend\omr\grid_offset.py:959(estimate_header_zone_offsets)
+        2    0.000    0.000    3.285    1.643 E:\Vishwam LMS\backend\omr\grid_offset.py:993(_zone)
+        1    0.179    0.179    3.046    3.046 E:\Vishwam LMS\backend\omr\header_decode.py:125(decode_roll_columns_strip)
+    41411    0.630    0.000    2.937    0.000 E:\Vishwam LMS\.omr-test-deps\numpy\_core\fromnumeric.py:51(_wrapfunc)
+       46    0.011    0.000    2.867    0.062 E:\Vishwam LMS\backend\omr\header_decode.py:30(_strip_pick_column)
+       47    0.832    0.018    2.746    0.058 E:\Vishwam LMS\backend\omr\bubble_detector.py:205(build_darkness_map)
+        1    0.009    0.009    2.630    2.630 E:\Vishwam LMS\backend\omr\grid_offset.py:764(residual_column_offsets)
+        1    0.000    0.000    2.424    2.424 E:\Vishwam LMS\backend\omr\grid_offset.py:900(estimate_roll_column_offsets)
+        6    0.005    0.001    2.182    0.364 E:\Vishwam LMS\backend\omr\grid_offset.py:385(_anchored_ring_translation)
+     1246    0.088    0.000    2.177    0.002 E:\Vishwam LMS\backend\omr\grid_offset.py:423(objective)
+    10243    1.147    0.000    2.069    0.000 E:\Vishwam LMS\backend\omr\grid_offset.py:359(_score_translation)
+    39438    0.715    0.000    2.019    0.000 E:\Vishwam LMS\.omr-test-deps\numpy\_core\fromnumeric.py:41(_wrapit)
+        1    0.000    0.000    1.686    1.686 E:\Vishwam LMS\backend\omr\quality.py:102(_score_shadow)
+    32347    1.583    0.000    1.583    0.000 {method 'astype' of 'numpy.ndarray' objects}
+       27    1.575    0.058    1.575    0.058 {GaussianBlur}
+    43148    0.241    0.000    1.471    0.000 {method 'any' of 'numpy.ndarray' objects}
+        1    0.007    0.007    1.397    1.397 E:\Vishwam LMS\backend\omr\quality.py:49(detect_fold_creases)
+        2    0.000    0.000    1.351    0.675 E:\Vishwam LMS\backend\omr\grid_offset.py:843(solve_base)
+        1    1.336    1.336    1.336    1.336 {HoughLinesP}
+        2    0.375    0.188    1.326    0.663 E:\Vishwam LMS\backend\omr\preprocess.py:15(auto_white_balance)
+    45418    0.150    0.000    1.263    0.000 E:\Vishwam LMS\.omr-test-deps\numpy\_core\_methods.py:58(_any)
+    39443    0.167    0.000    1.196    0.000 {method 'clip' of 'numpy.ndarray' objects}
+
+

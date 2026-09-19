@@ -1,0 +1,184 @@
+{"kind":"deck","id":"pr/9sawdg","name":"Deck"}
+{"kind":"layout","layoutId":"22051e3d-7b10-4e97-a749-2daa71c0f016","name":"Master","type":"master"}
+{"kind":"layout","layoutId":"11c9197c-93e2-4a49-b94e-0c0a9c216bc3","name":"Title Slide","type":"title"}
+{"kind":"slide","id":"sl/tn6yon","slide":1,"title":"AMENITY FORGE","textShapes":12}
+{"kind":"textbox","id":"sh/8f6h8bi1","slide":1,"text":"AMENITY FORGE","textPreview":"AMENITY FORGE","textChars":13,"textLines":1,"bbox":[72,48,300,28]}
+{"kind":"textbox","id":"sh/7exgz61g","slide":1,"text":"PARTNERSHIP PROPOSAL","textPreview":"PARTNERSHIP PROPOSAL","textChars":20,"textLines":1,"bbox":[994,48,214,28]}
+{"kind":"textbox","id":"sh/mdoz610v","slide":1,"text":"Let’s Build the\nRevenue Engine Together","textPreview":"Let’s Build the | Revenue Engine Together","textChars":39,"textLines":2,"bbox":[72,135,690,150]}
+{"kind":"textbox","id":"sh/h4zy5gji","slide":1,"text":"A Sales Leadership Partnership with Amenity Forge","textPreview":"A Sales Leadership Partnership with Amenity Forge","textChars":49,"textLines":1,"bbox":[72,305,670,36]}
+{"kind":"textbox","id":"sh/w3qhcvid","slide":1,"text":"Amenity Forge is building a scalable technology business. We’re looking for a partner who can take opportunities from first conversation to signed deal — and participate directly in the value created.","textPreview":"Amenity Forge is building a scalable technology business. We’re looking for a partner who can take opportunities from first conversation ...","textChars":200,"textLines":1,"bbox":[72,382,655,112]}
+{"kind":"shape","id":"sh/v2hg3q1s","slide":1,"bbox":[72,548,330,3]}
+{"kind":"textbox","id":"sh/uh8zal07","slide":1,"text":"OPPORTUNITY  →  LEADERSHIP  →  SHARED VALUE","textPreview":"OPPORTUNITY  →  LEADERSHIP  →  SHARED VALUE","textChars":43,"textLines":1,"bbox":[72,568,600,28]}
+{"kind":"shape","id":"sh/58jy90ju","slide":1,"bbox":[820,476,255,3]}
+{"kind":"shape","id":"sh/47qhgvi9","slide":1,"bbox":[946,350,3,128]}
+{"kind":"shape","id":"sh/ehcr6hwj","slide":1,"bbox":[785,438,76,76]}
+{"kind":"textbox","id":"sh/zilsf2x4","slide":1,"text":"AF","textPreview":"AF","textChars":2,"textLines":1,"bbox":[785,466,76,44]}
+{"kind":"shape","id":"sh/0ju987e9","slide":1,"bbox":[1040,438,76,76]}
+{"kind":"textbox","id":"sh/1k3ahcfu","slide":1,"text":"SL","textPreview":"SL","textChars":2,"textLines":1,"bbox":[1040,466,76,44]}
+{"kind":"shape","id":"sh/m5wrahwf","slide":1,"bbox":[912,312,76,76]}
+{"kind":"textbox","id":"sh/n65sjmx0","slide":1,"text":"↑","textPreview":"↑","textChars":1,"textLines":1,"bbox":[912,340,76,44]}
+{"kind":"textbox","id":"sh/o7e9crel","slide":1,"text":"Technology","textPreview":"Technology","textChars":10,"textLines":1,"bbox":[760,530,126,24]}
+{"kind":"textbox","id":"sh/98nalwf6","slide":1,"text":"Revenue","textPreview":"Revenue","textChars":7,"textLines":1,"bbox":[1017,530,126,24]}
+{"kind":"textbox","id":"sh/2psryxwb","slide":1,"text":"Growth","textPreview":"Growth","textChars":6,"textLines":1,"bbox":[888,402,126,24]}
+{"kind":"notes","id":"nt/tn6yon","slide":1,"text":""}
+{"kind":"slide","id":"sl/9fn6pj","slide":2,"title":"WHY THIS PARTNERSHIP","textShapes":15}
+{"kind":"textbox","id":"sh/l83exovq","slide":2,"text":"WHY THIS PARTNERSHIP","textPreview":"WHY THIS PARTNERSHIP","textChars":20,"textLines":1,"bbox":[72,42,420,24]}
+{"kind":"textbox","id":"sh/y5sfm9cz","slide":2,"text":"Not a Referral. A Revenue Partnership.","textPreview":"Not a Referral. A Revenue Partnership.","textChars":38,"textLines":1,"bbox":[72,76,1080,64]}
+{"kind":"textbox","id":"sh/j61wvedk","slide":2,"text":"02","textPreview":"02","textChars":2,"textLines":1,"bbox":[1160,45,48,24]}
+{"kind":"shape","id":"sh/8buxsju1","slide":2,"bbox":[72,674,1136,1]}
+{"kind":"textbox","id":"sh/tc3e1ovm","slide":2,"text":"AMENITY FORGE  /  PARTNERSHIP PROPOSAL","textPreview":"AMENITY FORGE  /  PARTNERSHIP PROPOSAL","textChars":38,"textLines":1,"bbox":[72,682,500,18]}
+{"kind":"textbox","id":"sh/69cfqtcv","slide":2,"text":"This is full-cycle sales leadership — not a hand-off after an introduction.","textPreview":"This is full-cycle sales leadership — not a hand-off after an introduction.","textChars":75,"textLines":1,"bbox":[72,154,900,34]}
+{"kind":"textbox","id":"sh/7alwzedg","slide":2,"text":"01","textPreview":"01","textChars":2,"textLines":1,"bbox":[72,244,54,32]}
+{"kind":"shape","id":"sh/gfexw3ud","slide":2,"bbox":[72,286,330,2]}
+{"kind":"textbox","id":"sh/hgny58vi","slide":2,"text":"Identify","textPreview":"Identify","textChars":8,"textLines":1,"bbox":[72,312,330,38]}
+{"kind":"textbox","id":"sh/tg7yxg7e","slide":2,"text":"Bring qualified opportunities","textPreview":"Bring qualified opportunities","textChars":29,"textLines":1,"bbox":[72,365,310,62]}
+{"kind":"textbox","id":"sh/8fyx4bqt","slide":2,"text":"02","textPreview":"02","textChars":2,"textLines":1,"bbox":[452,244,54,32]}
+{"kind":"shape","id":"sh/7upgv6p8","slide":2,"bbox":[452,286,330,2]}
+{"kind":"textbox","id":"sh/6twf218n","slide":2,"text":"Lead","textPreview":"Lead","textChars":4,"textLines":1,"bbox":[452,312,330,38]}
+{"kind":"textbox","id":"sh/hk7y1g7a","slide":2,"text":"Own conversations, negotiation and follow-up","textPreview":"Own conversations, negotiation and follow-up","textChars":44,"textLines":1,"bbox":[452,365,310,62]}
+{"kind":"textbox","id":"sh/gjyh8bq5","slide":2,"text":"03","textPreview":"03","textChars":2,"textLines":1,"bbox":[832,244,54,32]}
+{"kind":"shape","id":"sh/vipgzqpk","slide":2,"bbox":[832,286,330,2]}
+{"kind":"textbox","id":"sh/uhgf6l8z","slide":2,"text":"Close","textPreview":"Close","textChars":5,"textLines":1,"bbox":[832,312,330,38]}
+{"kind":"textbox","id":"sh/xonypw76","slide":2,"text":"Drive each opportunity to signed business","textPreview":"Drive each opportunity to signed business","textChars":41,"textLines":1,"bbox":[832,365,310,62]}
+{"kind":"shape","id":"sh/wnexwrql","slide":2,"bbox":[72,500,1136,110]}
+{"kind":"textbox","id":"sh/ojipsv2t","slide":2,"text":"You become part of the sales leadership function — and stay involved until the deal is closed.","textPreview":"You become part of the sales leadership function — and stay involved until the deal is closed.","textChars":94,"textLines":1,"bbox":[110,522,1060,66]}
+{"kind":"notes","id":"nt/9fn6pj","slide":2,"text":""}
+{"kind":"slide","id":"sl/u189h8","slide":3,"title":"THE ROLE","textShapes":25}
+{"kind":"textbox","id":"sh/5czm5kn2","slide":3,"text":"THE ROLE","textPreview":"THE ROLE","textChars":8,"textLines":1,"bbox":[72,42,420,24]}
+{"kind":"textbox","id":"sh/i9o3a5ob","slide":3,"text":"Sales Leadership Partner","textPreview":"Sales Leadership Partner","textChars":24,"textLines":1,"bbox":[72,76,1080,64]}
+{"kind":"textbox","id":"sh/jaxk3a5w","slide":3,"text":"03","textPreview":"03","textChars":2,"textLines":1,"bbox":[1160,45,48,24]}
+{"kind":"shape","id":"sh/sfqlgfmd","slide":3,"bbox":[72,674,1136,1]}
+{"kind":"textbox","id":"sh/tgzm9kny","slide":3,"text":"AMENITY FORGE  /  PARTNERSHIP PROPOSAL","textPreview":"AMENITY FORGE  /  PARTNERSHIP PROPOSAL","textChars":38,"textLines":1,"bbox":[72,682,500,18]}
+{"kind":"shape","id":"sh/6d83epon","slide":3,"bbox":[157,249,116,3]}
+{"kind":"shape","id":"sh/reh47a5s","slide":3,"bbox":[347,249,116,3]}
+{"kind":"shape","id":"sh/8jml4v69","slide":3,"bbox":[537,249,116,3]}
+{"kind":"shape","id":"sh/9kf2x0nu","slide":3,"bbox":[727,249,116,3]}
+{"kind":"shape","id":"sh/58batwze","slide":3,"bbox":[917,249,116,3]}
+{"kind":"shape","id":"sh/472t0ryt","slide":3,"bbox":[88,216,68,68]}
+{"kind":"textbox","id":"sh/36tsr6ho","slide":3,"text":"1","textPreview":"1","textChars":1,"textLines":1,"bbox":[88,244,68,44]}
+{"kind":"textbox","id":"sh/i5kby1g3","slide":3,"text":"Lead","textPreview":"Lead","textChars":4,"textLines":1,"bbox":[60,298,124,28]}
+{"kind":"shape","id":"sh/dwvaxgzq","slide":3,"bbox":[278,216,68,68]}
+{"kind":"textbox","id":"sh/svmt4by5","slide":3,"text":"2","textPreview":"2","textChars":1,"textLines":1,"bbox":[278,244,68,44]}
+{"kind":"textbox","id":"sh/rudsv6hk","slide":3,"text":"Qualification","textPreview":"Qualification","textChars":13,"textLines":1,"bbox":[250,298,124,28]}
+{"kind":"shape","id":"sh/q9kb21gz","slide":3,"bbox":[468,216,68,68]}
+{"kind":"textbox","id":"sh/10vu1gfm","slide":3,"text":"3","textPreview":"3","textChars":1,"textLines":1,"bbox":[468,244,68,44]}
+{"kind":"textbox","id":"sh/0zmt8by1","slide":3,"text":"Discovery","textPreview":"Discovery","textChars":9,"textLines":1,"bbox":[440,298,124,28]}
+{"kind":"shape","id":"sh/kfelkjap","slide":3,"bbox":[658,216,68,68]}
+{"kind":"textbox","id":"sh/lgnmtora","slide":3,"text":"4","textPreview":"4","textChars":1,"textLines":1,"bbox":[658,244,68,44]}
+{"kind":"textbox","id":"sh/ydw3itsj","slide":3,"text":"Proposal","textPreview":"Proposal","textChars":8,"textLines":1,"bbox":[630,298,124,28]}
+{"kind":"shape","id":"sh/ze54re94","slide":3,"bbox":[848,216,68,68]}
+{"kind":"textbox","id":"sh/8jy5o3al","slide":3,"text":"5","textPreview":"5","textChars":1,"textLines":1,"bbox":[848,244,68,44]}
+{"kind":"textbox","id":"sh/tk7mx8r6","slide":3,"text":"Negotiation","textPreview":"Negotiation","textChars":11,"textLines":1,"bbox":[820,298,124,28]}
+{"kind":"shape","id":"sh/6hw3mtsf","slide":3,"bbox":[1038,216,68,68]}
+{"kind":"textbox","id":"sh/7i54vy90","slide":3,"text":"6","textPreview":"6","textChars":1,"textLines":1,"bbox":[1038,244,68,44]}
+{"kind":"textbox","id":"sh/onulczah","slide":3,"text":"Closure","textPreview":"Closure","textChars":7,"textLines":1,"bbox":[1010,298,124,28]}
+{"kind":"shape","id":"sh/po3ml4r2","slide":3,"bbox":[72,405,22,3]}
+{"kind":"textbox","id":"sh/r2tor2tk","slide":3,"text":"Build relationships","textPreview":"Build relationships","textChars":19,"textLines":1,"bbox":[106,390,230,34]}
+{"kind":"shape","id":"sh/q107ixcz","slide":3,"bbox":[356,405,22,3]}
+{"kind":"textbox","id":"sh/d4b6tcba","slide":3,"text":"Understand requirements","textPreview":"Understand requirements","textChars":23,"textLines":1,"bbox":[390,390,230,34]}
+{"kind":"shape","id":"sh/s32pk7u5","slide":3,"bbox":[640,405,22,3]}
+{"kind":"textbox","id":"sh/3e9on2t8","slide":3,"text":"Coordinate with Amenity Forge","textPreview":"Coordinate with Amenity Forge","textChars":29,"textLines":1,"bbox":[674,390,230,34]}
+{"kind":"shape","id":"sh/id07excn","slide":3,"bbox":[924,405,22,3]}
+{"kind":"textbox","id":"sh/5gr6pcbe","slide":3,"text":"Lead commercial discussions","textPreview":"Lead commercial discussions","textChars":27,"textLines":1,"bbox":[958,390,230,34]}
+{"kind":"shape","id":"sh/4fipg7ut","slide":3,"bbox":[72,481,22,3]}
+{"kind":"textbox","id":"sh/vapojitc","slide":3,"text":"Maintain engagement","textPreview":"Maintain engagement","textChars":19,"textLines":1,"bbox":[106,466,300,34]}
+{"kind":"shape","id":"sh/u9g7adcr","slide":3,"bbox":[450,481,22,3]}
+{"kind":"textbox","id":"sh/ahkbul8b","slide":3,"text":"Drive negotiations","textPreview":"Drive negotiations","textChars":18,"textLines":1,"bbox":[484,466,300,34]}
+{"kind":"shape","id":"sh/bitsnqpw","slide":3,"bbox":[828,481,22,3]}
+{"kind":"textbox","id":"sh/wj2twvqh","slide":3,"text":"Close the opportunity","textPreview":"Close the opportunity","textChars":21,"textLines":1,"bbox":[862,466,300,34]}
+{"kind":"textbox","id":"sh/xkbap072","slide":3,"text":"SUCCESS = CLOSED BUSINESS","textPreview":"SUCCESS = CLOSED BUSINESS","textChars":25,"textLines":1,"bbox":[72,578,380,32]}
+{"kind":"textbox","id":"sh/mt0bql8f","slide":3,"text":"Not activity.","textPreview":"Not activity.","textChars":13,"textLines":1,"bbox":[458,578,220,32]}
+{"kind":"notes","id":"nt/u189h8","slide":3,"text":""}
+{"kind":"slide","id":"sl/a0ifjg","slide":4,"title":"THE ECONOMIC MODEL","textShapes":16}
+{"kind":"textbox","id":"sh/tkfe9w3e","slide":4,"text":"THE ECONOMIC MODEL","textPreview":"THE ECONOMIC MODEL","textChars":18,"textLines":1,"bbox":[72,42,420,24]}
+{"kind":"textbox","id":"sh/6h4vyh4n","slide":4,"text":"Shared Success. Shared Upside.","textPreview":"Shared Success. Shared Upside.","textChars":30,"textLines":1,"bbox":[72,76,1080,64]}
+{"kind":"textbox","id":"sh/7ixw7ml8","slide":4,"text":"04","textPreview":"04","textChars":2,"textLines":1,"bbox":[1160,45,48,24]}
+{"kind":"shape","id":"sh/gn6d4rm5","slide":4,"bbox":[72,674,1136,1]}
+{"kind":"textbox","id":"sh/hofedw3a","slide":4,"text":"AMENITY FORGE  /  PARTNERSHIP PROPOSAL","textPreview":"AMENITY FORGE  /  PARTNERSHIP PROPOSAL","textChars":38,"textLines":1,"bbox":[72,682,500,18]}
+{"kind":"textbox","id":"sh/ulov2h4z","slide":4,"text":"REVENUE","textPreview":"REVENUE","textChars":7,"textLines":1,"bbox":[72,185,280,54]}
+{"kind":"textbox","id":"sh/vmxwbmlk","slide":4,"text":"−","textPreview":"−","textChars":1,"textLines":1,"bbox":[356,185,50,54]}
+{"kind":"textbox","id":"sh/wrmds7ml","slide":4,"text":"AGREED EXPENSES","textPreview":"AGREED EXPENSES","textChars":15,"textLines":1,"bbox":[410,185,350,54]}
+{"kind":"textbox","id":"sh/xsve1c36","slide":4,"text":"=","textPreview":"=","textChars":1,"textLines":1,"bbox":[765,185,50,54]}
+{"kind":"textbox","id":"sh/1srqhcbi","slide":4,"text":"PROFIT","textPreview":"PROFIT","textChars":6,"textLines":1,"bbox":[820,185,280,54]}
+{"kind":"shape","id":"sh/grip87ax","slide":4,"bbox":[72,252,1028,2]}
+{"kind":"shape","id":"sh/fqp8f2ts","slide":4,"bbox":[180,316,154,154]}
+{"kind":"textbox","id":"sh/epg76hs7","slide":4,"text":"33.33%","textPreview":"33.33%","textChars":6,"textLines":1,"bbox":[180,344,154,44]}
+{"kind":"textbox","id":"sh/pgrqlwru","slide":4,"text":"INVESTORS","textPreview":"INVESTORS","textChars":9,"textLines":1,"bbox":[162,482,190,30]}
+{"kind":"shape","id":"sh/ofipcra9","slide":4,"bbox":[563,316,154,154]}
+{"kind":"textbox","id":"sh/3e98jm9o","slide":4,"text":"33.33%","textPreview":"33.33%","textChars":6,"textLines":1,"bbox":[563,344,154,44]}
+{"kind":"textbox","id":"sh/2d07ahs3","slide":4,"text":"SALES LEADERSHIP","textPreview":"SALES LEADERSHIP","textChars":16,"textLines":1,"bbox":[545,482,190,30]}
+{"kind":"shape","id":"sh/xkbqpwrq","slide":4,"bbox":[946,316,154,154]}
+{"kind":"textbox","id":"sh/cj29gra5","slide":4,"text":"33.33%","textPreview":"33.33%","textChars":6,"textLines":1,"bbox":[946,344,154,44]}
+{"kind":"textbox","id":"sh/wna9cfih","slide":4,"text":"AMENITY FORGE","textPreview":"AMENITY FORGE","textChars":13,"textLines":1,"bbox":[928,482,190,30]}
+{"kind":"shape","id":"sh/xojal0z2","slide":4,"bbox":[334,392,229,3]}
+{"kind":"shape","id":"sh/al8ra50b","slide":4,"bbox":[717,392,229,3]}
+{"kind":"textbox","id":"sh/vm1sjahw","slide":4,"text":"When the business wins, everyone participating in value creation wins.","textPreview":"When the business wins, everyone participating in value creation wins.","textChars":70,"textLines":1,"bbox":[170,578,940,34]}
+{"kind":"notes","id":"nt/a0ifjg","slide":4,"text":""}
+{"kind":"slide","id":"sl/h5atqh","slide":5,"title":"A REAL EXAMPLE","textShapes":17}
+{"kind":"textbox","id":"sh/jalkjuds","slide":5,"text":"A REAL EXAMPLE","textPreview":"A REAL EXAMPLE","textChars":14,"textLines":1,"bbox":[72,42,420,24]}
+{"kind":"textbox","id":"sh/kbu1szud","slide":5,"text":"What This Could Look Like","textPreview":"What This Could Look Like","textChars":25,"textLines":1,"bbox":[72,76,1080,64]}
+{"kind":"textbox","id":"sh/5c32l4vy","slide":5,"text":"05","textPreview":"05","textChars":2,"textLines":1,"bbox":[1160,45,48,24]}
+{"kind":"shape","id":"sh/alsjmpcb","slide":5,"bbox":[72,674,1136,1]}
+{"kind":"textbox","id":"sh/vm1kfudw","slide":5,"text":"AMENITY FORGE  /  PARTNERSHIP PROPOSAL","textPreview":"AMENITY FORGE  /  PARTNERSHIP PROPOSAL","textChars":38,"textLines":1,"bbox":[72,682,500,18]}
+{"kind":"textbox","id":"sh/wna1ofuh","slide":5,"text":"₹10,00,000","textPreview":"₹10,00,000","textChars":10,"textLines":1,"bbox":[72,176,310,60]}
+{"kind":"textbox","id":"sh/xoj2hkv2","slide":5,"text":"CLIENT REVENUE","textPreview":"CLIENT REVENUE","textChars":14,"textLines":1,"bbox":[72,239,310,24]}
+{"kind":"textbox","id":"sh/mh8ji5wf","slide":5,"text":"− ₹4,00,000","textPreview":"− ₹4,00,000","textChars":11,"textLines":1,"bbox":[430,176,310,60]}
+{"kind":"textbox","id":"sh/ni1kbadk","slide":5,"text":"AGREED PROJECT EXPENSES","textPreview":"AGREED PROJECT EXPENSES","textChars":23,"textLines":1,"bbox":[430,239,310,24]}
+{"kind":"textbox","id":"sh/7y5svi5o","slide":5,"text":"= ₹6,00,000","textPreview":"= ₹6,00,000","textChars":11,"textLines":1,"bbox":[798,176,410,60]}
+{"kind":"textbox","id":"sh/6xwrmdo3","slide":5,"text":"NET PROFIT","textPreview":"NET PROFIT","textChars":10,"textLines":1,"bbox":[798,239,310,24]}
+{"kind":"shape","id":"sh/t0nax8nu","slide":5,"bbox":[72,318,1136,184]}
+{"kind":"textbox","id":"sh/8ze9on69","slide":5,"text":"INVESTORS","textPreview":"INVESTORS","textChars":9,"textLines":1,"bbox":[102,346,315,28]}
+{"kind":"textbox","id":"sh/v2pszi50","slide":5,"text":"₹2,00,000","textPreview":"₹2,00,000","textChars":9,"textLines":1,"bbox":[102,397,315,54]}
+{"kind":"shape","id":"sh/u1wrqdof","slide":5,"bbox":[439,351,1,114]}
+{"kind":"textbox","id":"sh/h47a1snq","slide":5,"text":"SALES LEADERSHIP PARTNER","textPreview":"SALES LEADERSHIP PARTNER","textChars":24,"textLines":1,"bbox":[467,346,315,28]}
+{"kind":"textbox","id":"sh/g3y9sn6l","slide":5,"text":"₹2,00,000","textPreview":"₹2,00,000","textChars":9,"textLines":1,"bbox":[467,397,315,54]}
+{"kind":"shape","id":"sh/b6l8ny5g","slide":5,"bbox":[804,351,1,114]}
+{"kind":"textbox","id":"sh/a5cretov","slide":5,"text":"AMENITY FORGE","textPreview":"AMENITY FORGE","textChars":13,"textLines":1,"bbox":[832,346,315,28]}
+{"kind":"textbox","id":"sh/e1kv218j","slide":5,"text":"₹2,00,000","textPreview":"₹2,00,000","textChars":9,"textLines":1,"bbox":[832,397,315,54]}
+{"kind":"textbox","id":"sh/f2tcv6p4","slide":5,"text":"Figures are illustrative. Actual economics depend on the project and agreed expenses.","textPreview":"Figures are illustrative. Actual economics depend on the project and agreed expenses.","textChars":85,"textLines":1,"bbox":[72,550,780,26]}
+{"kind":"notes","id":"nt/h5atqh","slide":5,"text":""}
+{"kind":"slide","id":"sl/vje3on","slide":6,"title":"YOUR UPSIDE","textShapes":17}
+{"kind":"textbox","id":"sh/lc7i9sbu","slide":6,"text":"YOUR UPSIDE","textPreview":"YOUR UPSIDE","textChars":11,"textLines":1,"bbox":[72,42,420,24]}
+{"kind":"textbox","id":"sh/ypgjedc3","slide":6,"text":"Why This Model Is Attractive","textPreview":"Why This Model Is Attractive","textChars":28,"textLines":1,"bbox":[72,76,1080,64]}
+{"kind":"textbox","id":"sh/jqp07ito","slide":6,"text":"06","textPreview":"06","textChars":2,"textLines":1,"bbox":[1160,45,48,24]}
+{"kind":"shape","id":"sh/sfi1k7u5","slide":6,"bbox":[72,674,1136,1]}
+{"kind":"textbox","id":"sh/tgridcbq","slide":6,"text":"AMENITY FORGE  /  PARTNERSHIP PROPOSAL","textPreview":"AMENITY FORGE  /  PARTNERSHIP PROPOSAL","textChars":38,"textLines":1,"bbox":[72,682,500,18]}
+{"kind":"textbox","id":"sh/6dgjixcf","slide":6,"text":"01","textPreview":"01","textChars":2,"textLines":1,"bbox":[72,176,58,34]}
+{"kind":"textbox","id":"sh/7ep0b2tk","slide":6,"text":"No fixed sales ceiling","textPreview":"No fixed sales ceiling","textChars":22,"textLines":1,"bbox":[144,174,450,40]}
+{"kind":"textbox","id":"sh/gji1o7uh","slide":6,"text":"Your upside grows with the business you close.","textPreview":"Your upside grows with the business you close.","textChars":46,"textLines":1,"bbox":[144,228,430,56]}
+{"kind":"shape","id":"sh/hkr2hcb2","slide":6,"bbox":[72,308,500,1]}
+{"kind":"textbox","id":"sh/t4rexsb2","slide":6,"text":"02","textPreview":"02","textChars":2,"textLines":1,"bbox":[640,176,58,34]}
+{"kind":"textbox","id":"sh/s3idonuh","slide":6,"text":"Direct participation in profit","textPreview":"Direct participation in profit","textChars":30,"textLines":1,"bbox":[712,174,450,40]}
+{"kind":"textbox","id":"sh/72pwvitw","slide":6,"text":"You participate in the economics of successful deals.","textPreview":"You participate in the economics of successful deals.","textChars":53,"textLines":1,"bbox":[712,228,430,56]}
+{"kind":"shape","id":"sh/61gvmdcr","slide":6,"bbox":[640,308,500,1]}
+{"kind":"textbox","id":"sh/h8re1sbe","slide":6,"text":"03","textPreview":"03","textChars":2,"textLines":1,"bbox":[72,354,58,34]}
+{"kind":"textbox","id":"sh/g7idsnut","slide":6,"text":"Ownership of the sales journey","textPreview":"Ownership of the sales journey","textChars":30,"textLines":1,"bbox":[144,352,450,40]}
+{"kind":"textbox","id":"sh/f69wzit8","slide":6,"text":"You lead from opportunity creation through closure.","textPreview":"You lead from opportunity creation through closure.","textChars":51,"textLines":1,"bbox":[144,406,430,56]}
+{"kind":"shape","id":"sh/u50vqdcn","slide":6,"bbox":[72,486,500,1]}
+{"kind":"textbox","id":"sh/xc7up8vu","slide":6,"text":"04","textPreview":"04","textChars":2,"textLines":1,"bbox":[640,354,58,34]}
+{"kind":"textbox","id":"sh/wbedg3u9","slide":6,"text":"Long-term partnership potential","textPreview":"Long-term partnership potential","textChars":31,"textLines":1,"bbox":[712,352,450,40]}
+{"kind":"textbox","id":"sh/ofidw325","slide":6,"text":"Strong performance can create a larger, deeper role.","textPreview":"Strong performance can create a larger, deeper role.","textChars":52,"textLines":1,"bbox":[712,406,430,56]}
+{"kind":"shape","id":"sh/9gre583q","slide":6,"bbox":[640,486,500,1]}
+{"kind":"shape","id":"sh/md0vutkf","slide":6,"bbox":[72,555,1136,68]}
+{"kind":"textbox","id":"sh/ne9w3ylk","slide":6,"text":"We reward revenue creation — not simply lead generation.","textPreview":"We reward revenue creation — not simply lead generation.","textChars":56,"textLines":1,"bbox":[100,571,1080,36]}
+{"kind":"notes","id":"nt/vje3on","slide":6,"text":""}
+{"kind":"slide","id":"sl/jzkkx5","slide":7,"title":"THE PROPOSAL","textShapes":13}
+{"kind":"textbox","id":"sh/pwbm98zq","slide":7,"text":"THE PROPOSAL","textPreview":"THE PROPOSAL","textChars":12,"textLines":1,"bbox":[72,42,420,24]}
+{"kind":"textbox","id":"sh/2tk3etgz","slide":7,"text":"Let’s Build This Together","textPreview":"Let’s Build This Together","textChars":25,"textLines":1,"bbox":[72,76,1080,64]}
+{"kind":"textbox","id":"sh/nut47yhk","slide":7,"text":"07","textPreview":"07","textChars":2,"textLines":1,"bbox":[1160,45,48,24]}
+{"kind":"shape","id":"sh/0r2lc3y9","slide":7,"bbox":[72,674,1136,1]}
+{"kind":"textbox","id":"sh/1sbm5ozu","slide":7,"text":"AMENITY FORGE  /  PARTNERSHIP PROPOSAL","textPreview":"AMENITY FORGE  /  PARTNERSHIP PROPOSAL","textChars":38,"textLines":1,"bbox":[72,682,500,18]}
+{"kind":"shape","id":"sh/epk3atg3","slide":7,"bbox":[72,192,330,5]}
+{"kind":"textbox","id":"sh/fqt43yho","slide":7,"text":"INVESTORS","textPreview":"INVESTORS","textChars":9,"textLines":1,"bbox":[72,220,330,48]}
+{"kind":"textbox","id":"sh/knm5onyd","slide":7,"text":"Capital & financial support","textPreview":"Capital & financial support","textChars":27,"textLines":1,"bbox":[72,282,310,62]}
+{"kind":"shape","id":"sh/lofmhsfy","slide":7,"bbox":[451,192,330,5]}
+{"kind":"textbox","id":"sh/dsfm5gja","slide":7,"text":"SALES LEADERSHIP PARTNER","textPreview":"SALES LEADERSHIP PARTNER","textChars":24,"textLines":1,"bbox":[451,220,330,48]}
+{"kind":"textbox","id":"sh/crmlcb2p","slide":7,"text":"Revenue generation & deal closure","textPreview":"Revenue generation & deal closure","textChars":33,"textLines":1,"bbox":[451,282,310,62]}
+{"kind":"shape","id":"sh/rqd43q14","slide":7,"bbox":[830,192,330,5]}
+{"kind":"textbox","id":"sh/q543alkj","slide":7,"text":"AMENITY FORGE","textPreview":"AMENITY FORGE","textChars":13,"textLines":1,"bbox":[830,220,330,48]}
+{"kind":"textbox","id":"sh/p4v21gje","slide":7,"text":"Technology, delivery & execution","textPreview":"Technology, delivery & execution","textChars":32,"textLines":1,"bbox":[830,282,310,62]}
+{"kind":"textbox","id":"sh/43ml8b2t","slide":7,"text":"Three functions. One objective.","textPreview":"Three functions. One objective.","textChars":31,"textLines":1,"bbox":[72,400,1136,42]}
+{"kind":"textbox","id":"sh/32dkz618","slide":7,"text":"Sustainable, profitable growth.","textPreview":"Sustainable, profitable growth.","textChars":31,"textLines":1,"bbox":[72,447,1136,42]}
+{"kind":"shape","id":"sh/214361kn","slide":7,"bbox":[155,532,970,82]}
+{"kind":"textbox","id":"sh/90zmd0ji","slide":7,"text":"If you bring the opportunity and help close it, you participate directly in the profit it creates.","textPreview":"If you bring the opportunity and help close it, you participate directly in the profit it creates.","textChars":98,"textLines":1,"bbox":[190,548,900,48]}
+{"kind":"notes","id":"nt/jzkkx5","slide":7,"text":""}

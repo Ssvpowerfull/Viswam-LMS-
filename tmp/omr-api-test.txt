@@ -1,0 +1,192 @@
+[omr-python] using: C:\Users\Asus\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe
+PASS twelve HTTP captures acknowledged without awaiting recognition; idempotent upload
+PASS job status and retry scoped to authenticated owner
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\2306d6e2d50c315922c7f1b8f7983611 size=1049603 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\2306d6e2d50c315922c7f1b8f7983611
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\7bb4a093b33544e7fbf507d5c5f74701 size=1049603 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\7bb4a093b33544e7fbf507d5c5f74701
+[omr-trace] scan() input file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\7bb4a093b33544e7fbf507d5c5f74701 dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-trace] scan() input file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\2306d6e2d50c315922c7f1b8f7983611 dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] WORKER_RESULT ok=true status=- error=-
+[omr-debug] SCAN_RESULT ok=true status=- error=- missingCorners=[] correctedImageSaved=true warpLock=- qualityScore=88.5 scanConfidence=1 answeredCount=7 uncertainCount=0
+[omr-debug] correctedImageUrl=present type=absolute-url
+[omr-process] roll=0102030405 complete=true program=Risers+ test=OT-2 conf=1 answered=7
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] WORKER_RESULT ok=true status=- error=-
+[omr-debug] SCAN_RESULT ok=true status=- error=- missingCorners=[] correctedImageSaved=true warpLock=- qualityScore=88.5 scanConfidence=1 answeredCount=7 uncertainCount=0
+[omr-debug] correctedImageUrl=present type=absolute-url
+[omr-process] roll=0102030405 complete=true program=Risers+ test=OT-2 conf=1 answered=7
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\a5c856700d4608fa83ebf5f68a2e4496 size=1049603 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\a5c856700d4608fa83ebf5f68a2e4496
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\7c0279013ff2fcb2ec5922e99feca1b2 size=1049603 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\7c0279013ff2fcb2ec5922e99feca1b2
+[omr-trace] scan() input file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\a5c856700d4608fa83ebf5f68a2e4496 dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-trace] scan() input file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\7c0279013ff2fcb2ec5922e99feca1b2 dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] WORKER_RESULT ok=true status=- error=-
+[omr-debug] SCAN_RESULT ok=true status=- error=- missingCorners=[] correctedImageSaved=true warpLock=- qualityScore=88.5 scanConfidence=1 answeredCount=7 uncertainCount=0
+[omr-debug] correctedImageUrl=present type=absolute-url
+[omr-process] roll=0102030405 complete=true program=Risers+ test=OT-2 conf=1 answered=7
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] WORKER_RESULT ok=true status=- error=-
+[omr-debug] SCAN_RESULT ok=true status=- error=- missingCorners=[] correctedImageSaved=true warpLock=- qualityScore=88.5 scanConfidence=1 answeredCount=7 uncertainCount=0
+[omr-debug] correctedImageUrl=present type=absolute-url
+[omr-process] roll=0102030405 complete=true program=Risers+ test=OT-2 conf=1 answered=7
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\71770b6b2244f592466ff76097ff3245 size=1049603 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\71770b6b2244f592466ff76097ff3245
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\4f071c8ae1c0ef7dec3790f5caa02563 size=1049603 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\4f071c8ae1c0ef7dec3790f5caa02563
+[omr-trace] scan() input file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\71770b6b2244f592466ff76097ff3245 dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-trace] scan() input file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\4f071c8ae1c0ef7dec3790f5caa02563 dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] WORKER_RESULT ok=true status=- error=-
+[omr-debug] SCAN_RESULT ok=true status=- error=- missingCorners=[] correctedImageSaved=true warpLock=- qualityScore=88.5 scanConfidence=1 answeredCount=7 uncertainCount=0
+[omr-debug] correctedImageUrl=present type=absolute-url
+[omr-process] roll=0102030405 complete=true program=Risers+ test=OT-2 conf=1 answered=7
+[omr-debug] WORKER_RESULT ok=true status=- error=-
+[omr-debug] SCAN_RESULT ok=true status=- error=- missingCorners=[] correctedImageSaved=true warpLock=- qualityScore=88.5 scanConfidence=1 answeredCount=7 uncertainCount=0
+[omr-debug] correctedImageUrl=present type=absolute-url
+[omr-process] roll=0102030405 complete=true program=Risers+ test=OT-2 conf=1 answered=7
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\53144787b9eae75d4f9773f9c786908e size=1049603 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\53144787b9eae75d4f9773f9c786908e
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\05dc091f4263aca1cde3f62a76c96b9d size=1049603 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\05dc091f4263aca1cde3f62a76c96b9d
+[omr-trace] scan() input file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\05dc091f4263aca1cde3f62a76c96b9d dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-trace] scan() input file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\53144787b9eae75d4f9773f9c786908e dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] WORKER_RESULT ok=true status=- error=-
+[omr-debug] SCAN_RESULT ok=true status=- error=- missingCorners=[] correctedImageSaved=true warpLock=- qualityScore=88.5 scanConfidence=1 answeredCount=7 uncertainCount=0
+[omr-debug] correctedImageUrl=present type=absolute-url
+[omr-process] roll=0102030405 complete=true program=Risers+ test=OT-2 conf=1 answered=7
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] WORKER_RESULT ok=true status=- error=-
+[omr-debug] SCAN_RESULT ok=true status=- error=- missingCorners=[] correctedImageSaved=true warpLock=- qualityScore=88.5 scanConfidence=1 answeredCount=7 uncertainCount=0
+[omr-debug] correctedImageUrl=present type=absolute-url
+[omr-process] roll=0102030405 complete=true program=Risers+ test=OT-2 conf=1 answered=7
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\2851f34da790c05bce1be6afed8d9b35 size=1049603 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\2851f34da790c05bce1be6afed8d9b35
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\14b069b615ef6dcb925e6188776c9119 size=1049603 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\14b069b615ef6dcb925e6188776c9119
+[omr-trace] scan() input file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\2851f34da790c05bce1be6afed8d9b35 dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-trace] scan() input file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\14b069b615ef6dcb925e6188776c9119 dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] WORKER_RESULT ok=true status=- error=-
+[omr-debug] SCAN_RESULT ok=true status=- error=- missingCorners=[] correctedImageSaved=true warpLock=- qualityScore=88.5 scanConfidence=1 answeredCount=7 uncertainCount=0
+[omr-debug] correctedImageUrl=present type=absolute-url
+[omr-process] roll=0102030405 complete=true program=Risers+ test=OT-2 conf=1 answered=7
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] WORKER_RESULT ok=true status=- error=-
+[omr-debug] SCAN_RESULT ok=true status=- error=- missingCorners=[] correctedImageSaved=true warpLock=- qualityScore=88.5 scanConfidence=1 answeredCount=7 uncertainCount=0
+[omr-debug] correctedImageUrl=present type=absolute-url
+[omr-process] roll=0102030405 complete=true program=Risers+ test=OT-2 conf=1 answered=7
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\631453e27cb9fa7cf5221e1d707a30e2 size=1049603 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\631453e27cb9fa7cf5221e1d707a30e2
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\26e4877f85160c80934a55481ae14d21 size=1049603 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\26e4877f85160c80934a55481ae14d21
+[omr-trace] scan() input file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\631453e27cb9fa7cf5221e1d707a30e2 dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-trace] scan() input file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\26e4877f85160c80934a55481ae14d21 dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] WORKER_RESULT ok=true status=- error=-
+[omr-debug] SCAN_RESULT ok=true status=- error=- missingCorners=[] correctedImageSaved=true warpLock=- qualityScore=88.5 scanConfidence=1 answeredCount=7 uncertainCount=0
+[omr-debug] correctedImageUrl=present type=absolute-url
+[omr-process] roll=0102030405 complete=true program=Risers+ test=OT-2 conf=1 answered=7
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] WORKER_RESULT ok=true status=- error=-
+[omr-debug] SCAN_RESULT ok=true status=- error=- missingCorners=[] correctedImageSaved=true warpLock=- qualityScore=88.5 scanConfidence=1 answeredCount=7 uncertainCount=0
+[omr-debug] correctedImageUrl=present type=absolute-url
+[omr-process] roll=0102030405 complete=true program=Risers+ test=OT-2 conf=1 answered=7
+PASS two concurrent recognition jobs; real intermediate progress; twelve stored results
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e size=12 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e
+[omr-debug] FAILURE_REASON=could-not-read-image path=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e
+[omr-debug] SCAN_RAW_RESULT ok=False status=- error=Could not read image: C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e missingCorners=[]
+[omr-debug] STATUS_DEFAULTED_TO_ERROR original_status=None -> 'error' (scan() failure branch did not set a status field; backendError="Could not read image: C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e" is being discarded client-side in favor of the generic 'error' status message)
+[omr-debug] WORKER_RESULT ok=false status=error error=Could not read image: C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e
+[omr-debug] SCAN_RESULT ok=false status=error error=Could not read image: C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e missingCorners=[] correctedImageSaved=undefined warpLock=- qualityScore=- scanConfidence=- answeredCount=- uncertainCount=-
+[omr-debug] correctedImageUrl=missing
+[omr-process] fail error Could not read image: C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e
+[omr-debug] API_RESPONSE_STATUS=error API_RESPONSE_ERROR=Could not read image: C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e HTTP=200
+PASS failed image isolated and retryable
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e size=12 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e
+[omr-debug] API_REQUEST_START file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\recovered.png size=1049603 manualQuad=no
+[omr-debug] PROCESS_START path=warm-worker
+[omr-debug] FAILURE_REASON=could-not-read-image path=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e
+[omr-debug] SCAN_RAW_RESULT ok=False status=- error=Could not read image: C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e missingCorners=[]
+[omr-debug] STATUS_DEFAULTED_TO_ERROR original_status=None -> 'error' (scan() failure branch did not set a status field; backendError="Could not read image: C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e" is being discarded client-side in favor of the generic 'error' status message)
+[omr-debug] WORKER_RESULT ok=false status=error error=Could not read image: C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e
+[omr-debug] SCAN_RESULT ok=false status=error error=Could not read image: C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e missingCorners=[] correctedImageSaved=undefined warpLock=- qualityScore=- scanConfidence=- answeredCount=- uncertainCount=-
+[omr-debug] correctedImageUrl=missing
+[omr-process] fail error Could not read image: C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e
+[omr-debug] API_RESPONSE_STATUS=error API_RESPONSE_ERROR=Could not read image: C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\76e24dfcd78b7d1c59501a7f1e66258e HTTP=200
+[omr-debug] PROCESS_START image=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\recovered.png
+[omr-trace] scan() input file=C:\Users\Asus\AppData\Local\Temp\omr-job-test-kGfvcQ\recovered.png dims=1654x2339 sha256=bf4cfee1d6bd29f53d94636c18deedec9db9519864ab3cf558453438c810847a bytes=1049603
+[omr-debug] SCAN_SUCCESS rollNumberComplete=True answeredCount=7 uncertainCount=0 overallConfidence=1.000 warpLock=1.000
+[omr-debug] SCAN_RAW_RESULT ok=True status=- error=- missingCorners=[]
+[omr-debug] WORKER_RESULT ok=true status=- error=-
+[omr-debug] SCAN_RESULT ok=true status=- error=- missingCorners=[] correctedImageSaved=true warpLock=- qualityScore=88.5 scanConfidence=1 answeredCount=7 uncertainCount=0
+[omr-debug] correctedImageUrl=present type=absolute-url
+[omr-process] roll=0102030405 complete=true program=Risers+ test=OT-2 conf=1 answered=7
+PASS expired job lease reclaimed and processed after simulated restart
+{
+  "captures": 12,
+  "acknowledgementMs": 557.8723000000009,
+  "allResultsMs": 36676.8156,
+  "testTotalMs": 40310.3981,
+  "peakRecognitionJobs": 2,
+  "realProgressObserved": true,
+  "resultStates": [
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW",
+    "NEEDS_REVIEW"
+  ],
+  "timings": {
+    "Upload and assessment loaded": 2,
+    "Loading image and template": 10,
+    "Image loaded; normalizing perspective": 220,
+    "Perspective normalized; aligning OMR regions": 1234,
+    "OMR regions aligned; measuring bubbles": 5854,
+    "Bubble measurements complete; interpreting answers": 6145,
+    "Answer interpretation complete": 6663,
+    "Recognition complete; validating student and assessment": 6695,
+    "Validation complete; storing result": 6706,
+    "totalMs": 6709
+  }
+}

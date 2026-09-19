@@ -1,0 +1,56 @@
+{
+  "name": "00000006-PHOTO-2026-09-02-21-54-07.jpg",
+  "detection": {
+    "ok": true,
+    "status": "ready",
+    "message": "Ready",
+    "cornersFound": 4,
+    "allCornersFound": true,
+    "confidence": 0.527,
+    "fillFraction": 0.511,
+    "sheetRecognized": true,
+    "overlay": {
+      "imageWidth": 718,
+      "imageHeight": 1601,
+      "documentQuad": [
+        [
+          0.06094,
+          0.23125
+        ],
+        [
+          0.94375,
+          0.22495
+        ],
+        [
+          0.96719,
+          0.79748
+        ],
+        [
+          0.05469,
+          0.79818
+        ]
+      ]
+    },
+    "id": 5
+  },
+  "result": {
+    "ok": false,
+    "status": "low-quality",
+    "error": "Invalid or incomplete OMR sheet. Include the header, registration area and all answer bubbles.",
+    "message": "Invalid or incomplete OMR sheet. Include the header, registration area and all answer bubbles.",
+    "id": 3
+  },
+  "events": [
+    {
+      "progress": 15,
+      "stage": "Loading image and template",
+      "ms": 275.6844000000001
+    },
+    {
+      "progress": 20,
+      "stage": "Image loaded; normalizing perspective",
+      "ms": 310.5600000000013
+    }
+  ],
+  "totalMs": 916.2762000000002
+}

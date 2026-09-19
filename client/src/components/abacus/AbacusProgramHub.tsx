@@ -11,6 +11,7 @@ import { studentProgramsTabUrl } from '@/lib/lms-abacus-navigation';
 import { adminProgramsTabUrl, teacherProgramsTabUrl } from '@/lib/desktop/paths-navigation';
 import {
   isLmsAbacusEmbed,
+  getAvailableProducts,
   showStudentLmsAbacusFeatures,
   showTeacherLmsAbacusFeatures,
 } from '@/lib/product-access';
@@ -29,7 +30,7 @@ export function AbacusProgramHub({ role }: Props) {
   const user = getUser();
   const isAdmin = role === 'admin';
   const allowed = isAdmin
-    ? user?.role === 'admin'
+    ? user?.role === 'admin' && getAvailableProducts(user).abacus
     : role === 'teacher'
       ? showTeacherLmsAbacusFeatures(user)
       : showStudentLmsAbacusFeatures(user);

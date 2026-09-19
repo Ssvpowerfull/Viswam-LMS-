@@ -31,6 +31,11 @@ class MainActivity : ReactActivity() {
     // release APK, so the first frame never draws and the splash hangs.
     setTheme(R.style.AppTheme)
     super.onCreate(null)
+    // Initialize while the Activity is starting so Cast observes its foreground lifecycle.
+    com.reactnative.googlecast.api.RNGCCastContext.getSharedInstance(this)
+    window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ ->
+      window.decorView.post { reportTvFocus() }
+    }
   }
 
   /**
@@ -68,13 +73,44 @@ class MainActivity : ReactActivity() {
           ?.emit("AndroidTvRemoteKey", payload)
       }
     }
-    return super.dispatchKeyEvent(event)
+    val handled = super.dispatchKeyEvent(event)
+    if (event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER)) {
+      tvRemoteActive = true
+      window.decorView.post { reportTvFocus() }
+    }
+    return handled
   }
 
   /**
    * Returns the name of the main component registered from JavaScript. This is used to schedule
    * rendering of the component.
    */
+  // @generated begin tv-focus-tracking
+  private var tvRemoteActive = false
+
+  private fun reportTvFocus() {
+    val isTv = (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+    if (!tvRemoteActive && !isTv) return
+    val focused = currentFocus
+    val bounds = android.graphics.Rect()
+    val valid = focused != null && focused.isShown && focused.getGlobalVisibleRect(bounds)
+    val density = resources.displayMetrics.density
+    val payload = Arguments.createMap().apply {
+      putBoolean("valid", valid)
+      if (valid) {
+        putDouble("x", bounds.left.toDouble() / density)
+        putDouble("y", bounds.top.toDouble() / density)
+        putDouble("width", bounds.width().toDouble() / density)
+        putDouble("height", bounds.height().toDouble() / density)
+      }
+    }
+    reactHost?.currentReactContext
+      ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+      ?.emit("AndroidTvFocus", payload)
+  }
+  // @generated end tv-focus-tracking
+
   override fun getMainComponentName(): String = "main"
 
   /**

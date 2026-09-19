@@ -89,8 +89,11 @@ function verifyRegistryParity() {
 function verifyRouteResolution() {
   section('Route → module resolution');
   const cases = [
-    ['/abacus/practice', 'abacus'],
-    ['/student/abacus/practice/digital', 'abacus'],
+    ['/abacus/practice', 'abacus-digital'],
+    ['/student/abacus/practice/digital', 'abacus-digital'],
+    ['/student/abacus/practice/physical', 'abacus-physical'],
+    ['/teacher/abacus/practice/physical', 'abacus-physical'],
+    ['/abacus/physical-practice', 'abacus-physical'],
     ['/teacher/abacus/reports', 'abacus'],
     ['/admin/abacus/videos', 'abacus'],
     ['/abacus', 'abacus'],

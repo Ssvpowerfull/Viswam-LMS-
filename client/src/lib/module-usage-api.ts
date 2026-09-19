@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "@/lib/api-config";
+import { isDesktopApp } from "@/lib/is-desktop-app";
 import { MODULE_USAGE_DEFAULTS, resolveClientTimezone } from "@/lib/module-registry";
 
 const CLIENT_ID_KEY = "viswamModuleUsageClientId";
@@ -171,7 +172,7 @@ export function startModuleUsage(
 ): Promise<ModuleUsageStartResponse> {
   return postJson<ModuleUsageStartResponse>(
     "/api/module-usage/start",
-    { ...input, timezone: input.timezone || resolveClientTimezone() },
+    { ...input, clientPlatform: isDesktopApp() ? "desktop" : "web", timezone: input.timezone || resolveClientTimezone() },
     signal,
   );
 }

@@ -74,6 +74,8 @@ export type OttStreamPayload = {
   fileUrl?: string | null;
   nativePlaybackUrl?: string | null;
   playbackUris?: string[];
+  /** Best public HTTPS URL for Chromecast (from server when available). */
+  castUrl?: string | null;
   streamVideoId?: string;
   /** Sidecar subtitles (.vtt/.srt) rendered as an overlay by the player. */
   subtitleUrl?: string | null;
@@ -285,6 +287,11 @@ export async function resolveOttStreamSession(
     ]),
   );
 
+  const castUrl =
+    payload.castUrl && !String(payload.castUrl).includes('iframe.mediadelivery.net')
+      ? resolveMediaUrl(String(payload.castUrl))
+      : null;
+
   return {
     ...payload,
     contentId,
@@ -293,6 +300,7 @@ export async function resolveOttStreamSession(
     hlsUrl: payload.hlsUrl,
     nativePlaybackUrl: nativePlaybackUris[0] || null,
     playbackUris: nativePlaybackUris,
+    castUrl,
     subtitleUrl,
     subtitleLanguage: payload.subtitleLanguage || item.subtitleLanguage || null,
   };

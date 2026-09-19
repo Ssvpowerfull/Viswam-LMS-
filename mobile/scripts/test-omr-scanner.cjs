@@ -50,9 +50,9 @@ test('quality, geometry and missing metadata fail closed', () => {
   const tick = valid(); tick.overlay.documentQuad[0][0] = NaN;
   assert.equal(evaluateReadiness(tick).fullyReady, false);
 });
-test('paper outline with 3+ corners auto-captures without perfect recognition', () => {
-  assert.equal(evaluateReadiness({...valid(), status: 'partial-corners', sheetRecognized: false, cornersFound: 3, allCornersFound: false}).fullyReady, true);
-  assert.equal(evaluateReadiness({...valid(), status: 'low-quality', sheetRecognized: false}).fullyReady, true);
+test('incomplete or low-quality detections wait; soft preview alone does not block a full still', () => {
+  assert.equal(evaluateReadiness({...valid(), status: 'partial-corners', sheetRecognized: false, cornersFound: 3, allCornersFound: false}).fullyReady, false);
+  assert.equal(evaluateReadiness({...valid(), status: 'low-quality', sheetRecognized: false}).fullyReady, false);
   assert.equal(evaluateReadiness({...valid(), status: 'blurry'}).fullyReady, true);
 });
 test('review requires explicit use-image before processing', () => {

@@ -1,5 +1,9 @@
 import User from '../models/User.js';
 import Teacher from '../models/Teacher.js';
+import AbacusSchool from '../models/AbacusSchool.js';
+import AbacusTeacher from '../models/AbacusTeacher.js';
+import AbacusStudent from '../models/AbacusStudent.js';
+import { abacusLoginLookupFilter } from './abacusUsername.js';
 import { normalizeProductCode } from '../constants/products.js';
 
 export const ABACUS_PRODUCT_CODE = 'ABACUS';
@@ -36,13 +40,15 @@ async function loadSchoolAdmin(adminId) {
     .lean();
 }
 
-async function applyIndividualAbacusAccess(access, username) {
+async function applyIndividualAbacusAccess(access, username, adminId, role) {
   if (!access.abacus) return access;
   const login = String(username || '').trim();
   if (!login) return { ...access, abacus: false };
-  const { lmsPersonHasActiveAbacusProfile } = await import('./abacusPortalIdentityService.js');
-  const hasProfile = await lmsPersonHasActiveAbacusProfile(login);
-  return { ...access, abacus: hasProfile };
+  const school = await AbacusSchool.findOne({ lmsAdminId: adminId, isActive: { $ne: false } }).lean();
+  const lookup = abacusLoginLookupFilter(login);
+  const Model = role === 'teacher' ? AbacusTeacher : AbacusStudent;
+  const hasProfile = school && lookup && await Model.findOne({ schoolId: school._id, isActive: { $ne: false }, ...lookup }).lean();
+  return { ...access, abacus: Boolean(hasProfile) };
 }
 
 /** OTT is always available for teachers/students; Abacus is an optional add-on per person. */
@@ -52,34 +58,27 @@ function ensureLearnerOttAccess(access) {
 
 /** @returns {Promise<PortalProductAccess>} */
 export async function resolveTeacherPortalProducts(teacher) {
-  if (!teacher) return { viswam: true, abacus: false, productCodes: [] };
+  if (!teacher || teacher.isActive === false) return { viswam: true, abacus: false, productCodes: [] };
   const admin = await loadSchoolAdmin(teacher.adminId);
-  if (!admin || admin.isActive === false) {
+  if (!admin || admin.role !== 'admin' || admin.isActive === false) {
     return { viswam: true, abacus: false, productCodes: [] };
   }
   const access = resolvePortalProductAccess(admin.productCodes);
   return ensureLearnerOttAccess(
-    await applyIndividualAbacusAccess(access, teacher.username || teacher.email),
+    await applyIndividualAbacusAccess(access, teacher.username || teacher.email, teacher.adminId, 'teacher'),
   );
 }
 
 /** @returns {Promise<PortalProductAccess>} */
 export async function resolveStudentPortalProducts(student) {
-  if (!student) return { viswam: true, abacus: false, productCodes: [] };
+  if (!student || student.isActive === false) return { viswam: true, abacus: false, productCodes: [] };
   const admin = await loadSchoolAdmin(student.assignedAdmin);
+  if (!admin || admin.role !== 'admin' || admin.isActive === false) {
+    return { viswam: true, abacus: false, productCodes: [] };
+  }
   const fromAdmin = resolvePortalProductAccess(admin?.productCodes);
   const licensed = normalizeProductCode(student.licensedProductCode);
   const licensedIsAbacus = licensed === ABACUS_PRODUCT_CODE || /ABACUS/.test(licensed);
-  if (licensedIsAbacus && !fromAdmin.abacus) {
-    const boosted = {
-      ...fromAdmin,
-      abacus: true,
-      productCodes: [...fromAdmin.productCodes, licensed || ABACUS_PRODUCT_CODE],
-    };
-    return ensureLearnerOttAccess(
-      await applyIndividualAbacusAccess(boosted, student.username || student.email),
-    );
-  }
   if (licensed && !licensedIsAbacus && !fromAdmin.viswam) {
     return ensureLearnerOttAccess({
       ...fromAdmin,
@@ -88,19 +87,26 @@ export async function resolveStudentPortalProducts(student) {
     });
   }
   return ensureLearnerOttAccess(
-    await applyIndividualAbacusAccess(fromAdmin, student.username || student.email),
+    await applyIndividualAbacusAccess(fromAdmin, student.username || student.email, student.assignedAdmin, 'student'),
   );
 }
 
 /** @returns {Promise<PortalProductAccess>} */
 export async function resolvePortalProductsForUserId(userId, role) {
+  // Native Abacus accounts have a different collection/id from LMS accounts.
+  const Model = role === 'teacher' ? AbacusTeacher : role === 'student' ? AbacusStudent : null;
+  const legacy = Model ? await Model.findById(userId).lean() : null;
+  if (legacy) {
+    const allowed = await nativeAbacusProfileHasAccess(legacy);
+    return { viswam: true, abacus: allowed, productCodes: allowed ? [ABACUS_PRODUCT_CODE] : [] };
+  }
   if (role === 'teacher') {
-    const teacher = await Teacher.findById(userId).select('adminId isActive').lean();
+    const teacher = await Teacher.findById(userId).select('adminId isActive username email').lean();
     return resolveTeacherPortalProducts(teacher);
   }
   if (role === 'student') {
     const student = await User.findById(userId)
-      .select('assignedAdmin licensedProductCode role isActive')
+      .select('assignedAdmin licensedProductCode role isActive username email')
       .lean();
     if (!student || student.role !== 'student') {
       return { viswam: true, abacus: false, productCodes: [] };
@@ -108,6 +114,16 @@ export async function resolvePortalProductsForUserId(userId, role) {
     return resolveStudentPortalProducts(student);
   }
   return { viswam: true, abacus: false, productCodes: [] };
+}
+
+export async function nativeAbacusProfileHasAccess(profile) {
+  if (!profile || profile.isActive === false || !profile.schoolId) return false;
+  const school = await AbacusSchool.findById(profile.schoolId).lean();
+  if (!school || school.isActive === false) return false;
+  // A standalone Abacus school is explicitly provisioned in Abacus management.
+  if (!school.lmsAdminId) return true;
+  const admin = await loadSchoolAdmin(school.lmsAdminId);
+  return Boolean(admin && admin.role === 'admin' && admin.isActive !== false && resolvePortalProductAccess(admin.productCodes).abacus);
 }
 
 export function attachPortalProductsToUserPayload(userPayload, access) {

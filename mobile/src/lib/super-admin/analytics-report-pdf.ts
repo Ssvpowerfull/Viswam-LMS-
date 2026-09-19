@@ -126,7 +126,7 @@ function userUsageSectionHtml(
 ): string[] {
   const lines: string[] = [`<h2>${esc(title)}</h2>`];
   lines.push(
-    `<table><thead><tr><th>Name</th><th>Username/Email</th><th>${esc(identityHeader)}</th><th>Products Access</th><th>Last Login</th><th>Days active (≥10 min)</th><th>Watch Time (min)</th><th>Started</th><th>Completed</th><th>Completion %</th><th>Last Watched Video</th><th>Last Watched At</th><th>Streams</th><th>Downloads</th><th>Month (GB)</th><th>All-time (GB)</th></tr></thead><tbody>`,
+    `<table><thead><tr><th>Name</th><th>Username/Email</th><th>${esc(identityHeader)}</th><th>Products Access</th><th>Last Login</th><th>Days active (≥10 min)</th><th>Watch Time (min)</th><th>Started</th><th>Completed</th><th>Completion %</th><th>Last Watched Video</th><th>Last Watched At</th><th>Streams</th><th>Month Downloads</th><th>All-time Downloads</th><th>Month (GB)</th><th>All-time (GB)</th></tr></thead><tbody>`,
   );
   for (const u of users) {
     const identity =
@@ -139,7 +139,7 @@ function userUsageSectionHtml(
           [u.assignedClass?.classNumber, u.assignedClass?.section].filter(Boolean).join('-') ||
           '';
     lines.push(
-      `<tr><td>${esc(u.name)}</td><td>${esc(userIdentity(u))}</td><td>${esc(identity)}</td><td>${esc((u.products || []).join(', '))}</td><td>${esc(formatWhen(u.lastLoginAt))}</td><td>${u.daysActiveOver10Min ?? 0}</td><td>${u.totalWatchMinutes ?? 0}</td><td>${u.videosStarted ?? 0}</td><td>${u.videosCompleted ?? 0}</td><td>${u.completionRate ?? 0}%</td><td>${esc(u.lastWatchedTitle || '')}</td><td>${esc(formatWhen(u.lastWatchedAt))}</td><td>${u.totalStreamViews ?? 0}</td><td>${u.allTimeDownloadCount ?? 0}</td><td>${esc(formatDataSize(u.monthBytes))}</td><td>${esc(formatDataSize(u.allTimeBytes))}</td></tr>`,
+      `<tr><td>${esc(u.name)}</td><td>${esc(userIdentity(u))}</td><td>${esc(identity)}</td><td>${esc((u.products || []).join(', '))}</td><td>${esc(formatWhen(u.lastLoginAt))}</td><td>${u.daysActiveOver10Min ?? 0}</td><td>${u.totalWatchMinutes ?? 0}</td><td>${u.videosStarted ?? 0}</td><td>${u.videosCompleted ?? 0}</td><td>${u.completionRate ?? 0}%</td><td>${esc(u.lastWatchedTitle || '')}</td><td>${esc(formatWhen(u.lastWatchedAt))}</td><td>${u.totalStreamViews ?? 0}</td><td>${u.monthDownloadCount ?? 0}</td><td>${u.allTimeDownloadCount ?? 0}</td><td>${esc(formatDataSize(u.monthBytes))}</td><td>${esc(formatDataSize(u.allTimeBytes))}</td></tr>`,
     );
   }
   lines.push('</tbody></table>');

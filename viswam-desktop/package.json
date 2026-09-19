@@ -1,6 +1,6 @@
 {
   "name": "viswam-lms-desktop",
-  "version": "1.0.1",
+  "version": "1.0.4",
   "description": "SkillHour by Viswam Edutech — Windows desktop (same UI as web / mobile WebView)",
   "author": "Viswam Edutech",
   "private": true,
@@ -97,7 +97,9 @@
       "deleteAppDataOnUninstall": false,
       "displayLanguageSelector": false,
       "artifactName": "SkillHour-Setup-${version}.${ext}",
-      "installerLanguages": ["en_US"],
+      "installerLanguages": [
+        "en_US"
+      ],
       "language": "1033",
       "include": "build/installer.nsh"
     }

@@ -60,9 +60,9 @@ class DocumentDetector:
     def detect_live(self, bgr: np.ndarray) -> Detection:
         """Cheap pass for the live camera loop, called several times a
         second while the teacher frames the sheet."""
-        # Phone framing often fills the preview; rejecting edge-touching
-        # sheets made live detect hang for minutes on "show all four edges".
-        return self._run(bgr, LIVE_WORK_WIDTH, allow_edge_touch=True)
+        # A background contour or clipped page touching the frame must not
+        # outrank the complete sheet inside it. Manual capture remains available.
+        return self._run(bgr, LIVE_WORK_WIDTH, allow_edge_touch=False)
 
     # -- internals ---------------------------------------------------
 

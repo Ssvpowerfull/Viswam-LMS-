@@ -52,7 +52,8 @@ function buildUserUsageSheetRows(
       'Last Watched Video',
       'Last Watched At',
       'Total Stream Views',
-      'Total Downloads (count)',
+      'Month Downloads (count)',
+      'All-time Downloads (count)',
       'Month Downloads (GB)',
       'All-time Downloads (GB)',
     ],
@@ -77,6 +78,7 @@ function buildUserUsageSheetRows(
       u.lastWatchedTitle || '',
       formatWhen(u.lastWatchedAt),
       u.totalStreamViews ?? 0,
+      u.monthDownloadCount ?? 0,
       u.allTimeDownloadCount ?? 0,
       bytesToGbNumber(u.monthBytes),
       bytesToGbNumber(u.allTimeBytes),
@@ -86,7 +88,7 @@ function buildUserUsageSheetRows(
 
 function buildUserUsageSheet(users: SchoolOttUserUsageRow[], identityHeader: string): XLSX.WorkSheet {
   const sheet = XLSX.utils.aoa_to_sheet(buildUserUsageSheetRows(users, identityHeader));
-  sheet['!autofilter'] = { ref: `A1:P${Math.max(1, users.length + 1)}` };
+  sheet['!autofilter'] = { ref: `A1:Q${Math.max(1, users.length + 1)}` };
   return sheet;
 }
 

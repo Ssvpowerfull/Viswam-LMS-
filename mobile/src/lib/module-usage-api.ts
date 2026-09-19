@@ -147,7 +147,7 @@ export function startModuleUsage(
 ): Promise<ModuleUsageStartResponse> {
   return postJson<ModuleUsageStartResponse>(
     '/api/module-usage/start',
-    { ...input, timezone: input.timezone || resolveClientTimezone() },
+    { ...input, clientPlatform: 'mobile', timezone: input.timezone || resolveClientTimezone() },
     signal,
   );
 }

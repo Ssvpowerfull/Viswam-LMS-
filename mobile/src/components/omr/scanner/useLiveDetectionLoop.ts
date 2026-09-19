@@ -47,7 +47,7 @@ export function useLiveDetectionLoop({ enabled, camera }: { enabled: boolean; ca
       } finally {
         clearTimeout(deadline);
         if (uri) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
-        if (!stopped) timer = setTimeout(() => { inFlight = poll(); }, 50);
+        if (!stopped) timer = setTimeout(() => { inFlight = poll(); }, 400);
       }
     };
     timer = setTimeout(() => { inFlight = poll(); }, 0);

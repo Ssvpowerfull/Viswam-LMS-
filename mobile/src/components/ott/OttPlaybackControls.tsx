@@ -2,6 +2,7 @@ import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusab
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   StyleSheet,
+  Platform,
   Text,
   View,
   type GestureResponderEvent,
@@ -11,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
 import { usePlayerChromeVisibility } from '@/src/hooks/usePlayerChromeVisibility';
+import { useTvPointer } from '@/src/components/tv/TvPointerContext';
 
 type Props = {
   title: string;
@@ -21,7 +23,7 @@ type Props = {
   onClose: () => void;
   onTogglePlay: () => void;
   onSeek: (seconds: number) => void;
-  /** Cast / AirPlay — faded with the same layer as title + track. */
+  /** Cast / AirPlay stays discoverable when playback chrome hides. */
   topRight?: React.ReactNode;
   /** Show the CC button (a subtitle file exists for this video). */
   subtitlesAvailable?: boolean;
@@ -61,13 +63,20 @@ export function OttPlaybackControls({
   onToggleSubtitles,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const tvPointer = useTvPointer();
+  const tvControls = Platform.isTV || Boolean(tvPointer?.visible);
   const { chromeVisible, showChrome, toggleChrome } = usePlayerChromeVisibility({
     playing,
     resetKey,
+    keepVisible: tvControls,
   });
   const barWidthRef = useRef(0);
   /** Page x of the track's left edge, captured at touch-down. */
   const barLeftRef = useRef(0);
+  const transportPlayRef = useRef<View>(null);
+  /** One-shot: after center Play starts playback, park TV focus on bottom Pause. */
+  const [preferTransportFocus, setPreferTransportFocus] = useState(false);
+  const wasPlayingRef = useRef(playing);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubPositionSeconds, setScrubPositionSeconds] = useState<number | null>(null);
   const scrubPositionRef = useRef<number | null>(null);
@@ -81,6 +90,23 @@ export function OttPlaybackControls({
   useEffect(() => {
     positionSecondsRef.current = positionSeconds;
   }, [positionSeconds]);
+
+  // Center Play unmounts when playing becomes true. Without a focus handoff the
+  // TV cursor freezes (D-pad keys alone never invent a cursor position).
+  useEffect(() => {
+    const startedPlaying = playing && !wasPlayingRef.current;
+    wasPlayingRef.current = playing;
+    if (!startedPlaying) {
+      if (!playing) setPreferTransportFocus(false);
+      return;
+    }
+    showChrome();
+    setPreferTransportFocus(true);
+    const t = setTimeout(() => {
+      tvPointer?.syncFocusRef(transportPlayRef);
+    }, 32);
+    return () => clearTimeout(t);
+  }, [playing, showChrome, tvPointer]);
 
   useEffect(() => {
     return () => {
@@ -196,10 +222,15 @@ export function OttPlaybackControls({
 
   return (
     <View style={styles.root} pointerEvents="box-none">
-      <Pressable style={styles.tapCatcher} onPress={toggleChrome} accessibilityLabel="Toggle controls" />
+      <Pressable style={styles.tapCatcher} focusable={!tvControls} onPress={toggleChrome} accessibilityLabel="Toggle controls" />
 
       <VideoPlayerTopChrome title={title} onClose={onClose} compact visible={chromeVisible} />
-      {chromeVisible ? topRight : null}
+      {/* Above the full-screen tap catcher so Cast / AirPlay always receive touches. */}
+      {topRight ? (
+        <View style={styles.topRightSlot} pointerEvents="box-none">
+          {topRight}
+        </View>
+      ) : null}
 
       <View
         style={[styles.layer, !chromeVisible && styles.layerHidden]}
@@ -228,6 +259,9 @@ export function OttPlaybackControls({
         >
           <View style={styles.bottomRow}>
             <Pressable
+              ref={transportPlayRef}
+              hasTVPreferredFocus={preferTransportFocus}
+              onFocus={() => setPreferTransportFocus(false)}
               onPress={() => {
                 onTogglePlay();
                 showChrome();
@@ -318,15 +352,24 @@ export function OttPlaybackControls({
 
 const styles = StyleSheet.create({
   root: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     zIndex: 200,
   },
   tapCatcher: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     zIndex: 1,
   },
+  topRightSlot: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    left: 0,
+    bottom: 0,
+    zIndex: 40,
+    elevation: 40,
+  },
   layer: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     opacity: 1,
     zIndex: 2,
   },
@@ -334,7 +377,7 @@ const styles = StyleSheet.create({
     opacity: 0,
   },
   centerWrap: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 3,

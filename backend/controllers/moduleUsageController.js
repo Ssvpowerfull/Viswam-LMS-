@@ -25,6 +25,7 @@ export async function startModuleUsageHandler(req, res) {
       userId: req.userId,
       moduleId: req.body?.moduleId,
       clientId: req.body?.clientId,
+      clientPlatform: req.body?.clientPlatform,
       tabId: req.body?.tabId,
       idempotencyKey: req.body?.idempotencyKey,
       timezone: req.body?.timezone,

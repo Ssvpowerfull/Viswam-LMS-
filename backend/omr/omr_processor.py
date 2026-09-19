@@ -72,9 +72,24 @@ class OmrProcessor:
         validation = self.quality_validator.validate_live(
             page, corners_found=detection.corners_found, fill_fraction=detection.fill_fraction,
         )
-        # Live framing must stay interactive (a few hundred ms). Skip the
-        # expensive ring-grid alignment here — full process() does that after
-        # auto-capture. Teachers need detect → green → shoot in ~5–10s.
+        # A rectangular piece of paper is not sufficient evidence of an OMR
+        # sheet. Verify the bubble grid before claiming a lock, and retain its
+        # coarse signature so a quick sheet swap can rearm automatic capture.
+        recognized = False
+        signature = None
+        if validation.ok and detection.quad is not None:
+            cw, ch = template_size(self.live_template)
+            corrected = warp_to_document(img, detection.quad, cw, ch)
+            gray = ink_emphasis_gray(corrected)
+            alignment, evidence = build_alignment(gray, self.live_template)
+            recognized = (alignment is not None
+                          and int(evidence.get('inliers') or 0) >= 40
+                          and int(evidence.get('programFieldAnchors') or 0) >= 2)
+            if recognized:
+                signature = live_mark_signature(gray, self.live_template, alignment)
+            else:
+                validation = ValidationResult(status='low-quality', ok=False,
+                    message='Show the complete OMR sheet, including its header and all answer bubbles.')
         overlay = None
         if detection.quad is not None:
             overlay = {
@@ -91,8 +106,8 @@ class OmrProcessor:
             'allCornersFound': detection.corners_found == 4,
             'confidence': round(detection.confidence, 3),
             'fillFraction': round(detection.fill_fraction, 3),
-            'sheetRecognized': validation.ok and detection.corners_found >= 4,
-            'markSignature': None,
+            'sheetRecognized': recognized,
+            'markSignature': signature,
             'overlay': overlay,
         }
 

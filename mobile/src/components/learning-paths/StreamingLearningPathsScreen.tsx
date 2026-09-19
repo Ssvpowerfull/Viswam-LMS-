@@ -59,6 +59,7 @@ import {
   itemsAssignedToProductFolders,
 } from '@/src/lib/super-admin/paths-folder-tree';
 import {
+  dedupeLicensedProductsByCatalog,
   matchPlatformProduct,
   findProductGroupByCatalogCode,
   productCodesMatchCatalog,
@@ -452,7 +453,7 @@ const PathsProductCard = memo(function PathsProductCard({
         <Image
           source={poster}
           style={styles.productPoster}
-          contentFit="cover"
+          contentFit="contain"
           cachePolicy="memory-disk"
         />
       ) : null}
@@ -777,17 +778,13 @@ export function StreamingLearningPathsScreen({
   useTabPressReset(['learning-paths', 'learn'], resetBrowseState);
 
   const licensedProducts = useMemo(() => {
-    const source =
-      products.length > 0
-        ? products
-        : (licensedScope?.products || []).map((p) => ({
-            productCode: p.productCode,
-            productName: p.productName,
-            classesFrom: undefined,
-            classesTo: undefined,
-            posterUrl: p.posterUrl,
-            updatedAt: p.updatedAt,
-          }));
+    // Both feeds are scoped to the current user. A partially populated
+    // content feed must not hide licensed programs that have no content yet.
+    const source = dedupeLicensedProductsByCatalog([...products, ...(licensedScope?.products || []).map((p) => ({
+      productCode: p.productCode, productName: p.productName,
+      classesFrom: undefined, classesTo: undefined,
+      posterUrl: p.posterUrl, updatedAt: p.updatedAt,
+    }))]);
     const ordered = sortProductsByCatalogOrder(
       source.map((p) => ({
         ...p,
@@ -808,8 +805,8 @@ export function StreamingLearningPathsScreen({
   const viswamItems = useMemo(() => filterOutAbacusLearningPathRows(items), [items]);
 
   const visibleProductCodes = useMemo(
-    () => products.map((product) => String(product.productCode || '').trim()).filter(Boolean),
-    [products],
+    () => licensedProducts.map((product) => String(product.productCode || '').trim()).filter(Boolean),
+    [licensedProducts],
   );
 
   const productGroups = useMemo(() => {
@@ -1914,10 +1911,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   productPoster: {
-    ...StyleSheet.absoluteFillObject,
-    width: '100%',
-    height: '100%',
-    opacity: 0.82,
+    position: 'absolute',
+    top: 54,
+    right: 18,
+    width: 100,
+    height: 68,
+    opacity: 1,
   },
   productGlow: {
     position: 'absolute',

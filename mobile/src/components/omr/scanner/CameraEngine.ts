@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type RefObject } from 'react';
 import { Image, Platform } from 'react-native';
 import type { CameraView } from 'expo-camera';
 import * as FileSystem from 'expo-file-system/legacy';
+import { cameraDeadline } from './cameraDeadline';
 
 /**
  * Camera module — device-level concerns only.
@@ -151,6 +152,7 @@ async function fileSizeKb(uri: string): Promise<number | null> {
 }
 
 export type CameraEngine = {
+  cameraError: string | null;
   pictureSize: string | undefined;
   selectedLens: string | undefined;
   pictureSizeReady: boolean;
@@ -166,6 +168,7 @@ export type CameraEngine = {
 };
 
 export function useCameraEngine(cameraRef: RefObject<CameraView | null>): CameraEngine {
+  const [cameraError, setCameraError] = useState<string | null>(null);
   const [pictureSize, setPictureSize] = useState<string | undefined>(
     Platform.OS === 'ios' ? 'Photo' : undefined,
   );
@@ -179,7 +182,7 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
     try {
       const cam = cameraRef.current;
       if (!sizeLockedRef.current) {
-        const sizes = await cam?.getAvailablePictureSizesAsync?.();
+        const sizes = await cameraDeadline(Promise.resolve(cam?.getAvailablePictureSizesAsync?.()), 2500);
         if (sizes?.length) {
           const picked = pickFixedPictureSize(sizes);
           if (__DEV__) {
@@ -192,7 +195,7 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
           sizeLockedRef.current = true;
         }
       }
-      const lenses = await cam?.getAvailableLensesAsync?.();
+      const lenses = Platform.OS === 'ios' ? await cameraDeadline(Promise.resolve(cam?.getAvailableLensesAsync?.()), 2500) : [];
       if (lenses?.length) setSelectedLens((prev) => prev || pickMainLens(lenses));
     } catch {
       if (Platform.OS === 'ios') sizeLockedRef.current = true;
@@ -203,6 +206,8 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
   }, [cameraRef]);
 
   const onCameraReady = useCallback(async () => {
+    setCameraError(null);
+    settledOnceRef.current = false;
     await lockPictureSize();
   }, [lockPictureSize]);
 
@@ -219,19 +224,32 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
     setSelectedLens((prev) => prev || pickMainLens(lenses));
   }, []);
 
+  const takePicture = useCallback(async (options: Parameters<CameraView['takePictureAsync']>[0]) => {
+    const cam = cameraRef.current;
+    if (!cam) return undefined;
+    try {
+      return await cameraDeadline(cam.takePictureAsync(options), 15000, photo => {
+        if (photo?.uri) void FileSystem.deleteAsync(photo.uri, { idempotent: true }).catch(() => {});
+      });
+    } catch (error) {
+      setCameraError(error instanceof Error ? error.message : 'Camera capture failed');
+      throw error;
+    }
+  }, [cameraRef]);
+
   const captureStill = useCallback<CameraEngine['captureStill']>(
     async (opts) => {
       if (!cameraRef.current) return undefined;
       if (opts?.fast) {
-        const fast = await cameraRef.current.takePictureAsync({
-          quality: 0.45,
-          skipProcessing: true,
+        const fast = await takePicture({
+          quality: 0.75,
+          skipProcessing: false,
           shutterSound: false,
         });
         if (!fast?.uri) return undefined;
         return { uri: fast.uri, width: fast.width, height: fast.height };
       }
-      const full = await cameraRef.current.takePictureAsync({
+      const full = await takePicture({
         quality: 1,
         skipProcessing: false,
         shutterSound: false,
@@ -240,7 +258,7 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
       if (!full?.uri) return undefined;
       return { uri: full.uri, width: full.width, height: full.height };
     },
-    [cameraRef],
+    [cameraRef, takePicture],
   );
 
   const captureOmrStill = useCallback(async () => {
@@ -257,7 +275,7 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
     await new Promise((r) => setTimeout(r, 120));
     if (!cameraRef.current) return undefined;
 
-    const shot = await cameraRef.current.takePictureAsync({
+    const shot = await takePicture({
       quality: 1,
       skipProcessing: false,
       shutterSound: false,
@@ -280,9 +298,10 @@ export function useCameraEngine(cameraRef: RefObject<CameraView | null>): Camera
     );
 
     return { uri: shot.uri, width: shot.width, height: shot.height };
-  }, [cameraRef, ensurePictureSize, pictureSize]);
+  }, [cameraRef, ensurePictureSize, pictureSize, takePicture]);
 
   return {
+    cameraError,
     pictureSize,
     selectedLens,
     pictureSizeReady,

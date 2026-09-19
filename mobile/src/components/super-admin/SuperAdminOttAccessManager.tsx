@@ -229,7 +229,7 @@ export function SuperAdminOttAccessManager() {
             <View style={styles.switchTextCol}>
               <Text style={styles.switchLabel}>Screen protection</Text>
               <Text style={styles.switchHint}>
-                Blocks screenshots, screen recording, and casting in mobile OTT
+                Mobile only. ON: blocks screenshots/recording on phone (Cast hidden). OFF: allows Cast / Smart View. Does not affect EXE.
               </Text>
             </View>
             <Switch

@@ -40,6 +40,7 @@ const moduleUsageSessionSchema = new mongoose.Schema(
     moduleName: { type: String, default: '' },
     /** Persistent per-browser/device installation id. */
     clientId: { type: String, default: '' },
+    clientPlatform: { type: String, enum: ['mobile', 'desktop', 'web', 'unknown'], default: 'unknown' },
     /** Per-tab id — regenerated on every page load. */
     tabId: { type: String, default: '' },
     /** `userId:moduleId:clientId:tabId:idempotencyKey` — makes start retries safe. */

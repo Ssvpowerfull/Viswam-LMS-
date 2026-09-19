@@ -6,6 +6,15 @@
 /scripts/
 /.idea/
 /.git/
+/.gradle-build-cache/
+/.omr-test-deps/
+/.tmp-abacus-push/
+/tmp/
+/output/
+/deliverables/
+*.docx
+*.pdf
+.omr-corrected-debug.jpg
 
 # Installed fresh on EAS workers (.easignore replaces .gitignore)
 **/node_modules/

@@ -1,7 +1,5 @@
-import { NativeModules } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
-import { ensureOttOfflineDir } from '@/src/lib/ott-offline';
-import { isGoogleCastNativeAvailable, pickCastMediaUrl } from '@/src/lib/ott-cast-media';
+import { isGoogleCastNativeAvailable } from '@/src/lib/ott-cast-media';
 import type { OfflineOttFile } from '@/src/lib/ott-offline';
 
 type StaticServerCtor = new (options: {
@@ -9,6 +7,7 @@ type StaticServerCtor = new (options: {
   nonLocal?: boolean;
   port?: number;
   stopInBackground?: boolean;
+  extraConfig?: string;
 }) => {
   origin: string;
   start: () => Promise<string>;
@@ -18,14 +17,19 @@ type StaticServerCtor = new (options: {
 let ServerClass: StaticServerCtor | null | undefined;
 let activeServer: InstanceType<StaticServerCtor> | null = null;
 let activeFileDir: string | null = null;
+let activeFileName: string | null = null;
+let pendingOperation: Promise<unknown> = Promise.resolve();
+
+function serialize<T>(operation: () => Promise<T>): Promise<T> {
+  const result = pendingOperation.then(operation, operation);
+  pendingOperation = result.catch(() => undefined);
+  return result;
+}
 
 function getStaticServerClass(): StaticServerCtor | null {
   if (ServerClass !== undefined) return ServerClass;
-  if (!NativeModules.ReactNativeStaticServer) {
-    ServerClass = null;
-    return null;
-  }
   try {
+    // This library loads its native module through TurboModuleRegistry.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     ServerClass = require('@dr.pogodin/react-native-static-server').default as StaticServerCtor;
   } catch {
@@ -52,53 +56,70 @@ function fileNameFromPath(path: string): string {
   return parts[parts.length - 1] || '';
 }
 
-/** Signed URLs (Bunny token auth) go stale - the TV would get a silent 403. */
-function isExpiredSignedUrl(url: string): boolean {
-  const match = /[?&]expires=(\d+)/i.exec(url);
-  if (!match) return false;
-  const expiresMs = Number(match[1]) * 1000;
-  return Number.isFinite(expiresMs) && expiresMs < Date.now() + 60_000;
-}
-
 /** Build a Chromecast-friendly http URL for a downloaded OTT file on this device. */
 export async function resolveOfflineCastMediaUrl(file: OfflineOttFile): Promise<string | null> {
-  const remote = pickCastMediaUrl([file.sourceUrl]);
-  if (remote && !isExpiredSignedUrl(remote)) return remote;
+  return serialize(() => prepareOfflineCastMediaUrl(file));
+}
 
+async function prepareOfflineCastMediaUrl(file: OfflineOttFile): Promise<string | null> {
   if (!isGoogleCastNativeAvailable()) return null;
 
   const Server = getStaticServerClass();
   if (!Server) return null;
 
   const localPath = fsPathFromUri(file.localUri);
-  const info = await FileSystem.getInfoAsync(file.localUri);
+  if (!localPath.startsWith('/')) return null;
+  const info = await FileSystem.getInfoAsync(`file://${localPath}`);
   if (!info.exists) return null;
 
   const fileName = fileNameFromPath(localPath);
   if (!fileName) return null;
 
-  const ottDir = await ensureOttOfflineDir();
-  const fileDir = fsPathFromUri(ottDir).replace(/\/$/, '');
+  const fileDir = localPath.slice(0, localPath.lastIndexOf('/'));
+  if (!fileDir) return null;
 
-  if (activeServer && activeFileDir === fileDir && activeServer.origin) {
-    return `${activeServer.origin}/${encodeURI(fileName)}`;
+  if (activeServer && activeFileDir === fileDir && activeFileName === fileName && activeServer.origin) {
+    return `${activeServer.origin}/${encodeURIComponent(fileName)}`;
   }
 
-  await stopOfflineCastServer();
+  await stopServer();
 
   activeServer = new Server({
     fileDir,
     nonLocal: true,
     port: 0,
     stopInBackground: false,
+    extraConfig: `mimetype.assign = ( ".mp4" => "video/mp4" )
+server.modules += ( "mod_access", "mod_setenv" )
+setenv.add-response-header = (
+  "Access-Control-Allow-Origin" => "*",
+  "Access-Control-Allow-Headers" => "Range",
+  "Access-Control-Expose-Headers" => "Content-Length, Content-Range, Accept-Ranges"
+)
+$HTTP["url"] != ${JSON.stringify(`/${fileName}`)} { url.access-deny = ( "" ) }`,
   });
   activeFileDir = fileDir;
+  activeFileName = fileName;
 
-  const origin = (await activeServer.start()).replace(/\/$/, '');
-  return `${origin}/${encodeURI(fileName)}`;
+  try {
+    const origin = (await activeServer.start()).replace(/\/$/, '');
+    const host = new URL(origin).hostname.toLowerCase();
+    if (host === 'localhost' || host === '0.0.0.0' || host.startsWith('127.') || host === '[::1]') {
+      await stopServer();
+      return null;
+    }
+    return `${origin}/${encodeURIComponent(fileName)}`;
+  } catch (error) {
+    await stopServer();
+    throw error;
+  }
 }
 
 export async function stopOfflineCastServer(): Promise<void> {
+  return serialize(stopServer);
+}
+
+async function stopServer(): Promise<void> {
   if (!activeServer) return;
   try {
     await activeServer.stop();
@@ -107,4 +128,5 @@ export async function stopOfflineCastServer(): Promise<void> {
   }
   activeServer = null;
   activeFileDir = null;
+  activeFileName = null;
 }

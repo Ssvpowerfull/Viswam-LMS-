@@ -27,6 +27,7 @@ import {
   scoreAbacusAnswer,
   type PracticeMode,
 } from '@/lib/abacus-practice-utils';
+import { noteModuleUsageActivity, noteModuleUsagePlayback } from '@/hooks/use-module-usage-tracker';
 
 /** Mount practice canvases on document.body so exe shells can't trap them in a centered column. */
 function AbacusFullscreenPortal({
@@ -81,6 +82,22 @@ export function AbacusPracticeFlow({ mode, profile, exitHref }: Props) {
     mode === 'practice' || mode === 'assessment' || mode === 'physical-practice';
   const physicalFullscreen = mode === 'physical-practice';
   const sessionFullscreen = physicalFullscreen || phase === 'active' || phase === 'done';
+
+  // Keep module-usage heartbeats alive during hands-off / fullscreen practice
+  // so digital & physical time is credited (idle policy would otherwise cut it).
+  useEffect(() => {
+    if (phase !== 'active') {
+      noteModuleUsagePlayback(false);
+      return;
+    }
+    noteModuleUsagePlayback(true);
+    noteModuleUsageActivity();
+    const id = window.setInterval(() => noteModuleUsageActivity(), 20_000);
+    return () => {
+      window.clearInterval(id);
+      noteModuleUsagePlayback(false);
+    };
+  }, [phase]);
 
   useEffect(() => {
     if (!sessionFullscreen) return;

@@ -123,15 +123,40 @@ export function OmrDocumentScanner({
   }, [batch, onBindQueueActions]);
   useEffect(() => {
     if (!batch) return;
+    const hasAnswers = (result: NonNullable<(typeof batch.jobs)[0]['result']>) =>
+      Boolean(
+        result.answers &&
+          Object.values(result.answers).some((value) =>
+            Array.isArray(value) ? value.length > 0 : Boolean(value),
+          ),
+      );
+
     for (const job of batch.jobs) {
       if (job.discarded || job.delivered || !job.result || committing.current.has(job.captureId)) continue;
-      // Push finished reads into Captured even when roll is unclear or the
-      // corrected crop is missing — otherwise the list spins at 100% forever.
+      // Only add sheets that actually have bubbled answers. Empty failed reads
+      // used to land in Captured as blank A/B/C/D and looked like “nothing recorded”.
+      const usable = hasAnswers(job.result);
       const canDeliver =
-        job.state === 'COMPLETED' ||
-        job.state === 'NEEDS_REVIEW' ||
-        (job.state === 'FAILED' && Boolean(job.result.answers || job.result.correctedImageUrl));
-      if (!canDeliver) continue;
+        usable &&
+        (job.state === 'COMPLETED' || job.state === 'NEEDS_REVIEW' || job.state === 'FAILED');
+      if (!canDeliver) {
+        if (
+          !usable &&
+          (job.state === 'COMPLETED' || job.state === 'NEEDS_REVIEW' || job.state === 'FAILED') &&
+          (Number(job.progress) || 0) >= 100
+        ) {
+          void batch
+            .markFailed(
+              job,
+              job.result.error ||
+                job.result.message ||
+                job.error ||
+                'Could not read any answers. Retake closer with the full sheet flat and all four corners visible.',
+            )
+            .catch((e) => setCaptureNotice(String(e)));
+        }
+        continue;
+      }
       committing.current.add(job.captureId);
       void batch
         .deliver(job, onScanned)
@@ -183,6 +208,13 @@ export function OmrDocumentScanner({
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
   const camera = useCameraEngine(cameraRef);
+  const [cameraSession, setCameraSession] = useState(0);
+  useEffect(() => {
+    if (!visible || !camera.cameraError) return;
+    setCameraReady(false);
+    setCameraSession(session => session + 1);
+    setCaptureNotice('Camera restarted. Hold the full sheet steady and capture again.');
+  }, [visible, camera.cameraError]);
   const viewport = useWindowDimensions();
   const pictureDimensions = camera.pictureSize?.match(/^(\d+)[x×](\d+)$/);
   const shortSide = pictureDimensions ? Math.min(+pictureDimensions[1], +pictureDimensions[2]) : 3;
@@ -359,6 +391,7 @@ export function OmrDocumentScanner({
         <View style={{ position: 'absolute', width: previewWidth, height: previewHeight,
           left: (viewport.width - previewWidth) / 2, top: (viewport.height - previewHeight) / 2 }}>
         {appActive && <CameraView
+          key={cameraSession}
           ref={cameraRef}
           style={StyleSheet.absoluteFill}
           facing="back"

@@ -12,6 +12,32 @@
  */
 export const LMS_MODULES = [
   {
+    id: 'abacus-digital',
+    name: 'Abacus Digital Practice',
+    routes: [
+      '/abacus/practice',
+      '/abacus/student/practice',
+      '/abacus/teacher/practice',
+      '/abacus/student/assessment',
+      '/abacus/teacher/assessment',
+      '/student/abacus/practice/digital',
+      '/teacher/abacus/practice/digital',
+      '/student/abacus/practice/assessment',
+      '/teacher/abacus/practice/assessment',
+    ],
+  },
+  {
+    id: 'abacus-physical',
+    name: 'Abacus Physical Practice',
+    routes: [
+      '/abacus/physical-practice',
+      '/abacus/student/physical',
+      '/abacus/teacher/physical',
+      '/student/abacus/practice/physical',
+      '/teacher/abacus/practice/physical',
+    ],
+  },
+  {
     id: 'abacus',
     name: 'Abacus',
     routes: ['/abacus', '/student/abacus', '/teacher/abacus', '/admin/abacus'],
@@ -108,6 +134,21 @@ export const LMS_MODULES = [
     routes: ['/tests', '/quiz'],
   },
 ];
+
+/** Legacy hub + digital + physical — selecting "Abacus" in Usage Report includes all three. */
+export const ABACUS_MODULE_FAMILY = ['abacus', 'abacus-digital', 'abacus-physical'];
+
+/**
+ * Expand a module filter so Abacus Usage Report includes historical `abacus`
+ * rows plus the newer digital/physical practice modules.
+ * @returns {string[]|null} null = no module filter
+ */
+export function expandModuleIdFilter(moduleId) {
+  const id = String(moduleId || '').trim();
+  if (!id || id === 'all') return null;
+  if (id === 'abacus' || id === 'abacus-all') return [...ABACUS_MODULE_FAMILY];
+  return [id];
+}
 
 const MODULE_BY_ID = new Map(LMS_MODULES.map((m) => [m.id, m]));
 

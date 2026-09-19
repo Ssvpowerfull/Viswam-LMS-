@@ -1,23 +1,29 @@
-import { useCallback } from 'react';
+import { useCallback, useRef, useState, useEffect } from 'react';
 import {
   Platform,
   StyleSheet,
   View,
+  Animated,
+  UIManager,
   type GestureResponderEvent,
   type ViewProps,
 } from 'react-native';
 import { tvPointerColor, useTvPointer } from './TvPointerContext';
 
-const CURSOR_SIZE = 32;
+const CURSOR_SIZE = 40;
 const HALF = CURSOR_SIZE / 2;
 
 function TvPointerGlyph({ pressed }: { pressed: boolean }) {
+  const scale = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    Animated.spring(scale, { toValue: pressed ? 0.78 : 1, friction: 5, useNativeDriver: true }).start();
+  }, [pressed, scale]);
   return (
-    <View style={[styles.glyph, pressed && styles.glyphPressed]} pointerEvents="none">
+    <Animated.View style={[styles.glyph, { transform: [{ scale }] }]} pointerEvents="none">
       <View style={styles.ring} />
       <View style={styles.dot} />
       <View style={styles.tail} />
-    </View>
+    </Animated.View>
   );
 }
 
@@ -33,8 +39,9 @@ type RootProps = ViewProps & {
 export function TvPointerRoot({ children, style, ...props }: RootProps) {
   const tvPointer = useTvPointer();
 
-  const onPointerMove = useCallback(
-    (event: GestureResponderEvent) => {
+  const onPointerMove = useCallback<NonNullable<ViewProps['onPointerMove']>>(
+    (event) => {
+      if (event.nativeEvent.pointerType === 'touch') return;
       const { pageX, pageY } = event.nativeEvent;
       if (pageX == null || pageY == null) return;
       tvPointer?.onPointerActivity(pageX, pageY);
@@ -85,6 +92,14 @@ export function TvPointerRoot({ children, style, ...props }: RootProps) {
       onTouchEnd={onTouchEnd}
       onTouchCancel={onTouchEnd}
       {...props}
+      onFocus={(event) => {
+        props.onFocus?.(event);
+        if (!Platform.isTV && !tvPointer.visible) return;
+        // Also handles modal controls, whose focus never reaches MainActivity.
+        UIManager.measureInWindow(event.nativeEvent.target, (x, y, width, height) => {
+          tvPointer.focusAt({ x, y, width, height });
+        });
+      }}
     >
       {children}
       <TvPointerOverlay />
@@ -95,19 +110,28 @@ export function TvPointerRoot({ children, style, ...props }: RootProps) {
 /** On-screen pointer — Android TV / Google TV / Android boxes with air mouse. */
 export function TvPointerOverlay() {
   const tvPointer = useTvPointer();
+  const overlayRef = useRef<View>(null);
+  const [origin, setOrigin] = useState({ x: 0, y: 0 });
   if (!tvPointer?.visible || Platform.OS === 'web' || Platform.OS === 'ios') return null;
 
-  const { position, pressed } = tvPointer;
+  const { position, pressed, focusBounds } = tvPointer;
 
   return (
-    <View style={styles.overlay} pointerEvents="none">
+    <View ref={overlayRef} collapsable={false} style={styles.overlay} pointerEvents="none" accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      onLayout={() => overlayRef.current?.measureInWindow((x, y) => setOrigin({ x, y }))}>
+      {focusBounds ? <View style={[styles.focusFrame, {
+        left: focusBounds.x - origin.x, top: focusBounds.y - origin.y,
+        width: focusBounds.width, height: focusBounds.height,
+        borderColor: pressed ? '#FFFFFF' : tvPointerColor,
+      }]} /> : null}
       <View
         style={[
           styles.cursor,
           {
             transform: [
-              { translateX: position.x - HALF },
-              { translateY: position.y - HALF },
+              { translateX: position.x - origin.x - HALF },
+              { translateY: position.y - origin.y - HALF },
             ],
           },
         ]}
@@ -119,8 +143,9 @@ export function TvPointerOverlay() {
 }
 
 const styles = StyleSheet.create({
+  focusFrame: { position: 'absolute', borderWidth: 3, borderRadius: 12, backgroundColor: 'rgba(52,211,153,0.08)' },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     zIndex: 99999,
     elevation: 99999,
   },

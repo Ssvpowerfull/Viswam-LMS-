@@ -676,7 +676,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   bannerImageFrame: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     paddingHorizontal: 10,
     paddingVertical: 8,
   },

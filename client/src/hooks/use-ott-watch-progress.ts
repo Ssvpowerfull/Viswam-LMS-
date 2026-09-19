@@ -70,7 +70,9 @@ export function useOttWatchProgress({ audience, contentId, title, subjectId, pla
 
   const onTimeUpdate = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
     const video = e.currentTarget;
-    recordTimeUpdate(video.currentTime || 0, video.duration || 0);
+    const duration =
+      Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    recordTimeUpdate(video.currentTime || 0, duration);
   }, [recordTimeUpdate]);
 
   const onPlay = useCallback(() => {
@@ -79,13 +81,18 @@ export function useOttWatchProgress({ audience, contentId, title, subjectId, pla
 
   const onPause = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
     const video = e.currentTarget;
+    const duration =
+      Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
     noteModuleUsagePlayback(false);
-    forceFlush(video.currentTime || 0, video.duration || 0);
+    forceFlush(video.currentTime || 0, duration);
   }, [forceFlush]);
 
   const onEnded = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
     const video = e.currentTarget;
-    const duration = video.duration || 0;
+    const duration =
+      Number.isFinite(video.duration) && video.duration > 0
+        ? video.duration
+        : video.currentTime || 0;
     noteModuleUsagePlayback(false);
     forceFlush(duration, duration);
   }, [forceFlush]);

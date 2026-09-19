@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import { normalizeUsagePlatform } from '../utils/moduleUsagePlatform.js';
+import { resolvePortalProductAccess, resolvePortalProductsForUserId } from './userProductAccessService.js';
 import ModuleUsageSession from '../models/ModuleUsageSession.js';
 import ModuleDailyUsage from '../models/ModuleDailyUsage.js';
 import User from '../models/User.js';
@@ -19,6 +21,18 @@ import {
 } from '../utils/moduleUsageTime.js';
 
 const DUPLICATE_KEY = 11000;
+
+function isAbacusModule(moduleId) {
+  return ['abacus', 'abacus-digital', 'abacus-physical'].includes(moduleId);
+}
+
+async function canUseAbacus(userId) {
+  const user = await User.findById(userId).select('role isActive productCodes').lean();
+  if (!user || user.isActive === false) return false;
+  if (user.role === 'super-admin') return true;
+  if (user.role === 'admin') return resolvePortalProductAccess(user.productCodes).abacus;
+  return (await resolvePortalProductsForUserId(userId, user.role)).abacus;
+}
 
 function toObjectId(value) {
   if (!value) return null;
@@ -109,7 +123,10 @@ async function creditDailyUsage(session, from, to, seconds, opts = {}) {
   await Promise.all(
     targets.map((segment, index) => {
       const inc = {};
-      if (segment.seconds > 0) inc.totalActiveSeconds = segment.seconds;
+      if (segment.seconds > 0) {
+        inc.totalActiveSeconds = segment.seconds;
+        inc[`platformSeconds.${normalizeUsagePlatform(session.clientPlatform)}`] = segment.seconds;
+      }
       // A session counts once, against the day it started on.
       if (opts.countSession && index === 0) inc.sessionCount = 1;
       const update = {
@@ -147,7 +164,8 @@ async function closeSession(
   session,
   { now = new Date(), endReason = 'manual', status = 'ended', maxCreditSeconds } = {},
 ) {
-  const cap = Number.isFinite(maxCreditSeconds) ? maxCreditSeconds : MODULE_USAGE_MAX_CREDIT_SECONDS;
+  let cap = Number.isFinite(maxCreditSeconds) ? maxCreditSeconds : MODULE_USAGE_MAX_CREDIT_SECONDS;
+  if (isAbacusModule(session.moduleId) && !(await canUseAbacus(session.userId))) cap = 0;
   const prevAt = new Date(session.lastHeartbeatAt);
   const elapsed = Math.floor((now.getTime() - prevAt.getTime()) / 1000);
   const credited = Math.max(0, Math.min(cap, elapsed));
@@ -221,6 +239,7 @@ export async function startModuleUsageSession({
   userId,
   moduleId,
   clientId,
+  clientPlatform,
   tabId,
   idempotencyKey,
   timezone,
@@ -237,6 +256,13 @@ export async function startModuleUsageSession({
   if (!scope) {
     const err = new Error('User not found');
     err.statusCode = 401;
+    throw err;
+  }
+
+  if (isAbacusModule(id) && !(await canUseAbacus(scope.userId))) {
+    const err = new Error('Abacus access not enabled for this account or school');
+    err.statusCode = 403;
+    err.code = 'ABACUS_ACCESS_DENIED';
     throw err;
   }
 
@@ -292,6 +318,7 @@ export async function startModuleUsageSession({
     userRole: scope.userRole,
     moduleId: id,
     moduleName: getModuleName(id),
+    clientPlatform: normalizeUsagePlatform(clientPlatform),
     clientId: client,
     tabId: tab,
     sessionKey: key,
@@ -373,6 +400,12 @@ export async function heartbeatModuleUsageSession({ userId, sessionId, tabId, se
 
   const now = new Date();
   const tab = cleanToken(tabId);
+
+  if (session.status === 'active' && isAbacusModule(session.moduleId) && !(await canUseAbacus(session.userId))) {
+    await closeSession(session, { now: new Date(session.lastHeartbeatAt), endReason: 'manual', maxCreditSeconds: 0 });
+    const closed = (await ModuleUsageSession.findById(sid).lean()) || session;
+    return heartbeatResponse(closed, await dailyTotalSeconds(session.userId, session.moduleId, session.dayKey), { accepted: false, reason: 'access-revoked' });
+  }
 
   if (session.status !== 'active') {
     return heartbeatResponse(

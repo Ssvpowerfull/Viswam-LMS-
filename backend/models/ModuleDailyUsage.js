@@ -34,6 +34,12 @@ const moduleDailyUsageSchema = new mongoose.Schema(
     dayKey: { type: String, required: true, index: true },
     timezone: { type: String, default: DEFAULT_MODULE_USAGE_TIMEZONE },
     totalActiveSeconds: { type: Number, default: 0, min: 0 },
+    platformSeconds: {
+      mobile: { type: Number, default: 0, min: 0 },
+      desktop: { type: Number, default: 0, min: 0 },
+      web: { type: Number, default: 0, min: 0 },
+      unknown: { type: Number, default: 0, min: 0 },
+    },
     sessionCount: { type: Number, default: 0, min: 0 },
     firstStartedAt: { type: Date, default: null },
     lastEndedAt: { type: Date, default: null },

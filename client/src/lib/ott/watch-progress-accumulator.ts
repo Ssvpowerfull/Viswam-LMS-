@@ -44,6 +44,8 @@ export class WatchProgressAccumulator {
     }
     this.lastSampleAt = sampleAt;
     this.lastPosition = position;
+    // HLS often reports duration as Infinity — ignore non-finite values so we
+    // keep a previously known finite duration for progress %.
     if (Number.isFinite(duration) && duration > 0) this.lastDuration = duration;
   }
 

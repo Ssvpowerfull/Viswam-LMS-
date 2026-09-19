@@ -1328,20 +1328,26 @@
     radial-gradient(ellipse 60% 40% at 100% 100%, rgba(0, 0, 0, 0.2), transparent 50%);
 }
 
-/* ── Program rail cards — equal size, top-aligned ── */
+/* ── Program rail cards — wrap across full desktop width ── */
 .viswam-desktop-app .vd-program-rail {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  overflow-x: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  align-items: start;
+  gap: 1rem 0.85rem;
+  overflow-x: visible;
   padding-bottom: 1rem;
-  scroll-padding-bottom: 1rem;
+}
+
+@media (min-width: 1100px) {
+  .viswam-desktop-app .vd-program-rail {
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    gap: 1.15rem 1rem;
+  }
 }
 
 .viswam-desktop-app .vd-program-tile {
   display: flex;
-  width: 8.25rem;
-  flex-shrink: 0;
+  width: 100%;
   flex-direction: column;
   align-items: stretch;
   text-align: left;
@@ -1351,13 +1357,15 @@
   background: transparent;
   padding: 0;
   cursor: pointer;
+  justify-self: stretch;
 }
 
 .viswam-desktop-app .vd-program-poster {
   position: relative;
   display: flex;
-  width: 8.25rem;
-  height: 11.75rem;
+  width: 100%;
+  aspect-ratio: 8.25 / 11.75;
+  height: auto;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;

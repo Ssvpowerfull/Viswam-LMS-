@@ -904,6 +904,8 @@ function AssessmentResultsHub({
   accountHref,
   loadTestReportGroups,
   loadTestReport,
+  resultsSubtitle = 'Results & ranks — your school',
+  reportSubtitle = 'Combined test report · your school',
 }: {
   title: string;
   loadAssessments: () => Promise<OmrAssessment[]>;
@@ -913,6 +915,8 @@ function AssessmentResultsHub({
   loadTestReport: (
     group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>,
   ) => Promise<OmrTestReport>;
+  resultsSubtitle?: string;
+  reportSubtitle?: string;
 }) {
   const { colors, styles } = useOmrStyles();
   const onBackToAccount = useOmrAccountBack(accountHref);
@@ -1017,8 +1021,12 @@ function AssessmentResultsHub({
     setResultsLoading(true);
     try {
       setResults(await loadResults(row.id));
-    } catch {
+    } catch (e) {
       setResults([]);
+      Alert.alert(
+        'Could not load results',
+        e instanceof Error ? e.message : 'Pull to refresh and try again.',
+      );
     } finally {
       setResultsLoading(false);
     }
@@ -1042,8 +1050,8 @@ function AssessmentResultsHub({
         title={selectedGroup.name}
         subtitle={
           selectedGroup.testName
-            ? `${selectedGroup.testName} · all schools`
-            : 'Combined test report · all schools'
+            ? `${selectedGroup.testName} · your school`
+            : reportSubtitle
         }
         onBack={() => {
           setSelectedGroup(null);
@@ -1070,7 +1078,7 @@ function AssessmentResultsHub({
     return (
       <ScreenChrome
         title={selected.name}
-        subtitle="Results & ranks — all schools"
+        subtitle={resultsSubtitle}
         onBack={() => {
           setSelected(null);
           setResults([]);

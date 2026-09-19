@@ -320,7 +320,8 @@ def scan(
         return {'ok': False, 'error': f'Could not read image: {image_path}'}
 
     # Soft note only — do NOT hard-reject low-res inputs. In-app Expo stills
-    # and many gallery uploads are ~1200–2000px; rejecting them broke scan/upload.
+    # and many gallery uploads are ~1200–2000px; rejecting them broke scan/upload
+    # and left teachers with blank answer grids after a "successful" save.
     try:
         _h0, _w0 = int(img.shape[0]), int(img.shape[1])
         _le0 = max(_h0, _w0)
@@ -329,7 +330,9 @@ def scan(
     progress(20, 'Image loaded; normalizing perspective')
     original_input_height = _h0
     original_input_width = _w0
-    if strict_quality and _le0 < 1600:
+    # Even under strict_quality, process low-res phone stills with a warning.
+    # A hard floor of 1600px rejected otherwise-usable Expo captures.
+    if _le0 and _le0 < 900:
         return {'ok': False, 'status': 'too-far',
                 'error': 'Image resolution is too low. Capture closer or import the original full-resolution image.'}
     low_res_input = 0 < _le0 < 2200
@@ -402,6 +405,7 @@ def scan(
         }
 
     warped = loc['warped']
+    weak_align_warning = None
     if strict_quality:
         # Gate the unenhanced, rectified sheet. Enhancement must never turn
         # an unreadable capture into apparently confident answers.
@@ -413,10 +417,26 @@ def scan(
         if not quality.ok:
             return {'ok': False, 'status': quality.status, 'error': quality.message}
         _, evidence = build_alignment(ink_emphasis_gray(warped), template)
-        if (int(evidence.get('inliers') or 0) < 40
-                or int(evidence.get('programFieldAnchors') or 0) < 2):
-            return {'ok': False, 'status': 'low-quality',
-                    'error': 'Invalid or incomplete OMR sheet. Include the header, registration area and all answer bubbles.'}
+        inl = int(evidence.get('inliers') or 0)
+        prog_anchors = int(evidence.get('programFieldAnchors') or 0)
+        # Balance: allow slightly soft phone locks, but do not decode garbage
+        # warps — that is what made answer accuracy look “not perfect”.
+        if inl < 28 or (inl < 40 and prog_anchors < 1):
+            return {
+                'ok': False,
+                'status': 'low-quality',
+                'error': (
+                    'Sheet alignment is too weak for accurate reading. Move closer so the full page '
+                    'fills the frame, keep it flat, and show all 4 black corner squares.'
+                ),
+            }
+        if inl < 40 or prog_anchors < 2:
+            weak_align_warning = f'weak-align-lock:inliers={inl}:programFieldAnchors={prog_anchors}'
+            print(
+                f'[omr-debug] WARN {weak_align_warning} (continuing decode)',
+                file=sys.stderr,
+                flush=True,
+            )
     geometry_source = warped.copy()
     aligned = bool(loc.get('aligned'))
     method = loc.get('method') or 'document+corners'
@@ -428,6 +448,8 @@ def scan(
             warnings_early.append(f"missing-corners:{','.join(loc['missingCorners'])}")
     else:
         warnings_early = []
+    if weak_align_warning:
+        warnings_early.append(weak_align_warning)
     warnings_early.append(f'warp-lock:{warp_lock:.2f}')
     if rot_name != 'none':
         warnings_early.append(f'auto-rotated:{rot_name}:inliers={orient_score}')

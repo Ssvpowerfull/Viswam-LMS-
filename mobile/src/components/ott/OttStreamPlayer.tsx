@@ -25,8 +25,10 @@ import { useAndroidTvRemote } from '@/tv/useAndroidTvRemote';
 import { getToken } from '@/src/lib/api';
 import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-orientation';
 import { pickCastMediaUrl } from '@/src/lib/ott-cast-media';
+import { ensureOttCastDiscovery } from '@/src/lib/ott-cast-discovery';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
+import { shouldProtectOttScreen, isOttCastingAllowed } from '@/src/lib/ott-display-policy';
 import { useOttWatchProgress } from '@/src/hooks/useOttWatchProgress';
 import { noteModuleUsagePlayback } from '@/src/hooks/use-module-usage-tracker';
 import type { OttProgressAudience } from '@/src/lib/ott-api';
@@ -74,6 +76,7 @@ type Props = {
   subjectId?: string;
   screenProtectionEnabled?: boolean;
   allowCasting?: boolean;
+  castUrl?: string | null;
 };
 
 type PlayerMode = 'native' | 'embed';
@@ -103,6 +106,7 @@ export function OttStreamPlayer({
   subjectId,
   screenProtectionEnabled = false,
   allowCasting = false,
+  castUrl: castUrlProp,
 }: Props) {
   const insets = useSafeAreaInsets();
   const { cues: subtitleCues } = useSubtitleCues(subtitleUrl);
@@ -152,8 +156,8 @@ export function OttStreamPlayer({
     if (!nativeUri || !shouldAttachPlaybackAuthHeaders(nativeUri)) return undefined;
     return videoHeaders;
   }, [nativeUri, videoHeaders]);
-  const castingAllowed = allowCasting || !screenProtectionEnabled;
-  useOttScreenProtection(screenProtectionEnabled);
+  const castingAllowed = isOttCastingAllowed(allowCasting, screenProtectionEnabled);
+  useOttScreenProtection(shouldProtectOttScreen(screenProtectionEnabled, allowCasting));
   const watchProgress = useOttWatchProgress({
     audience,
     contentId,
@@ -178,9 +182,21 @@ export function OttStreamPlayer({
     watchProgress.forceFlush(positionSecondsRef.current, durationSecondsRef.current);
   }, [onPlaybackStopped, watchProgress.forceFlush]);
   const castMediaUrl = useMemo(
-    () => pickCastMediaUrl([...nativeUris, hlsUrl, nativePlaybackUrl]),
-    [nativeUris, hlsUrl, nativePlaybackUrl],
+    () =>
+      pickCastMediaUrl([
+        castUrlProp,
+        ...nativeUris,
+        hlsUrl,
+        nativePlaybackUrl,
+        embedUrl ? null : playbackUrl,
+      ]),
+    [castUrlProp, nativeUris, hlsUrl, nativePlaybackUrl, embedUrl, playbackUrl],
   );
+  // When protection is on the Cast control is hidden; when off, pre-warm discovery.
+  useEffect(() => {
+    if (!castingAllowed) return;
+    void ensureOttCastDiscovery();
+  }, [castingAllowed]);
 
   useEffect(() => {
     uriIndexRef.current = 0;
@@ -520,7 +536,6 @@ export function OttStreamPlayer({
                 castingAllowed ? (
                   <OttCastButton
                     visible
-                    embedMode={playerMode === 'embed'}
                     mediaUrl={castMediaUrl}
                     title={title}
                   />
@@ -617,7 +632,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.45)',
@@ -626,7 +641,7 @@ const styles = StyleSheet.create({
   },
   loadingText: { color: '#fff', fontSize: 14 },
   errorOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     backgroundColor: 'rgba(0,0,0,0.85)',
     alignItems: 'center',
     justifyContent: 'center',

@@ -639,7 +639,7 @@ export function VdFilterDropdown({
           <SelectValue placeholder={selectedLabel}>{selectedLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent
-          className="z-[120] max-h-72 border-[var(--m-border)] bg-[var(--m-surface)] text-[var(--m-text)] shadow-lg"
+          className="z-[200] max-h-72 border-[var(--m-border)] bg-[var(--m-surface)] text-[var(--m-text)] shadow-lg"
           position="popper"
           side="bottom"
           sideOffset={6}

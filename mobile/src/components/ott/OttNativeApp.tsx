@@ -22,7 +22,6 @@ import { TvFocusablePressable } from '@/src/components/tv/TvFocusablePressable';
 import { useTabPressReset } from '@/src/navigation/tab-reset';
 import { LoadingView } from '@/src/components/LoadingView';
 import { ViswamLogo } from '@/src/components/brand/ViswamLogo';
-import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 import { useHideRoleTabBar } from '@/src/navigation/tabBarVisibility';
 import {
   confirmOttStreamStart,
@@ -199,7 +198,14 @@ export function OttNativeApp({
   }, [singleVideoFocus, initialContentId]);
 
   const screenProtectionOn = quota?.screenProtectionEnabled !== false;
-  useOttScreenProtection(screenProtectionOn && (!!playing || !!streaming));
+  // Each player owns display protection and honors allowCasting. A second
+  // protection owner here would blank mirroring even when the player allows it.
+  useEffect(() => {
+    if (screenProtectionOn) return;
+    void import('@/src/lib/ott-cast-discovery')
+      .then((m) => m.ensureOttCastDiscovery())
+      .catch(() => undefined);
+  }, [screenProtectionOn]);
 
   const closeOfflinePlayback = useCallback(() => {
     void restorePortraitAfterPlayback();
@@ -853,6 +859,8 @@ export function OttNativeApp({
     }
     setStreamingId(id);
     try {
+      const freshQuota = await fetchOttQuota(audience).catch(() => null);
+      if (freshQuota) setQuota(freshQuota);
       const result = await startOttStreamSession(id, audience, item);
       if (!result.ok) {
         const code = result.code;
@@ -1217,6 +1225,7 @@ export function OttNativeApp({
             hlsUrl={streaming.hlsUrl}
             nativePlaybackUrl={streaming.nativePlaybackUrl}
             playbackUris={streaming.playbackUris}
+            castUrl={streaming.castUrl}
             subtitleUrl={streaming.subtitleUrl}
             screenProtectionEnabled={screenProtectionOn}
             allowCasting
@@ -1597,7 +1606,7 @@ const styles = StyleSheet.create({
   usageLine: { fontSize: 11, color: '#0369a1', marginTop: 4, fontWeight: '600' },
   usageLineLimit: { color: '#b91c1c' },
   playerOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     zIndex: 1000,
     elevation: 1000,
     backgroundColor: '#000',

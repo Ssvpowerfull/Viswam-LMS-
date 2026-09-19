@@ -257,12 +257,53 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
         },
       },
     ]),
+    // Month-scoped stream views — never attribute lifetime totals to June/July/etc.
     OttVideoView.aggregate([
       { $match: { schoolId: sid } },
       {
+        $project: {
+          userId: 1,
+          contentId: 1,
+          monthViews: { $ifNull: [`$monthlyViews.${monthKey}.views`, 0] },
+          monthLast: `$monthlyViews.${monthKey}.lastViewedAt`,
+          legacyViews: { $ifNull: ['$totalViews', 0] },
+          createdAt: 1,
+          lastViewedAt: 1,
+        },
+      },
+      {
+        $set: {
+          firstMonth: {
+            $dateToString: { date: '$createdAt', format: '%Y-%m', timezone: 'UTC', onNull: '' },
+          },
+          lastMonth: {
+            $dateToString: { date: '$lastViewedAt', format: '%Y-%m', timezone: 'UTC', onNull: '' },
+          },
+        },
+      },
+      {
+        $set: {
+          exactLegacy: {
+            $and: [
+              { $gt: ['$legacyViews', 0] },
+              { $eq: ['$firstMonth', monthKey] },
+              { $eq: ['$lastMonth', monthKey] },
+            ],
+          },
+        },
+      },
+      {
+        $set: {
+          views: {
+            $add: ['$monthViews', { $cond: ['$exactLegacy', '$legacyViews', 0] }],
+          },
+        },
+      },
+      { $match: { views: { $gt: 0 } } },
+      {
         $group: {
           _id: '$userId',
-          totalViews: { $sum: '$totalViews' },
+          totalViews: { $sum: '$views' },
           videosStreamed: { $sum: 1 },
         },
       },
@@ -421,7 +462,11 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
               userId: '$userId',
               dayKey: { $dateToString: { format: '%Y-%m-%d', date: '$lastWatchedAt' } },
             },
-            watchSeconds: { $sum: '$watchTimeSeconds' },
+            // Use month snapshot seconds only — never all-time watchTimeSeconds
+            // (that leaked current totals into past-month "days active").
+            watchSeconds: {
+              $sum: { $ifNull: [`$monthlyProgress.${monthKey}.watchTimeSeconds`, 0] },
+            },
           },
         },
         { $match: { watchSeconds: { $gte: ACTIVE_DAY_SECONDS } } },
@@ -668,26 +713,85 @@ function monthlyProgressAt(progress, monthKey) {
 
 function watchLogFields(progress, monthKey) {
   const month = monthlyProgressAt(progress, monthKey);
-  const combined = month || progress;
-  const seconds = month
-    ? Number(month.watchTimeSeconds) || 0
-    : Math.max(
-      Number(progress.watchTimeSeconds) || 0,
-      Number(progress.stream?.watchTimeSeconds) || 0,
-      Number(progress.download?.watchTimeSeconds) || 0,
-    );
-  const percent = month
-    ? Number(month.progressPercent) || 0
-    : Math.max(
-      Number(progress.progressPercent) || 0,
-      Number(progress.stream?.progressPercent) || 0,
-      Number(progress.download?.progressPercent) || 0,
-    );
+  if (monthKey) {
+    // Month was selected: never fall back to all-time totals (that leaked
+    // current-month watch % into June/July/August reports).
+    if (!month) {
+      const inMonth = (at) => {
+        if (!at) return false;
+        const d = new Date(at);
+        if (!Number.isFinite(d.getTime())) return false;
+        return d.toISOString().slice(0, 7) === monthKey;
+      };
+      const streamInMonth = inMonth(progress.stream?.lastWatchedAt);
+      const downloadInMonth = inMonth(progress.download?.lastWatchedAt);
+      const overallInMonth = inMonth(progress.lastWatchedAt);
+      if (!streamInMonth && !downloadInMonth && !overallInMonth) {
+        return {
+          watchMinutes: 0,
+          progressPercent: 0,
+          completed: false,
+          lastWatchedAt: null,
+        };
+      }
+      const seconds = Math.max(
+        streamInMonth ? Number(progress.stream?.watchTimeSeconds) || 0 : 0,
+        downloadInMonth ? Number(progress.download?.watchTimeSeconds) || 0 : 0,
+        overallInMonth && !streamInMonth && !downloadInMonth
+          ? Number(progress.watchTimeSeconds) || 0
+          : 0,
+      );
+      const percent = Math.max(
+        streamInMonth ? Number(progress.stream?.progressPercent) || 0 : 0,
+        downloadInMonth ? Number(progress.download?.progressPercent) || 0 : 0,
+        overallInMonth ? Number(progress.progressPercent) || 0 : 0,
+      );
+      return {
+        watchMinutes: Math.round(seconds / 60),
+        progressPercent: Math.round(percent),
+        completed: percent >= 92 || !!progress.completed,
+        lastWatchedAt:
+          (streamInMonth && progress.stream?.lastWatchedAt) ||
+          (downloadInMonth && progress.download?.lastWatchedAt) ||
+          progress.lastWatchedAt ||
+          null,
+      };
+    }
+    const seconds = Number(month.watchTimeSeconds) || 0;
+    let percent = Number(month.progressPercent) || 0;
+    // Month had watch time but % stuck at 0 (duration unknown during stream) —
+    // use best mode/overall percent so completed downloads aren't blank.
+    if (seconds > 0 && percent <= 0) {
+      percent = Math.max(
+        Number(progress.progressPercent) || 0,
+        Number(progress.stream?.progressPercent) || 0,
+        Number(progress.download?.progressPercent) || 0,
+      );
+    }
+    return {
+      watchMinutes: Math.round(seconds / 60),
+      progressPercent: Math.round(percent),
+      completed: percent >= 92 || !!progress.completed,
+      lastWatchedAt: month.lastWatchedAt || progress.lastWatchedAt || null,
+    };
+  }
+
+  const seconds = Math.max(
+    Number(progress.watchTimeSeconds) || 0,
+    Number(progress.stream?.watchTimeSeconds) || 0,
+    Number(progress.download?.watchTimeSeconds) || 0,
+  );
+  const percent = Math.max(
+    Number(progress.progressPercent) || 0,
+    Number(progress.stream?.progressPercent) || 0,
+    Number(progress.download?.progressPercent) || 0,
+  );
   return {
     watchMinutes: Math.round(seconds / 60),
     progressPercent: Math.round(percent),
-    completed: month ? percent >= 92 : !!progress.completed,
-    lastWatchedAt: combined.lastWatchedAt || progress.stream?.lastWatchedAt || progress.download?.lastWatchedAt || null,
+    completed: !!progress.completed || percent >= 92,
+    lastWatchedAt:
+      progress.lastWatchedAt || progress.stream?.lastWatchedAt || progress.download?.lastWatchedAt || null,
   };
 }
 
@@ -750,6 +854,7 @@ export async function getSchoolUsersOttWatchLog(schoolId, opts = {}) {
       // Legacy totals can be assigned only when the entire record fits in this month.
       { createdAt: { $gte: start, $lt: end }, lastWatchedAt: { $gte: start, $lt: end } },
       { 'stream.lastWatchedAt': { $gte: start, $lt: end } },
+      { 'download.lastWatchedAt': { $gte: start, $lt: end } },
     ];
     viewQuery.$or = [
       { [`monthlyViews.${monthKey}.lastViewedAt`]: { $exists: true } },

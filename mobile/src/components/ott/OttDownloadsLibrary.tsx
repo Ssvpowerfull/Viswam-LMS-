@@ -39,7 +39,7 @@ import {
   resolveOttAccountIdAsync,
   resolveOttOfflineScope,
 } from '@/src/lib/ott-offline-scope';
-import type { OttAudience } from '@/src/lib/ott-api';
+import { fetchOttQuota, type OttAudience } from '@/src/lib/ott-api';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
@@ -108,6 +108,8 @@ export function OttDownloadsLibrary({ audience }: Props) {
   const [filterSubject, setFilterSubject] = useState('all');
   const [files, setFiles] = useState<OfflineOttFile[]>([]);
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
+  /** Cached from quota when online; defaults ON when offline (fail-closed). */
+  const [screenProtectionOn, setScreenProtectionOn] = useState(true);
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [downloadProgress, setDownloadProgress] = useState<
@@ -171,16 +173,25 @@ export function OttDownloadsLibrary({ audience }: Props) {
     return rows;
   }, [offlineScope]);
 
+  const refreshQuotaPolicy = useCallback(async () => {
+    const reachable = await isDeviceOnline();
+    setOnline(reachable);
+    if (!reachable) return;
+    const q = await fetchOttQuota(audience).catch(() => null);
+    if (q) {
+      setScreenProtectionOn(q.screenProtectionEnabled !== false);
+    }
+  }, [audience]);
+
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
       await loadLocal();
-      const reachable = await isDeviceOnline();
-      setOnline(reachable);
+      await refreshQuotaPolicy();
     } finally {
       setRefreshing(false);
     }
-  }, [loadLocal]);
+  }, [loadLocal, refreshQuotaPolicy]);
 
   useEffect(() => {
     if (!scopeReady) return;
@@ -188,18 +199,19 @@ export function OttDownloadsLibrary({ audience }: Props) {
       setLoading(true);
       try {
         await loadLocal();
-        setOnline(await isDeviceOnline());
+        await refreshQuotaPolicy();
       } finally {
         setLoading(false);
       }
     })();
-  }, [loadLocal, scopeReady]);
+  }, [loadLocal, refreshQuotaPolicy, scopeReady]);
 
   useFocusEffect(
     useCallback(() => {
       if (!scopeReady) return;
       void loadLocal();
-    }, [loadLocal, scopeReady]),
+      void refreshQuotaPolicy();
+    }, [loadLocal, refreshQuotaPolicy, scopeReady]),
   );
 
   useEffect(() => {
@@ -876,10 +888,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
           <OttOfflineVideoPlayer
             file={playing}
             onClose={closePlayback}
-            // Offline playback is fail-closed because this screen can run without
-            // network access to reload the school's current protection policy.
-            screenProtectionEnabled
-            // Cast is still allowed (same as browse / learning-path offline play).
+            screenProtectionEnabled={screenProtectionOn}
             allowCasting
             audience={audience}
           />

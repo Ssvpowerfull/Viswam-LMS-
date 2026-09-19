@@ -6,12 +6,13 @@ const CHROME_HIDE_MS = 3000;
 type Options = {
   playing: boolean;
   resetKey?: string | number;
+  keepVisible?: boolean;
 };
 
 /**
  * Single visibility clock for title + scrubber (no native-control mirroring).
  */
-export function usePlayerChromeVisibility({ playing, resetKey }: Options) {
+export function usePlayerChromeVisibility({ playing, resetKey, keepVisible = false }: Options) {
   const [visible, setVisible] = useState(true);
   const visibleRef = useRef(true);
   const playingRef = useRef(playing);
@@ -29,13 +30,13 @@ export function usePlayerChromeVisibility({ playing, resetKey }: Options) {
 
   const scheduleHide = useCallback(() => {
     clearHideTimer();
-    if (!playingRef.current) return;
+    if (!playingRef.current || keepVisible) return;
     hideTimerRef.current = setTimeout(() => {
       hideTimerRef.current = null;
       visibleRef.current = false;
       setVisible(false);
     }, CHROME_HIDE_MS);
-  }, [clearHideTimer]);
+  }, [clearHideTimer, keepVisible]);
 
   const show = useCallback(() => {
     visibleRef.current = true;
@@ -45,9 +46,10 @@ export function usePlayerChromeVisibility({ playing, resetKey }: Options) {
 
   const hide = useCallback(() => {
     clearHideTimer();
+    if (keepVisible) return;
     visibleRef.current = false;
     setVisible(false);
-  }, [clearHideTimer]);
+  }, [clearHideTimer, keepVisible]);
 
   const toggle = useCallback(() => {
     if (visibleRef.current) hide();
@@ -74,7 +76,7 @@ export function usePlayerChromeVisibility({ playing, resetKey }: Options) {
   useEffect(() => () => clearHideTimer(), [clearHideTimer]);
 
   return {
-    chromeVisible: visible,
+    chromeVisible: keepVisible || visible,
     showChrome: show,
     hideChrome: hide,
     toggleChrome: toggle,

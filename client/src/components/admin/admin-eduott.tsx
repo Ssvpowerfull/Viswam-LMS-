@@ -1079,6 +1079,10 @@ export default function AdminEduOTT() {
         title={player?.title || ''}
         playbackUrl={player?.url || null}
         onClose={() => setPlayer(null)}
+        screenProtectionEnabled={
+          (schoolQuota as { screenProtectionEnabled?: boolean } | null)?.screenProtectionEnabled !==
+          false
+        }
       />
       <OttStreamPlayerModal
         open={Boolean(streaming)}

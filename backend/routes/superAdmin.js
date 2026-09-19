@@ -162,6 +162,8 @@ import {
   getOmrAnalytics,
   updateOmrSheetResult,
   deleteOmrSheetResult,
+  getOmrStorageStats,
+  purgeOmrSubmittedPhotos,
 } from '../controllers/omrController.js';
 import { getCalendarEvents, createCalendarEvent } from '../controllers/calendarController.js';
 import { VALID_SCHOOL_BOARDS } from '../constants/boards.js';
@@ -1684,5 +1686,7 @@ router.get('/omr/test-report', getOmrTestReport);
 router.get('/omr/assessments/:id/analytics', getOmrAnalytics);
 router.put('/omr/sheets/:sheetId', updateOmrSheetResult);
 router.delete('/omr/sheets/:sheetId', deleteOmrSheetResult);
+router.get('/omr/storage', getOmrStorageStats);
+router.post('/omr/storage/purge-submitted-photos', purgeOmrSubmittedPhotos);
 
 export default router;

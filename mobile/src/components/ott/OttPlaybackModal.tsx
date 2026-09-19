@@ -4,6 +4,7 @@ import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { OttLandscapeStage } from '@/src/components/ott/OttLandscapeStage';
+import { TvPointerRoot } from '@/src/components/tv/TvPointerOverlay';
 import {
   beginLandscapePlayback,
   ensureLandscapeOrientation,
@@ -116,7 +117,7 @@ export function OttPlaybackModal({ visible, onClose, children }: Props) {
       {/* Overrides root AppStatusBar while playback is open (prevents status-bar overlay crop). */}
       {visible ? <ExpoStatusBar hidden style="light" /> : null}
       <OttLandscapeStage active={visible} style={styles.root}>
-        {children}
+        <TvPointerRoot>{children}</TvPointerRoot>
       </OttLandscapeStage>
     </Modal>
   );

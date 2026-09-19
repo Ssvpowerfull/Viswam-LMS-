@@ -11,6 +11,7 @@ import {
   Download,
   FileSpreadsheet,
   Folder,
+  HardDrive,
   Loader2,
   Pencil,
   Plus,
@@ -55,17 +56,20 @@ import {
   saCreateOmrAssessment,
   saDeleteOmrAssessment,
   saDeleteOmrSheet,
+  saGetOmrStorageStats,
   saImportOmrAnswerKeyFile,
   saGetOmrTestReport,
   saListOmrAssessments,
   saListOmrResults,
   saListOmrTestReports,
+  saPurgeOmrSubmittedPhotos,
   saUpdateOmrAssessment,
   saUploadOmrQuestionPaper,
   subjectsFromOmrResults,
   type OmrAssessment,
   type OmrQuestion,
   type OmrSheetResult,
+  type OmrStorageStats,
   type OmrTestReport,
   type OmrTestReportGroup,
 } from '@/lib/omr-api';
@@ -80,9 +84,10 @@ import {
 import { isOpenAccessProduct, normalizeProductGroup } from '@/lib/product-groups';
 import {
   buildOmrTestReportGroupsFromAssessments,
-  listOmrStreamFoldersFromReportGroups,
+  buildOmrAssignmentFolderTree,
+  buildOmrReportFolderTree,
+  classFolderLabel,
   mergeOmrTestReportGroups,
-  reportGroupsForStream,
 } from '@/lib/omr-browse-folders';
 
 type Mode = 'list' | 'form' | 'results' | 'reports' | 'report';
@@ -181,6 +186,8 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
   }, []);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [purgingStorage, setPurgingStorage] = useState(false);
+  const [omrStorage, setOmrStorage] = useState<OmrStorageStats | null>(null);
   const [rows, setRows] = useState<OmrAssessment[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [selected, setSelected] = useState<OmrAssessment | null>(null);
@@ -190,7 +197,6 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
   const [sheetZoom, setSheetZoom] = useState(100);
   const [deletingSheetId, setDeletingSheetId] = useState('');
   const [reportGroups, setReportGroups] = useState<OmrTestReportGroup[]>([]);
-  const [reportStream, setReportStream] = useState<string | null>(null);
   const [reportGroup, setReportGroup] = useState<OmrTestReportGroup | null>(null);
   const [report, setReport] = useState<OmrTestReport | null>(null);
   const [reportSchool, setReportSchool] = useState<string>(ALL_SCHOOLS);
@@ -209,16 +215,12 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
   // host's back bar used to jump straight out to the modules home from a
   // report, throwing away the list and the reports screen behind it.
   const goBack = useCallback(() => {
-    if (modeRef.current === 'reports' && reportStream) {
-      setReportStream(null);
-      return true;
-    }
     const parent = MODE_PARENT[modeRef.current];
     if (!parent) return false;
     if (modeRef.current === 'form') setPendingPaperFile(null);
     setMode(parent);
     return true;
-  }, [reportStream, setMode]);
+  }, [setMode]);
   useImperativeHandle(ref, () => ({ goBack }), [goBack]);
 
   const productGroupsForSelect = useMemo(() => {
@@ -241,6 +243,17 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     () => products.find((p) => p.code === form.productCode) || null,
     [products, form.productCode],
   );
+
+  const assignmentFolders = useMemo(() => {
+    const nameByCode = new Map(
+      products.map((p) => [String(p.code || '').toUpperCase(), p.name || p.code]),
+    );
+    // Also key by exact code casing used on rows.
+    for (const p of products) {
+      if (p.code) nameByCode.set(String(p.code), p.name || p.code);
+    }
+    return buildOmrAssignmentFolderTree(rows, nameByCode);
+  }, [rows, products]);
 
   const resultSubjects = useMemo(
     () =>
@@ -333,6 +346,14 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     return isAcademicStreamCode(value) ? academicStreamLabel(value) : value;
   };
 
+  const loadOmrStorage = useCallback(async () => {
+    try {
+      setOmrStorage(await saGetOmrStorageStats());
+    } catch {
+      setOmrStorage(null);
+    }
+  }, []);
+
   const loadList = useCallback(async () => {
     setLoading(true);
     try {
@@ -346,6 +367,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
         ...f,
         productCode: f.productCode || prods[0]?.code || '',
       }));
+      void loadOmrStorage();
     } catch (e) {
       toast({
         title: 'Failed to load',
@@ -355,7 +377,54 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [loadOmrStorage, toast]);
+
+  const purgeSubmittedPhotos = useCallback(async () => {
+    const sheets = omrStorage?.submittedSheetsWithPhotos ?? 0;
+    const gb = omrStorage?.totalGb ?? 0;
+    if (
+      !window.confirm(
+        `Delete scan photos for ${sheets} submitted/graded sheet(s)?\n\n` +
+          `OMR storage now: ${gb} GB.\n` +
+          `Scores and answers stay. Photos still used by live scan / verify are kept.`,
+      )
+    ) {
+      return;
+    }
+    setPurgingStorage(true);
+    try {
+      const result = await saPurgeOmrSubmittedPhotos();
+      setOmrStorage((prev) =>
+        prev
+          ? {
+              ...prev,
+              totalGb: result.totalGb,
+              sheetsGb: result.sheetsGb,
+              correctedGb: result.correctedGb,
+              rawReviewGb: result.rawReviewGb,
+              submittedSheetsWithPhotos: 0,
+            }
+          : prev,
+      );
+      void loadOmrStorage();
+      toast({
+        title: 'Submitted OMR photos deleted',
+        description: `Removed ${result.deletedFiles} file(s) from ${result.clearedSheets} sheet(s)${
+          result.skippedProtected
+            ? ` · skipped ${result.skippedProtected} in-progress`
+            : ''
+        }. Storage now ${result.totalGb} GB.`,
+      });
+    } catch (e) {
+      toast({
+        title: 'Delete failed',
+        description: e instanceof Error ? e.message : 'Could not delete OMR photos',
+        variant: 'destructive',
+      });
+    } finally {
+      setPurgingStorage(false);
+    }
+  }, [loadOmrStorage, omrStorage, toast]);
 
   useEffect(() => {
     void loadList();
@@ -477,12 +546,9 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
         list = await saListOmrAssessments();
         setRows(list);
       }
-      // Reports come only from the Assignments list, split by stream — never
-      // from a legacy API payload that merged MPC + MBIPC into one card.
       const localGroups = buildOmrTestReportGroupsFromAssessments(list);
       const apiGroups = await saListOmrTestReports().catch(() => [] as OmrTestReportGroup[]);
       setReportGroups(mergeOmrTestReportGroups(localGroups, apiGroups));
-      setReportStream(null);
       setMode('reports');
     } catch (e) {
       failToast('Test reports failed', e, 'Could not load test reports');
@@ -980,30 +1046,20 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
   }
 
   if (mode === 'reports') {
-    const streamFolders = listOmrStreamFoldersFromReportGroups(reportGroups);
-    const visibleGroups = reportStream
-      ? reportGroupsForStream(reportGroups, reportStream)
-      : [];
+    const reportFolders = buildOmrReportFolderTree(reportGroups);
     return (
       <div className="space-y-4 p-1">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold text-slate-900">Test reports</h2>
             <p className="text-sm text-slate-500">
-              Built from your Assignments only — pick a stream to see that stream&apos;s reports
-              ({reportGroups.length} total).
+              Built from your Assignments — browse by Program → Class → Test → Stream (
+              {reportGroups.length} total).
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {reportStream ? (
-              <Button variant="outline" onClick={() => setReportStream(null)}>
-                All streams
-              </Button>
-            ) : null}
-            <Button variant="outline" onClick={() => setMode('list')}>
-              Back to list
-            </Button>
-          </div>
+          <Button variant="outline" onClick={() => setMode('list')}>
+            Back to list
+          </Button>
         </div>
         {busy ? (
           <div className="flex items-center justify-center py-16 text-slate-500">
@@ -1012,58 +1068,107 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
           </div>
         ) : reportGroups.length === 0 ? (
           <p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-500">
-            No test reports yet. Create OMR assignments with a stream — each stream appears here.
+            No test reports yet. Create OMR assignments first — each paper appears here under its
+            program, class, test, and stream.
           </p>
-        ) : !reportStream ? (
-          <div className="space-y-3">
-            {streamFolders.map((folder) => (
-              <button
-                key={folder.stream}
-                type="button"
-                className="flex w-full items-start gap-3 rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:border-slate-300"
-                onClick={() => setReportStream(folder.stream)}
-              >
-                <Folder className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" />
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold text-slate-900">
-                    {folder.stream === 'NO_STREAM'
-                      ? 'No stream'
-                      : academicStreamLabel(folder.stream)}
-                  </p>
-                  <p className="text-sm text-slate-500">
-                    {folder.reportCount} report{folder.reportCount === 1 ? '' : 's'} ·{' '}
-                    {folder.paperCount} assignment{folder.paperCount === 1 ? '' : 's'}
-                    {folder.programs.length ? ` · ${folder.programs.join(', ')}` : ''}
-                  </p>
-                </div>
-              </button>
-            ))}
-          </div>
         ) : (
           <div className="space-y-3">
-            <p className="text-sm font-semibold text-slate-700">
-              {reportStream === 'NO_STREAM' ? 'No stream' : academicStreamLabel(reportStream)}
-            </p>
-            {visibleGroups.map((group) => (
-              <div key={group.key} className="rounded-2xl border bg-white p-4 shadow-sm">
-                <p className="font-bold text-slate-900">{group.name}</p>
-                <p className="text-sm text-slate-500">
-                  {group.testName}
-                  {group.program ? ` · ${group.program}` : ''} · Class {group.classNumber}
-                  {group.stream ? ` · ${academicStreamLabel(group.stream)}` : ''}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {group.assessmentIds.length} assignment
-                  {group.assessmentIds.length === 1 ? '' : 's'}
-                  {group.subjects.length ? ` · ${group.subjects.join(' · ')}` : ''}
-                </p>
-                <div className="mt-3">
-                  <Button size="sm" onClick={() => void openReport(group)}>
-                    <FileSpreadsheet className="mr-2 h-4 w-4" />
-                    Open report
-                  </Button>
+            {reportFolders.map((program) => (
+              <details
+                key={program.program}
+                open={reportFolders.length <= 3}
+                className="overflow-hidden rounded-2xl border bg-white shadow-sm"
+              >
+                <summary className="cursor-pointer select-none bg-slate-50 px-4 py-3 font-bold text-slate-900">
+                  <Folder className="mr-2 inline h-4 w-4 text-slate-500" />
+                  {program.program}
+                  <span className="ml-2 text-sm font-normal text-slate-500">
+                    {program.reportCount} report{program.reportCount === 1 ? '' : 's'}
+                  </span>
+                </summary>
+
+                <div className="space-y-2 border-t p-3">
+                  {program.classes.map((classFolder) => (
+                    <details
+                      key={`${program.program}:${classFolder.classNumber}`}
+                      open
+                      className="overflow-hidden rounded-xl border"
+                    >
+                      <summary className="cursor-pointer select-none bg-white px-4 py-2.5 font-semibold text-slate-800">
+                        {classFolderLabel(classFolder.classNumber)}
+                        <span className="ml-2 text-xs font-normal text-slate-500">
+                          {classFolder.reportCount} report
+                          {classFolder.reportCount === 1 ? '' : 's'}
+                        </span>
+                      </summary>
+
+                      <div className="space-y-2 border-t bg-slate-50/60 p-2.5">
+                        {classFolder.tests.map((testFolder) => (
+                          <details
+                            key={`${program.program}:${classFolder.classNumber}:${testFolder.testName}`}
+                            open
+                            className="overflow-hidden rounded-lg border bg-white"
+                          >
+                            <summary className="cursor-pointer select-none px-3 py-2 text-sm font-semibold text-slate-700">
+                              {testFolder.testName}
+                              <span className="ml-2 text-xs font-normal text-slate-500">
+                                {testFolder.reportCount} report
+                                {testFolder.reportCount === 1 ? '' : 's'}
+                              </span>
+                            </summary>
+
+                            <div className="space-y-2 border-t p-2">
+                              {testFolder.streams.map((streamFolder) => (
+                                <div
+                                  key={`${program.program}:${classFolder.classNumber}:${testFolder.testName}:${streamFolder.stream}`}
+                                  className="rounded-lg border border-slate-100 bg-slate-50/80"
+                                >
+                                  <p className="border-b border-slate-100 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
+                                    {streamFolder.stream === 'NO_STREAM'
+                                      ? 'No stream'
+                                      : academicStreamLabel(streamFolder.stream)}
+                                  </p>
+                                  <div className="space-y-2 p-2">
+                                    {streamFolder.reports.map((group) => (
+                                      <div
+                                        key={group.key}
+                                        className="rounded-xl border bg-white p-3 shadow-sm"
+                                      >
+                                        <p className="font-bold text-slate-900">{group.name}</p>
+                                        <p className="text-sm text-slate-500">
+                                          {group.testName}
+                                          {group.program ? ` · ${group.program}` : ''} · Class{' '}
+                                          {group.classNumber}
+                                          {group.stream
+                                            ? ` · ${academicStreamLabel(group.stream)}`
+                                            : ''}
+                                        </p>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                          {group.assessmentIds.length} assignment
+                                          {group.assessmentIds.length === 1 ? '' : 's'}
+                                          {group.subjects.length
+                                            ? ` · ${group.subjects.join(' · ')}`
+                                            : ''}
+                                        </p>
+                                        <div className="mt-2">
+                                          <Button size="sm" onClick={() => void openReport(group)}>
+                                            <FileSpreadsheet className="mr-2 h-4 w-4" />
+                                            Open report
+                                          </Button>
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </details>
+                        ))}
+                      </div>
+                    </details>
+                  ))}
                 </div>
-              </div>
+              </details>
             ))}
           </div>
         )}
@@ -1604,7 +1709,35 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
             automatically.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-700">
+            <HardDrive className="h-4 w-4 text-slate-500" />
+            <span>
+              OMR storage:{' '}
+              <span className="font-semibold tabular-nums">
+                {omrStorage ? `${omrStorage.totalGb} GB` : '—'}
+              </span>
+              {omrStorage ? (
+                <span className="ml-1 text-xs text-slate-500">
+                  ({omrStorage.submittedSheetsWithPhotos} submitted with photos)
+                </span>
+              ) : null}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="ml-1 h-7 border-red-200 text-red-700 hover:bg-red-50"
+              disabled={purgingStorage || !omrStorage || omrStorage.submittedSheetsWithPhotos <= 0}
+              onClick={() => void purgeSubmittedPhotos()}
+            >
+              {purgingStorage ? (
+                <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="mr-1 h-3.5 w-3.5" />
+              )}
+              Delete submitted photos
+            </Button>
+          </div>
           <Button variant="outline" onClick={() => void openReports()}>
             <FileSpreadsheet className="mr-2 h-4 w-4" />
             Test reports
@@ -1622,48 +1755,108 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
         </p>
       ) : (
         <div className="space-y-3">
-          {rows.map((row) => (
-            <div
-              key={row.id}
-              className="rounded-2xl border bg-white p-4 shadow-sm transition hover:border-slate-300"
+          {assignmentFolders.map((program) => (
+            <details
+              key={program.productCode}
+              open={assignmentFolders.length <= 3}
+              className="overflow-hidden rounded-2xl border bg-white shadow-sm"
             >
-              <button type="button" className="w-full text-left" onClick={() => openEdit(row)}>
-                <p className="font-bold text-slate-900">{row.name}</p>
-                <p className="text-sm text-slate-500">
-                  {row.productCode}
-                  {row.stream
-                    ? ` · ${academicStreamLabel(row.stream)}`
-                    : row.subject
-                      ? ` · ${row.subject}`
-                      : ''}{' '}
-                  · Class {row.classNumber}
-                  {row.examName ? ` · ${row.examName}` : ''}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {row.testName || row.program
-                    ? `Sheet: ${[row.testName, row.program].filter(Boolean).join(' · ')}`
-                    : 'Sheet Test Name not set — appears as its own test report'}
-                </p>
-                <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-emerald-700">
-                  {row.status}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {row.totalQuestions} Q · {row.totalMarks} marks · Licensed schools
-                </p>
-              </button>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => void openResults(row)}>
-                  View results
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => openEdit(row)}>
-                  Edit
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => void remove(row)}>
-                  <Trash2 className="mr-1 h-3.5 w-3.5" />
-                  Delete
-                </Button>
+              <summary className="cursor-pointer select-none bg-slate-50 px-4 py-3 font-bold text-slate-900">
+                <Folder className="mr-2 inline h-4 w-4 text-slate-500" />
+                {program.productName}
+                <span className="ml-2 text-sm font-normal text-slate-500">
+                  {program.paperCount} paper{program.paperCount === 1 ? '' : 's'}
+                </span>
+              </summary>
+
+              <div className="space-y-2 border-t p-3">
+                {program.classes.map((classFolder) => (
+                  <details
+                    key={`${program.productCode}:${classFolder.classNumber}`}
+                    open
+                    className="overflow-hidden rounded-xl border"
+                  >
+                    <summary className="cursor-pointer select-none bg-white px-4 py-2.5 font-semibold text-slate-800">
+                      {classFolderLabel(classFolder.classNumber)}
+                      <span className="ml-2 text-xs font-normal text-slate-500">
+                        {classFolder.paperCount} paper{classFolder.paperCount === 1 ? '' : 's'}
+                      </span>
+                    </summary>
+
+                    <div className="space-y-2 border-t bg-slate-50/60 p-2.5">
+                      {classFolder.tests.map((testFolder) => (
+                        <details
+                          key={`${program.productCode}:${classFolder.classNumber}:${testFolder.testName}`}
+                          open
+                          className="overflow-hidden rounded-lg border bg-white"
+                        >
+                          <summary className="cursor-pointer select-none px-3 py-2 text-sm font-semibold text-slate-700">
+                            {testFolder.testName}
+                            <span className="ml-2 text-xs font-normal text-slate-500">
+                              {testFolder.paperCount} paper{testFolder.paperCount === 1 ? '' : 's'}
+                            </span>
+                          </summary>
+
+                          <div className="space-y-2 border-t p-2">
+                            {testFolder.streams.map((streamFolder) => (
+                              <div
+                                key={`${program.productCode}:${classFolder.classNumber}:${testFolder.testName}:${streamFolder.stream}`}
+                                className="rounded-lg border border-slate-100 bg-slate-50/80"
+                              >
+                                <p className="border-b border-slate-100 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
+                                  {streamFolder.stream === 'NO_STREAM'
+                                    ? 'No stream'
+                                    : academicStreamLabel(streamFolder.stream)}
+                                </p>
+                                <div className="space-y-2 p-2">
+                                  {streamFolder.papers.map((row) => (
+                                    <div
+                                      key={row.id}
+                                      className="rounded-xl border bg-white p-3 shadow-sm transition hover:border-slate-300"
+                                    >
+                                      <button
+                                        type="button"
+                                        className="w-full text-left"
+                                        onClick={() => openEdit(row)}
+                                      >
+                                        <p className="font-bold text-slate-900">{row.name}</p>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                          {row.testName || row.program
+                                            ? `Sheet: ${[row.testName, row.program].filter(Boolean).join(' · ')}`
+                                            : 'Sheet Test Name not set'}
+                                        </p>
+                                        <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                                          {row.status}
+                                        </p>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                          {row.totalQuestions} Q · {row.totalMarks} marks
+                                        </p>
+                                      </button>
+                                      <div className="mt-2 flex flex-wrap gap-2">
+                                        <Button size="sm" onClick={() => void openResults(row)}>
+                                          View results
+                                        </Button>
+                                        <Button size="sm" variant="outline" onClick={() => openEdit(row)}>
+                                          Edit
+                                        </Button>
+                                        <Button size="sm" variant="outline" onClick={() => void remove(row)}>
+                                          <Trash2 className="mr-1 h-3.5 w-3.5" />
+                                          Delete
+                                        </Button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      ))}
+                    </div>
+                  </details>
+                ))}
               </div>
-            </div>
+            </details>
           ))}
         </div>
       )}

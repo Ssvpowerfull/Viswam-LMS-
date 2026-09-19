@@ -32,6 +32,7 @@ const MODULE_HEADERS = [
   "Sessions",
   "Active users",
   "% of tracked time",
+  "Mobile seconds", "Desktop seconds", "Web seconds", "Unspecified seconds",
 ];
 
 const USER_HEADERS = [
@@ -45,7 +46,13 @@ const USER_HEADERS = [
   "Sessions",
   "Most used module",
   "Last active",
+  "Mobile seconds", "Desktop seconds", "Web seconds", "Unspecified seconds",
 ];
+
+function platformCells(row: { totalActiveSeconds: number; platformSeconds?: { mobile: number; desktop: number; web: number; unknown: number } }): number[] {
+  const p = row.platformSeconds;
+  return [p?.mobile || 0, p?.desktop || 0, p?.web || 0, p?.unknown ?? row.totalActiveSeconds];
+}
 
 function summaryHeaderLines(summary: ModuleUsageSummary): string[] {
   return [
@@ -84,6 +91,7 @@ export function buildModuleUsageCsv(
         m.sessionCount,
         m.activeUsers,
         m.percentageOfTrackedTime,
+        ...platformCells(m),
       ]),
     );
   }
@@ -105,6 +113,7 @@ export function buildModuleUsageCsv(
           u.sessionCount,
           u.mostUsedModule?.moduleName || "",
           formatWhen(u.lastActiveAt),
+          ...platformCells(u),
         ]),
       );
     }
@@ -140,6 +149,7 @@ export function buildModuleUsageWorkbook(
       m.sessionCount,
       m.activeUsers,
       m.percentageOfTrackedTime,
+        ...platformCells(m),
     ]),
   ];
 
@@ -156,6 +166,7 @@ export function buildModuleUsageWorkbook(
       u.sessionCount,
       u.mostUsedModule?.moduleName || "",
       formatWhen(u.lastActiveAt),
+          ...platformCells(u),
     ]),
   ];
 
@@ -163,12 +174,12 @@ export function buildModuleUsageWorkbook(
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summaryRows), "Summary");
 
   const moduleSheet = XLSX.utils.aoa_to_sheet(moduleRows);
-  moduleSheet["!autofilter"] = { ref: `A1:G${Math.max(1, summary.modules.length + 1)}` };
+  moduleSheet["!autofilter"] = { ref: `A1:K${Math.max(1, summary.modules.length + 1)}` };
   XLSX.utils.book_append_sheet(wb, moduleSheet, "Modules");
 
   if (users.length) {
     const userSheet = XLSX.utils.aoa_to_sheet(userRows);
-    userSheet["!autofilter"] = { ref: `A1:J${Math.max(1, users.length + 1)}` };
+    userSheet["!autofilter"] = { ref: `A1:N${Math.max(1, users.length + 1)}` };
     XLSX.utils.book_append_sheet(wb, userSheet, "Users");
   }
 

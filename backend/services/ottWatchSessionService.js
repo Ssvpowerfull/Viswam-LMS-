@@ -30,25 +30,35 @@ export async function saveWatchSession(userId, contentId, schoolId, session, fie
   const monthPath = `monthlyProgress.${session.monthKey}`;
   const receiptPath = `${monthPath}.sessions.${session.key}`;
   const latest = { $gte: [session.watchedAt, { $ifNull: ['$lastWatchedAt', new Date(0)] }] };
+  const hasPercent = Number.isFinite(Number(fields.progressPercent)) && Number(fields.progressPercent) >= 0
+    && fields.durationSeconds > 0;
   const set = {
     title: fields.title === undefined ? '$title' : { $literal: fields.title },
     positionSeconds: { $cond: [latest, fields.positionSeconds, '$positionSeconds'] },
-    durationSeconds: { $cond: [latest, fields.durationSeconds, '$durationSeconds'] },
-    progressPercent: { $cond: [latest, fields.progressPercent, '$progressPercent'] },
-    completed: { $or: [{ $ifNull: ['$completed', false] }, fields.completed] },
+    durationSeconds: fields.durationSeconds > 0
+      ? { $cond: [latest, fields.durationSeconds, '$durationSeconds'] }
+      : '$durationSeconds',
+    progressPercent: hasPercent
+      ? { $cond: [latest, fields.progressPercent, '$progressPercent'] }
+      : '$progressPercent',
+    completed: { $or: [{ $ifNull: ['$completed', false] }, !!fields.completed] },
     lastWatchedAt: { $max: ['$lastWatchedAt', session.watchedAt] },
     watchTimeSeconds: add('watchTimeSeconds'),
     [receiptPath]: { $max: [amount(receiptPath), session.seconds] },
     [`${monthPath}.watchTimeSeconds`]: add(`${monthPath}.watchTimeSeconds`),
-    [`${monthPath}.progressPercent`]: { $max: [amount(`${monthPath}.progressPercent`), fields.progressPercent] },
     [`${monthPath}.lastWatchedAt`]: { $max: [`$${monthPath}.lastWatchedAt`, session.watchedAt] },
   };
+  if (hasPercent) {
+    set[`${monthPath}.progressPercent`] = { $max: [amount(`${monthPath}.progressPercent`), fields.progressPercent] };
+  }
   if (schoolId) set.schoolId = new mongoose.Types.ObjectId(String(schoolId));
   if (fields.subjectId && mongoose.Types.ObjectId.isValid(String(fields.subjectId))) set.subjectId = new mongoose.Types.ObjectId(String(fields.subjectId));
   if (mode === 'stream' || mode === 'download') {
     set[`${mode}.watchTimeSeconds`] = add(`${mode}.watchTimeSeconds`);
-    set[`${mode}.progressPercent`] = { $max: [amount(`${mode}.progressPercent`), fields.progressPercent] };
     set[`${mode}.lastWatchedAt`] = { $max: [`$${mode}.lastWatchedAt`, session.watchedAt] };
+    if (hasPercent) {
+      set[`${mode}.progressPercent`] = { $max: [amount(`${mode}.progressPercent`), fields.progressPercent] };
+    }
   }
   const update = [
     { $set: { _ottDelta: { $max: [0, { $subtract: [session.seconds, amount(receiptPath)] }] } } },

@@ -28,7 +28,7 @@ export default ({ config }: ConfigContext) => ({
   ...config,
   name: 'SkillHour by Viswam Edutech',
   slug: 'viswam-lms',
-  version: '1.1.9',
+  version: '1.1.12',
   orientation: 'default',
   icon: './assets/images/icon.png',
   scheme: 'viswamlms',
@@ -79,7 +79,14 @@ export default ({ config }: ConfigContext) => ({
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',
     ],
-    permissions: ['CAMERA'],
+    permissions: [
+      'CAMERA',
+      'android.permission.ACCESS_FINE_LOCATION',
+      'android.permission.NEARBY_WIFI_DEVICES',
+      'android.permission.ACCESS_WIFI_STATE',
+      'android.permission.CHANGE_WIFI_MULTICAST_STATE',
+      'android.permission.ACCESS_NETWORK_STATE',
+    ],
   },
   web: {
     bundler: 'metro',
@@ -150,6 +157,7 @@ export default ({ config }: ConfigContext) => ({
         expandedController: true,
       },
     ],
+    './plugins/withCastAndroidPermissions.js',
     [
       'expo-video',
       {

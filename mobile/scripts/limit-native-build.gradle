@@ -1,0 +1,15 @@
+// Optional init script for local Windows builds with limited compiler memory.
+// Usage: gradlew :app:assembleRelease --max-workers=1 --init-script ../scripts/limit-native-build.gradle
+allprojects { project ->
+    project.afterEvaluate {
+        if (project.plugins.hasPlugin('com.android.application')) {
+            project.android.defaultConfig.externalNativeBuild.cmake.arguments(
+                '-DCMAKE_JOB_POOLS=compile_pool=2;link_pool=1',
+                '-DCMAKE_JOB_POOL_COMPILE=compile_pool',
+                '-DCMAKE_JOB_POOL_LINK=link_pool',
+                // Reduce compiler load after a local crash compiling generated UI props.
+                '-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O1 -g0 -DNDEBUG'
+            )
+        }
+    }
+}

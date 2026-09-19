@@ -1110,7 +1110,7 @@ export default function SuperAdminOttStudio() {
                   <div>
                     <span className="text-sm text-slate-700">Screen protection</span>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Blocks screenshots, screen recording, and casting in mobile OTT
+                      Mobile only. ON: blocks screenshots/recording on phone (Cast hidden). OFF: allows Cast / Smart View. Does not affect EXE.
                     </p>
                   </div>
                   <Switch

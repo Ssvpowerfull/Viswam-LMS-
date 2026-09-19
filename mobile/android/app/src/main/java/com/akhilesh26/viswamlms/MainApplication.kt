@@ -1,7 +1,9 @@
 package com.akhilesh26.viswamlms
 
 import android.app.Application
+import android.content.Context
 import android.content.res.Configuration
+import android.net.wifi.WifiManager
 
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
@@ -15,6 +17,9 @@ import expo.modules.ApplicationLifecycleDispatcher
 import expo.modules.ExpoReactHostFactory
 
 class MainApplication : Application(), ReactApplication {
+
+  /** Keeps mDNS / Cast discovery packets flowing on Wi‑Fi (otherwise many phones find zero TVs). */
+  private var castMulticastLock: WifiManager.MulticastLock? = null
 
   override val reactHost: ReactHost by lazy {
     ExpoReactHostFactory.getDefaultReactHost(
@@ -34,8 +39,21 @@ class MainApplication : Application(), ReactApplication {
     } catch (e: IllegalArgumentException) {
       ReleaseLevel.STABLE
     }
+    acquireCastMulticastLock()
     loadReactNative(this)
     ApplicationLifecycleDispatcher.onApplicationCreate(this)
+  }
+
+  private fun acquireCastMulticastLock() {
+    try {
+      val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+      val lock = wifi.createMulticastLock("skillhour-cast-discovery")
+      lock.setReferenceCounted(false)
+      lock.acquire()
+      castMulticastLock = lock
+    } catch (_: Throwable) {
+      // Some OEM builds restrict MulticastLock; Cast may still work without it.
+    }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {

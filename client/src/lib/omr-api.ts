@@ -285,6 +285,43 @@ export async function saDeleteOmrSheet(sheetId: string): Promise<void> {
   await parseJson(res);
 }
 
+export type OmrStorageStats = {
+  sheetsBytes: number;
+  sheetsFiles: number;
+  sheetsGb: number;
+  correctedBytes: number;
+  correctedFiles: number;
+  correctedGb: number;
+  rawReviewBytes: number;
+  rawReviewFiles: number;
+  rawReviewGb: number;
+  totalBytes: number;
+  totalGb: number;
+  submittedSheetsWithPhotos: number;
+};
+
+export async function saGetOmrStorageStats(): Promise<OmrStorageStats> {
+  const res = await apiFetch('/api/super-admin/omr/storage');
+  return parseJson<OmrStorageStats>(res);
+}
+
+export async function saPurgeOmrSubmittedPhotos(): Promise<{
+  deletedFiles: number;
+  clearedSheets: number;
+  skippedProtected: number;
+  totalGb: number;
+  sheetsGb: number;
+  correctedGb: number;
+  rawReviewGb: number;
+}> {
+  const res = await apiFetch('/api/super-admin/omr/storage/purge-submitted-photos', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: 'delete-submitted-photos' }),
+  });
+  return parseJson(res);
+}
+
 export async function saListOmrTestReports(): Promise<OmrTestReportGroup[]> {
   const res = await apiFetch('/api/super-admin/omr/test-reports');
   const rows = await parseJson<OmrTestReportGroup[]>(res);

@@ -19,6 +19,9 @@ declare global {
       isDesktopApp?: boolean;
       isLocalApi?: boolean;
       appVersion?: string;
+      setContentProtection?: (
+        enabled: boolean,
+      ) => Promise<{ ok: boolean; enabled?: boolean; message?: string }>;
       saveTextFile?: (
         defaultFilename: string,
         content: string,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertCircle, Shield } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import playerjs, { type TimeUpdateData } from "player.js";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
@@ -12,6 +12,7 @@ import { useOttWatchProgress } from "@/hooks/use-ott-watch-progress";
 import type { OttProgressAudience } from "@/lib/ott/watch-progress-api";
 import { parsePlayerTiming } from "@/lib/ott/player-timing";
 import { noteModuleUsagePlayback } from "@/hooks/use-module-usage-tracker";
+import { useDesktopScreenProtection } from "@/hooks/use-desktop-screen-protection";
 
 type Props = {
   open: boolean;
@@ -19,6 +20,7 @@ type Props = {
   playbackUrl: string | null;
   onClose: () => void;
   onPlaybackStarted?: () => void;
+  /** Kept for API parity with mobile; screen protection is mobile-only (not EXE). */
   screenProtectionEnabled?: boolean;
   /** Reports progress for both progressive video and Bunny embeds when supplied. */
   contentId?: string | null;
@@ -57,6 +59,9 @@ export function OttStreamPlayerModal({
 }: Props) {
   const startedRef = useRef(false);
   const onPlaybackStartedRef = useRef(onPlaybackStarted);
+  // Always clear — school screen protection must not blank EXE windows.
+  useDesktopScreenProtection(false);
+  void screenProtectionEnabled;
   useEffect(() => {
     onPlaybackStartedRef.current = onPlaybackStarted;
   }, [onPlaybackStarted]);
@@ -206,15 +211,6 @@ export function OttStreamPlayerModal({
               Stream unavailable.
             </div>
           )}
-          {screenProtectionEnabled ? (
-            <div
-              className="pointer-events-none absolute bottom-4 left-4 z-10 flex items-center gap-2 rounded-full border border-emerald-400/30 bg-black/70 px-3 py-1.5 text-xs font-semibold text-emerald-100"
-              aria-label="Screen sharing blocked"
-            >
-              <Shield className="h-3.5 w-3.5" />
-              Protected
-            </div>
-          ) : null}
         </PlayerChrome>
       </DialogContent>
     </Dialog>

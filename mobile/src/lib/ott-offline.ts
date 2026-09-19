@@ -56,7 +56,7 @@ export type OfflineOttFile = {
   ownerScope?: OttOfflineStorageScope;
   /** Basename under viswam-ott-offline/ — survives documentDirectory changes after app updates. */
   fileName?: string;
-  /** Original download URL - used for Chromecast when still reachable on Wi‑Fi. */
+  /** Original download URL retained as metadata; casting uses the saved file. */
   sourceUrl?: string;
   classNumber?: string;
   subjectName?: string;

@@ -261,6 +261,19 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
     }
   });
 
+  // Local downloads can finish loading before React attaches the status listener.
+  // Read the initial state after subscribing so recovery's onReady seek is not lost.
+  useEffect(() => {
+    if (player.status === 'readyToPlay') {
+      onReady?.();
+      if (shouldPlayRef.current) player.play();
+    } else if (player.status === 'error') {
+      onError?.('Could not load this video.');
+    }
+    // Callbacks belong to this player creation, not subsequent UI renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player]);
+
   useEventListener(player, 'playingChange', ({ isPlaying }) => {
     onPlayingChange?.(isPlaying);
   });
@@ -300,10 +313,13 @@ export const ViswamNativeVideo = forwardRef<ViswamNativeVideoHandle, ViswamNativ
         style={styles.fill}
         contentFit={contentFit}
         nativeControls={nativeControls}
-        allowsFullscreen={allowsFullscreen}
+        fullscreenOptions={{ enable: allowsFullscreen }}
+        // Keep the TextureView out of the TV focus chain so Play → Pause handoff
+        // is not stolen by the surface after playback starts.
+        focusable={false}
         // Custom RN overlays (title / scrubber) punch holes in SurfaceView on Android —
         // TextureView composites correctly under absolute-positioned controls.
-        {...(Platform.OS === 'android' && !nativeControls ? { surfaceType: 'textureView' as const } : null)}
+        {...(Platform.OS === 'android' ? { surfaceType: 'textureView' as const } : null)}
       />
     </View>
   );

@@ -27,17 +27,20 @@ import {
   saCreateOmrAssessment,
   saDeleteOmrAssessment,
   saGetOmrSchoolLeaderboard,
+  saGetOmrStorageStats,
   saGetOmrTestReport,
   saImportOmrAnswerKey,
   saListOmrAssessments,
   saListOmrResults,
   saListOmrTestReports,
+  saPurgeOmrSubmittedPhotos,
   saUpdateOmrAssessment,
   saUploadOmrQuestionPaper,
   type OmrAssessment,
   type OmrQuestion,
   type OmrSchoolLeaderboardEntry,
   type OmrSheetResult,
+  type OmrStorageStats,
   type OmrTestReport,
   type OmrTestReportGroup,
 } from '@/src/lib/omr-api';
@@ -223,6 +226,8 @@ export function SuperAdminOmrManager() {
   const [reportSchool, setReportSchool] = useState<string>(ALL_SCHOOLS);
   const [reportDownloading, setReportDownloading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [purgingStorage, setPurgingStorage] = useState(false);
+  const [omrStorage, setOmrStorage] = useState<OmrStorageStats | null>(null);
   /** Expo DocumentPicker rejects if a second pick starts while one is open. */
   const pickingRef = useRef(false);
 
@@ -318,12 +323,14 @@ export function SuperAdminOmrManager() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [list, prods] = await Promise.all([
+      const [list, prods, storage] = await Promise.all([
         saListOmrAssessments(),
         fetchProducts().catch(() => [] as Product[]),
+        saGetOmrStorageStats().catch(() => null),
       ]);
       setRows(list);
       setProducts(prods);
+      setOmrStorage(storage);
       if (!productCode && prods[0]?.code) setProductCode(prods[0].code);
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'Failed to load');
@@ -331,6 +338,56 @@ export function SuperAdminOmrManager() {
       setLoading(false);
     }
   }, [productCode]);
+
+  const purgeSubmittedPhotos = useCallback(() => {
+    const sheets = omrStorage?.submittedSheetsWithPhotos ?? 0;
+    const gb = omrStorage?.totalGb ?? 0;
+    Alert.alert(
+      'Delete submitted OMR photos?',
+      `Delete scan photos for ${sheets} submitted/graded sheet(s)?\n\nOMR storage now: ${gb} GB.\nScores and answers stay. Live scan / verify photos are kept.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              setPurgingStorage(true);
+              try {
+                const result = await saPurgeOmrSubmittedPhotos();
+                setOmrStorage((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        totalGb: result.totalGb,
+                        sheetsGb: result.sheetsGb,
+                        correctedGb: result.correctedGb,
+                        rawReviewGb: result.rawReviewGb,
+                        submittedSheetsWithPhotos: 0,
+                      }
+                    : prev,
+                );
+                const refreshed = await saGetOmrStorageStats().catch(() => null);
+                if (refreshed) setOmrStorage(refreshed);
+                Alert.alert(
+                  'Done',
+                  `Removed ${result.deletedFiles} file(s) from ${result.clearedSheets} sheet(s)${
+                    result.skippedProtected
+                      ? `. Skipped ${result.skippedProtected} in-progress.`
+                      : ''
+                  } Storage now ${result.totalGb} GB.`,
+                );
+              } catch (e) {
+                Alert.alert('Error', e instanceof Error ? e.message : 'Delete failed');
+              } finally {
+                setPurgingStorage(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  }, [omrStorage]);
 
   useEffect(() => {
     void load();
@@ -836,6 +893,26 @@ export function SuperAdminOmrManager() {
         <ActivityIndicator color={colors.navy} style={{ marginTop: 40 }} />
       ) : mode === 'list' ? (
         <View>
+          <View style={styles.storageRow}>
+            <Ionicons name="server-outline" size={18} color={colors.textMuted} />
+            <Text style={styles.storageText}>
+              OMR storage:{' '}
+              <Text style={styles.storageBold}>
+                {omrStorage ? `${omrStorage.totalGb} GB` : '—'}
+              </Text>
+              {omrStorage
+                ? ` · ${omrStorage.submittedSheetsWithPhotos} submitted with photos`
+                : ''}
+            </Text>
+          </View>
+          <View style={{ height: 8 }} />
+          <SaButton
+            label={purgingStorage ? 'Deleting photos…' : 'Delete submitted photos'}
+            variant="outline"
+            onPress={purgeSubmittedPhotos}
+            disabled={purgingStorage || !omrStorage || omrStorage.submittedSheetsWithPhotos <= 0}
+          />
+          <View style={{ height: 8 }} />
           <SaButton label="Create assessment" onPress={openCreate} />
           <View style={{ height: 8 }} />
           <SaButton label="Test reports" variant="outline" onPress={() => void openReports()} />
@@ -1439,6 +1516,19 @@ const styles = StyleSheet.create({
   },
   cardTitle: { color: colors.text, fontSize: 16, fontWeight: '800' },
   meta: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
+  storageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  storageText: { flex: 1, color: colors.textMuted, fontSize: 13, lineHeight: 18 },
+  storageBold: { color: colors.text, fontWeight: '800' },
   pendingPaperRow: {
     gap: 8,
     padding: 10,

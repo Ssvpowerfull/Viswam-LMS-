@@ -10,10 +10,41 @@ const view = job => ({ id: String(job._id), sessionId: job.sessionId, captureId:
   state: job.state, progress: job.progress, stage: job.stage, result: job.result,
   error: job.error, timings: job.timings, createdAt: job.createdAt, updatedAt: job.updatedAt });
 const remove = file => file?.path && fs.unlink(file.path).catch(() => {});
+const fileExists = async (filePath) => {
+  if (!filePath) return false;
+  try {
+    await fs.access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+};
 let indexes;
 function ensureIndexes() {
   if (!indexes) indexes = OmrScanJob.createIndexes().catch(error => { indexes = null; throw error; });
   return indexes;
+}
+
+function jobInputFrom(req) {
+  return {
+    file: req.file,
+    body: {
+      assessmentId: req.body.assessmentId,
+      section: req.body.section,
+      manualQuad: req.body.manualQuad,
+    },
+    user: req.user,
+    protocol: req.protocol,
+    host: req.get('host'),
+  };
+}
+
+/** Re-queue with a fresh upload when the prior job finished or its photo is gone. */
+async function shouldReplaceJob(job) {
+  if (!job) return false;
+  if (terminal.includes(job.state)) return true;
+  if (!(await fileExists(job.input?.file?.path))) return true;
+  return false;
 }
 
 export async function createOmrJob(req, res) {
@@ -27,20 +58,47 @@ export async function createOmrJob(req, res) {
     const key = { owner, sessionId, captureId };
     await ensureIndexes();
     let job = await OmrScanJob.findOne(key).lean();
+
     if (!job) {
       if (await OmrScanJob.countDocuments({ owner, state: { $nin: terminal } }) >= 200) {
         return res.status(429).json({ message: 'Queue full. Keep the capture and retry after some jobs finish.' });
       }
       try {
-        job = await OmrScanJob.create({ ...key, input: { file: req.file,
-          body: { assessmentId: req.body.assessmentId, section: req.body.section, manualQuad: req.body.manualQuad },
-          user: req.user, protocol: req.protocol, host: req.get('host') } });
+        job = await OmrScanJob.create({ ...key, input: jobInputFrom(req) });
         retained = true;
+        return res.status(202).json({ data: view(job) });
       } catch (error) {
         if (error.code !== 11000) throw error;
         job = await OmrScanJob.findOne(key).lean();
       }
     }
+
+    if (job && await shouldReplaceJob(job)) {
+      const previous = job.input?.file;
+      job = await OmrScanJob.findOneAndUpdate(
+        key,
+        {
+          $set: {
+            state: 'QUEUED',
+            progress: 0,
+            stage: 'Waiting for worker',
+            input: jobInputFrom(req),
+            error: null,
+            result: null,
+            timings: {},
+            startedAt: null,
+            finishedAt: null,
+          },
+          $unset: { lease: 1, leaseUntil: 1 },
+        },
+        { new: true },
+      ).lean();
+      retained = true;
+      if (previous?.path && previous.path !== req.file.path) await remove(previous);
+      return res.status(202).json({ data: view(job) });
+    }
+
+    // Idempotent: same capture already queued/processing with a live photo.
     return res.status(202).json({ data: view(job) });
   } catch (error) { return res.status(500).json({ message: error.message }); }
   finally { if (!retained) await remove(req.file); }
@@ -59,9 +117,21 @@ export async function listOmrJobs(req, res) {
 export async function retryOmrJob(req, res) {
   try {
     if (!mongoose.isValidObjectId(req.params.jobId)) return res.status(400).json({ message: 'Invalid job ID' });
-    const job = await OmrScanJob.findOneAndUpdate({ _id: req.params.jobId, owner: ownerOf(req),
+    const current = await OmrScanJob.findOne({
+      _id: req.params.jobId,
+      owner: ownerOf(req),
+      state: { $in: ['FAILED', 'NEEDS_REVIEW'] },
+    }).lean();
+    if (!current) return res.status(409).json({ message: 'Job is unavailable or already processing' });
+    if (!(await fileExists(current.input?.file?.path))) {
+      return res.status(409).json({
+        message: 'Original photo is no longer on the server. Remove this sheet and scan again.',
+      });
+    }
+    const job = await OmrScanJob.findOneAndUpdate({ _id: current._id, owner: ownerOf(req),
       state: { $in: ['FAILED', 'NEEDS_REVIEW'] } }, { $set: { state: 'QUEUED', progress: 0,
-      stage: 'Retry queued', error: null, result: null, timings: {} } }, { new: true }).lean();
+      stage: 'Retry queued', error: null, result: null, timings: {} },
+      $unset: { lease: 1, leaseUntil: 1, finishedAt: 1 } }, { new: true }).lean();
     if (!job) return res.status(409).json({ message: 'Job is unavailable or already processing' });
     res.json({ data: view(job) });
   } catch (error) { res.status(500).json({ message: error.message }); }
@@ -74,6 +144,8 @@ async function execute(job) {
   const start = Date.now();
   let writes = Promise.resolve();
   const timings = {};
+  const inputFile = job.input?.file;
+  let finalState = 'FAILED';
   const update = (progress, stage) => {
     timings[stage] = Date.now() - start;
     writes = writes.then(() => OmrScanJob.updateOne({ _id: job._id, lease: job.lease }, { $set: {
@@ -87,6 +159,18 @@ async function execute(job) {
       { $set: { leaseUntil: new Date(Date.now() + 120000) } }).catch(() => {});
   }, 20000);
   try {
+    if (!(await fileExists(inputFile?.path))) {
+      finalState = 'FAILED';
+      await OmrScanJob.updateOne({ _id: job._id, lease: job.lease }, { $set: {
+        state: 'FAILED',
+        progress: 100,
+        error: 'Photo missing on server. Remove this sheet and scan again.',
+        stage: 'Processing failed',
+        finishedAt: new Date(),
+        timings: { ...timings, totalMs: Date.now() - start },
+      }, $unset: { lease: 1, leaseUntil: 1 } });
+      return;
+    }
     let response, status = 200;
     await processTeacherOmrSheet({ ...job.input, preserveOmrInput: true, onOmrProgress: update,
       get: name => name === 'host' ? job.input.host : undefined }, {
@@ -100,7 +184,7 @@ async function execute(job) {
     // (low-res-input, column-offset, blank-rescue, …). Those must not force
     // NEEDS_REVIEW or auto-captured sheets never reach the teacher's list.
     const routineWarning = (warning) =>
-      /^(low-res-input|q\d+-blank-rescue|q\d+-shape-rejected|q\d+-spacing-anomaly|column-offset|column-shear|grid-offset|ring-align|answer-zone|answer-row-shift|roll-|program-test|header-offset|soft-fallback|clarity|upscale)/i.test(
+      /^(low-res-input|weak-align-lock|q\d+-blank-rescue|q\d+-shape-rejected|q\d+-spacing-anomaly|column-offset|column-shear|grid-offset|ring-align|answer-zone|answer-row-shift|roll-|program-test|header-offset|soft-fallback|clarity|upscale)/i.test(
         String(warning || ''),
       );
     const reviewWarnings = Array.isArray(result?.warnings)
@@ -117,17 +201,24 @@ async function execute(job) {
           (Array.isArray(result.multiMarkedQuestions) && result.multiMarkedQuestions.length > 0) ||
           reviewWarnings.length > 0),
     );
+    finalState = failed ? 'FAILED' : needsReview ? 'NEEDS_REVIEW' : 'COMPLETED';
     await OmrScanJob.updateOne({ _id: job._id, lease: job.lease }, { $set: {
-      state: failed ? 'FAILED' : needsReview ? 'NEEDS_REVIEW' : 'COMPLETED',
+      state: finalState,
       progress: 100, stage: 'Result stored', result, error: response?.message || result?.error,
       finishedAt: new Date(), timings: { ...timings, totalMs: Date.now() - start },
     }, $unset: { lease: 1, leaseUntil: 1 } });
   } catch (error) {
     await writes;
+    finalState = 'FAILED';
     await OmrScanJob.updateOne({ _id: job._id, lease: job.lease }, { $set: {
       state: 'FAILED', error: error.message, stage: 'Processing failed', finishedAt: new Date(),
     }, $unset: { lease: 1, leaseUntil: 1 } }).catch(() => {});
-  } finally { clearInterval(heartbeat); running--; }
+  } finally {
+    clearInterval(heartbeat);
+    running--;
+    // Keep FAILED photos for retry; free disk after a finished read.
+    if (finalState !== 'FAILED') await remove(inputFile);
+  }
 }
 
 // Mongo-backed atomic claims survive restarts. Shared upload storage is required

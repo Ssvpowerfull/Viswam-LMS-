@@ -370,7 +370,7 @@ export function OmrResultsHub({
           }}
           label="Back to assessments"
         />
-        <VdPageHeader title={selected.name} subtitle="Results & ranks — all schools" size="md" />
+        <VdPageHeader title={selected.name} subtitle="Results & ranks — your school" size="md" />
         {resultsLoading ? (
           <VdLoading />
         ) : results.length === 0 ? (
@@ -405,8 +405,8 @@ export function OmrResultsHub({
           title={selectedGroup.name}
           subtitle={
             selectedGroup.testName
-              ? `${selectedGroup.testName} — combined test report · all schools`
-              : "Combined test report · all schools"
+              ? `${selectedGroup.testName} — combined test report · your school`
+              : "Combined test report · your school"
           }
           size="md"
         />

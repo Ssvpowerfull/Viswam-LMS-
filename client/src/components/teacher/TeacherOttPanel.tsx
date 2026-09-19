@@ -627,6 +627,9 @@ export function TeacherOttPanel({
         onClose={() => setPlayer(null)}
         contentId={player?.contentId}
         audience="teacher"
+        screenProtectionEnabled={
+          (quota as { screenProtectionEnabled?: boolean } | null)?.screenProtectionEnabled !== false
+        }
       />
       <OttStreamPlayerModal
         open={Boolean(streaming)}

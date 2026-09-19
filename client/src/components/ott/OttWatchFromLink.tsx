@@ -309,6 +309,7 @@ export function OttWatchFromLink({ contentId }: Props) {
         playbackUrl={offlineUrl}
         contentId={contentId}
         audience={role === "admin" ? "admin" : role === "teacher" ? "teacher" : "student"}
+        screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
         onClose={() => {
           setOfflineUrl(null);
           setLocation(dashboardBackHref(role));
@@ -320,6 +321,7 @@ export function OttWatchFromLink({ contentId }: Props) {
         playbackUrl={streaming?.playbackUrl || null}
         contentId={streaming?.contentId || contentId}
         audience={role === "admin" ? "admin" : role === "teacher" ? "teacher" : "student"}
+        screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
         onClose={() => {
           setStreaming(null);
           setLocation(dashboardBackHref(role));

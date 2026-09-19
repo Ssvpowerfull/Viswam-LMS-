@@ -175,6 +175,42 @@ export async function resolveStreamCdnHostname(streamVideoId = '') {
   return '';
 }
 
+/** Public HTTPS URL Chromecast / Google Cast can load (not LMS proxy or embed). */
+export function pickOttCastPlaybackUrl(payload) {
+  const candidates = [
+    ...(Array.isArray(payload?.mp4Urls) ? payload.mp4Urls : []),
+    payload?.mp4Url,
+    payload?.hlsUrl,
+    payload?.nativePlaybackUrl,
+    payload?.downloadUrl,
+    payload?.fileUrl,
+  ]
+    .map((u) => String(u || '').trim())
+    .filter(Boolean);
+
+  const seen = new Set();
+  for (const url of candidates) {
+    if (seen.has(url)) continue;
+    seen.add(url);
+    const lower = url.toLowerCase();
+    if (lower.includes('iframe.mediadelivery.net')) continue;
+    if (lower.includes('/embed/')) continue;
+    if (lower.includes('/content-download?')) continue;
+    if (/\/api\/(student|teacher|admin)\//i.test(lower)) continue;
+    if (
+      lower.includes('.b-cdn.net') ||
+      lower.includes('cdn.viswam.com') ||
+      lower.includes('.mp4') ||
+      lower.includes('.m3u8') ||
+      lower.includes('mediadelivery.net/play_') ||
+      lower.includes('/uploads/content/')
+    ) {
+      return url;
+    }
+  }
+  return null;
+}
+
 function buildBunnyStreamMediaUrls(videoId, streamCdn, tokenQuery = '') {
   const id = String(videoId || '').trim();
   if (!id || !streamCdn) {
@@ -222,7 +258,7 @@ export async function generateStreamPlaybackUrl(streamVideoId) {
   const { hlsUrl, mp4Urls } = buildBunnyStreamMediaUrls(id, streamCdn, tokenQuery);
   const mp4Url = mp4Urls[0] || '';
 
-  return {
+  const playback = {
     playbackUrl: url,
     hlsUrl: hlsUrl || undefined,
     mp4Url: mp4Url || undefined,
@@ -234,6 +270,8 @@ export async function generateStreamPlaybackUrl(streamVideoId) {
     expiresAt: new Date(expires * 1000).toISOString(),
     provider: 'bunny_stream',
   };
+  const castUrl = pickOttCastPlaybackUrl(playback);
+  return castUrl ? { ...playback, castUrl } : playback;
 }
 
 export function contentHasStream(content) {

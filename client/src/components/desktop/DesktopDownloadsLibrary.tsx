@@ -21,7 +21,9 @@ import {
 } from "@/lib/desktop-ott-offline";
 import {
   fetchAdminOttDownloads,
+  fetchAdminSchoolOttQuota,
   fetchTeacherOttDownloads,
+  fetchTeacherOttQuota,
 } from "@/lib/ott/quota-api";
 import { normalizeOttAccountId, type OttOfflineRole } from "@/lib/ott-offline-scope";
 import { OttMobileOnlyGate } from "@/components/viswam-ott/OttMobileOnlyGate";
@@ -92,6 +94,7 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
   const [player, setPlayer] = useState<{ title: string; url: string; contentId: string } | null>(
     null,
   );
+  const [screenProtectionOn, setScreenProtectionOn] = useState(true);
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
@@ -123,11 +126,21 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
       const rows = await listDesktopOfflineOtt(offlineScope);
       let server: Awaited<ReturnType<typeof fetchTeacherOttDownloads>> = [];
       if (role === "teacher") {
-        server = await fetchTeacherOttDownloads();
+        const [downloads, quota] = await Promise.all([
+          fetchTeacherOttDownloads(),
+          fetchTeacherOttQuota(),
+        ]);
+        server = downloads;
         setServerDownloadCount(server.length);
+        if (quota) setScreenProtectionOn(quota.screenProtectionEnabled !== false);
       } else if (role === "admin") {
-        server = await fetchAdminOttDownloads();
+        const [downloads, quota] = await Promise.all([
+          fetchAdminOttDownloads(),
+          fetchAdminSchoolOttQuota(),
+        ]);
+        server = downloads;
         setServerDownloadCount(server.length);
+        if (quota) setScreenProtectionOn(quota.screenProtectionEnabled !== false);
       } else {
         setServerDownloadCount(0);
       }
@@ -621,6 +634,7 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
         onClose={() => setPlayer(null)}
         contentId={player?.contentId}
         audience={role}
+        screenProtectionEnabled={screenProtectionOn}
       />
     </VdPage>
   );

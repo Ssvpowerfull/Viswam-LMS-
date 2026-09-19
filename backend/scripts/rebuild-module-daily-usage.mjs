@@ -15,6 +15,7 @@
  */
 import 'dotenv/config';
 import mongoose from 'mongoose';
+import { normalizeUsagePlatform } from '../utils/moduleUsagePlatform.js';
 import ModuleUsageSession from '../models/ModuleUsageSession.js';
 import ModuleDailyUsage from '../models/ModuleDailyUsage.js';
 import { getModuleName } from '../constants/moduleRegistry.js';
@@ -73,11 +74,13 @@ async function main() {
         dayKey: segment.dayKey,
         timezone: tz,
         totalActiveSeconds: 0,
+        platformSeconds: { mobile: 0, desktop: 0, web: 0, unknown: 0 },
         sessionCount: 0,
         firstStartedAt: null,
         lastEndedAt: null,
       };
       bucket.totalActiveSeconds += segment.seconds;
+      bucket.platformSeconds[normalizeUsagePlatform(s.clientPlatform)] += segment.seconds;
       // Each session is counted once, on the day it started.
       if (index === 0) bucket.sessionCount += 1;
       if (!bucket.firstStartedAt || segment.from < bucket.firstStartedAt) {

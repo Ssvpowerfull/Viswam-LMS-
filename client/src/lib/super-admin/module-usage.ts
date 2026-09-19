@@ -17,6 +17,7 @@ export type ModuleUsageFilters = {
 };
 
 export type ModuleUsageModuleRow = {
+  platformSeconds?: { mobile: number; desktop: number; web: number; unknown: number };
   moduleId: string;
   moduleName: string;
   totalActiveSeconds: number;
@@ -53,6 +54,7 @@ export type ModuleUsageUserModuleRow = {
 };
 
 export type ModuleUsageUserRow = {
+  platformSeconds?: { mobile: number; desktop: number; web: number; unknown: number };
   userId: string;
   fullName: string;
   username: string;
@@ -81,6 +83,7 @@ export type ModuleUsageUsersReport = {
 };
 
 export type ModuleUsageSessionRow = {
+  clientPlatform?: string;
   sessionId: string;
   moduleId: string;
   moduleName: string;
@@ -136,13 +139,25 @@ function toQuery(filters: ModuleUsageFilters, extra: Record<string, string> = {}
   return params.toString();
 }
 
-/** When nobody has time yet, still list every registered module at 0s (Abacus included). */
+/** When nobody has time yet, still list registered modules at 0s.
+ * If a module filter is active, only pad that module (Abacus = family). */
 export function moduleUsageRowsForDisplay(
   summary: ModuleUsageSummary | null,
+  filterModuleId?: string,
 ): ModuleUsageModuleRow[] {
   const tracked = summary?.modules || [];
   if (tracked.length) return tracked;
-  return (summary?.availableModules || []).map((m) => ({
+
+  const available = summary?.availableModules || [];
+  const filter = String(filterModuleId || "all").trim();
+  const abacusFamily = new Set(["abacus", "abacus-digital", "abacus-physical", "abacus-all"]);
+  const pad = available.filter((m) => {
+    if (!filter || filter === "all") return true;
+    if (filter === "abacus" || filter === "abacus-all") return abacusFamily.has(m.moduleId);
+    return m.moduleId === filter;
+  });
+
+  return pad.map((m) => ({
     moduleId: m.moduleId,
     moduleName: m.moduleName,
     totalActiveSeconds: 0,
@@ -258,6 +273,11 @@ export function rangeForPreset(preset: ModuleUsageDatePreset): { from: string; t
 
 export function formatRangeLabel(from: string, to: string): string {
   return from === to ? from : `${from} → ${to}`;
+}
+
+export function modulePlatformDurations(row: { totalActiveSeconds: number; platformSeconds?: ModuleUsageModuleRow['platformSeconds'] }): string {
+  const p = row.platformSeconds;
+  return `Mobile ${formatModuleUsageDuration(p?.mobile || 0)} · Desktop ${formatModuleUsageDuration(p?.desktop || 0)} · Web ${formatModuleUsageDuration(p?.web || 0)} · Unspecified ${formatModuleUsageDuration(p?.unknown ?? row.totalActiveSeconds)}`;
 }
 
 /** "3h 00m" / "1h 35m" / "45m" — matches the backend formatter. */

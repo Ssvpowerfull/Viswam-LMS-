@@ -216,12 +216,15 @@ export async function authenticateWithUsernamePassword(reqBody) {
         /* optional */
       }
       const access = await resolveTeacherPortalProducts(teacher);
+      const schoolAdminId = teacher.adminId ? String(teacher.adminId) : undefined;
       const token = await signAccountToken({
         userId: teacher._id.toString(),
         id: teacher._id.toString(),
         username: teacher.username || teacher.email,
         email: teacher.email || '',
         role: 'teacher',
+        adminId: schoolAdminId,
+        schoolAdminId,
         availableProducts: { viswam: access.viswam, abacus: access.abacus },
       });
       return {
@@ -237,6 +240,8 @@ export async function authenticateWithUsernamePassword(reqBody) {
               email: teacher.email || '',
               fullName: teacher.fullName,
               role: 'teacher',
+              adminId: schoolAdminId,
+              schoolAdminId,
               subjects,
             },
             access,
@@ -380,6 +385,9 @@ export async function refreshAccessToken(bearerToken) {
       email: decoded.email || '',
       fullName: decoded.fullName,
       role: decoded.role,
+      adminId: decoded.adminId,
+      schoolAdminId: decoded.schoolAdminId || decoded.adminId,
+      assignedAdmin: decoded.assignedAdmin,
       availableProducts: decoded.availableProducts,
       productLine: decoded.productLine,
       abacusSchoolId: decoded.abacusSchoolId,

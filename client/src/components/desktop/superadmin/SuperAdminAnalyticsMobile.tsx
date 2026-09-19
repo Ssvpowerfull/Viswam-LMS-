@@ -532,7 +532,7 @@ export function UserDetailCard({ row, onClick }: { row: SchoolOttUserUsageRow; o
         </div>
         <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
           Streams: {(row.totalStreamViews ?? 0).toLocaleString()} · Downloads:{" "}
-          {(row.allTimeDownloadCount ?? 0).toLocaleString()} videos ·{" "}
+          {(row.monthDownloadCount ?? 0).toLocaleString()} videos this month ·{" "}
           {formatDataSize(row.monthBytes)} this month · {formatDataSize(row.allTimeBytes)} all-time
         </div>
       </div>

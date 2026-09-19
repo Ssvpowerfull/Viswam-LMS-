@@ -1,0 +1,80 @@
+diff --git a/node_modules/@dr.pogodin/react-native-static-server/CMakeLists.txt b/node_modules/@dr.pogodin/react-native-static-server/CMakeLists.txt
+--- a/node_modules/@dr.pogodin/react-native-static-server/CMakeLists.txt
++++ b/node_modules/@dr.pogodin/react-native-static-server/CMakeLists.txt
+@@ -158,6 +158,19 @@
+   set(CMAKE_PREFIX_PATH "${CMAKE_BINARY_DIR}/sysroot")
+ endif()
+ 
++if(CMAKE_SYSTEM_NAME MATCHES "Android")
++  # Use imported targets so include/library paths with spaces are quoted by CMake.
++  set(PCRE2_DIR "${CMAKE_BINARY_DIR}/sysroot/lib/cmake/pcre2" CACHE PATH "PCRE2 config" FORCE)
++  set(PCRE2_INCLUDE_DIR "${CMAKE_BINARY_DIR}/sysroot/include" CACHE PATH "PCRE2 headers" FORCE)
++  set(PCRE2_8BIT_LIBRARY "${CMAKE_BINARY_DIR}/sysroot/lib/libpcre2-8.so" CACHE FILEPATH "PCRE2 library" FORCE)
++  set(PCRE2_CFLAGS "")
++  add_library(glob SHARED IMPORTED)
++  set_target_properties(glob PROPERTIES
++    IMPORTED_LOCATION "${CMAKE_BINARY_DIR}/sysroot/lib/libglob.so"
++    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_BINARY_DIR}/sysroot/include"
++  )
++endif()
++
+ add_subdirectory(lighttpd1.4)
+ 
+ set(PLUGIN_STATIC
+diff --git a/node_modules/@dr.pogodin/react-native-static-server/lighttpd1.4/src/CMakeLists.txt b/node_modules/@dr.pogodin/react-native-static-server/lighttpd1.4/src/CMakeLists.txt
+--- a/node_modules/@dr.pogodin/react-native-static-server/lighttpd1.4/src/CMakeLists.txt
++++ b/node_modules/@dr.pogodin/react-native-static-server/lighttpd1.4/src/CMakeLists.txt
+@@ -559,7 +559,7 @@
+ endif()
+ 
+ if(WITH_PCRE2)
+-	find_package(PCRE2 QUIET)
++	find_package(PCRE2 QUIET COMPONENTS 8BIT)
+ 	if(PCRE2_FOUND)
+ 		set(PCRE_LDFLAGS PCRE2::8BIT)
+ 		set(PCRE_CFLAGS "${PCRE2_CFLAGS}")
+diff --git a/node_modules/@dr.pogodin/react-native-static-server/android/src/main/java/com/drpogodin/reactnativestaticserver/ReactNativeStaticServerModule.kt b/node_modules/@dr.pogodin/react-native-static-server/android/src/main/java/com/drpogodin/reactnativestaticserver/ReactNativeStaticServerModule.kt
+--- a/node_modules/@dr.pogodin/react-native-static-server/android/src/main/java/com/drpogodin/reactnativestaticserver/ReactNativeStaticServerModule.kt
++++ b/node_modules/@dr.pogodin/react-native-static-server/android/src/main/java/com/drpogodin/reactnativestaticserver/ReactNativeStaticServerModule.kt
+@@ -1,6 +1,10 @@
+ package com.drpogodin.reactnativestaticserver
+ 
+ import android.util.Log
++import android.content.Context
++import android.net.ConnectivityManager
++import android.net.NetworkCapabilities
++import java.net.Inet4Address
+ import com.drpogodin.reactnativestaticserver.InetAddressUtils.isIPv4Address
+ import com.facebook.react.bridge.Arguments
+ import com.facebook.react.bridge.LifecycleEventListener
+@@ -43,9 +47,30 @@
+     @ReactMethod
+     override fun getLocalIpAddress(promise: Promise) {
+         try {
++            // A phone can have both cellular and Wi-Fi IPv4 addresses. The TV
++            // can only reach the Wi-Fi address, not the first arbitrary interface.
++            val connectivity = reactApplicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
++            if (connectivity != null) {
++                for (network in connectivity.allNetworks) {
++                    val capabilities = connectivity.getNetworkCapabilities(network) ?: continue
++                    if (!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue
++                    val addresses = connectivity.getLinkProperties(network)?.linkAddresses ?: continue
++                    for (link in addresses) {
++                        val address = link.address
++                        if (address is Inet4Address && !address.isLoopbackAddress) {
++                            promise.resolve(address.hostAddress)
++                            return
++                        }
++                    }
++                }
++            }
+             val en = NetworkInterface.getNetworkInterfaces()
+             while (en.hasMoreElements()) {
+                 val `interface` = en.nextElement()
++                val name = `interface`.name.lowercase()
++                if (!`interface`.isUp ||
++                    !(name.startsWith("wlan") || name.startsWith("swlan") ||
++                      name.startsWith("wifi") || name.startsWith("ap") || name.startsWith("eth"))) continue
+                 val enumIpAddress = `interface`.inetAddresses
+                 while (enumIpAddress.hasMoreElements()) {
+                     val inetAddress = enumIpAddress.nextElement()

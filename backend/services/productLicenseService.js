@@ -203,6 +203,10 @@ export async function getProductAssignmentsForAdmin(adminId) {
 /**
  * School/admin productAssignments only — does not inflate with leftover productCodes
  * (which can list every catalog program). Use this for OMR / per-school visibility.
+ *
+ * When the School document has productAssignments, those win for stream/subjects.
+ * Merging admin User.productAssignments used to union leftover MPC tags back in
+ * after a school was narrowed to MBIPC-only.
  */
 export async function getExplicitProductAssignmentsForAdmin(adminId) {
   const admin = await User.findById(adminId)
@@ -218,11 +222,14 @@ export async function getExplicitProductAssignmentsForAdmin(adminId) {
     school = await School.findOne({ adminUserId: adminId }).select('productAssignments').lean();
   }
 
-  const mapped = mergeAssignmentRowsByCode([
-    ...(school?.productAssignments || []).map(mapRawProductAssignmentRow),
-    ...(admin.productAssignments || []).map(mapRawProductAssignmentRow),
-  ]);
-  return dedupeAssignmentsByCatalog(mapped.filter((a) => a.productCode));
+  const schoolMapped = dedupeAssignmentsByCatalog(
+    (school?.productAssignments || []).map(mapRawProductAssignmentRow).filter((a) => a.productCode),
+  );
+  if (schoolMapped.length) return schoolMapped;
+
+  return dedupeAssignmentsByCatalog(
+    (admin.productAssignments || []).map(mapRawProductAssignmentRow).filter((a) => a.productCode),
+  );
 }
 
 async function loadProductAssignmentsForAdmin(adminId) {

@@ -1,4 +1,5 @@
 import AbacusTeacher from '../models/AbacusTeacher.js';
+import AbacusSchool from '../models/AbacusSchool.js';
 import AbacusStudent from '../models/AbacusStudent.js';
 import Teacher from '../models/Teacher.js';
 import User from '../models/User.js';
@@ -8,6 +9,7 @@ import { getCatalogCategories, getSchoolByLmsAdminId } from './abacusService.js'
 import {
   resolveStudentPortalProducts,
   resolveTeacherPortalProducts,
+  nativeAbacusProfileHasAccess,
 } from './userProductAccessService.js';
 
 async function defaultAbacusLevel() {
@@ -69,6 +71,7 @@ async function lmsAbacusCeilingFallback(lms, role) {
 export async function resolveAbacusPortalIdentity(userId, role) {
   const legacy = await findLegacyAbacusTeacher(userId, role);
   if (legacy) {
+    if (!(await nativeAbacusProfileHasAccess(legacy))) return null;
     return { doc: legacy, role, source: 'abacus' };
   }
 
@@ -78,12 +81,9 @@ export async function resolveAbacusPortalIdentity(userId, role) {
     const access = await resolveTeacherPortalProducts(lms);
     if (!access.abacus) return null;
 
-    let linked = await findAbacusByLmsUsername(lms.username || lms.email);
-    if (!linked || linked.role !== 'teacher') {
-      const school = await getSchoolByLmsAdminId(lms.adminId);
-      const inSchool = await findAbacusInSchool(school?.id, lms.username || lms.email, 'teacher');
-      if (inSchool) linked = { role: 'teacher', doc: inSchool };
-    }
+    const school = await AbacusSchool.findOne({ lmsAdminId: lms.adminId, isActive: { $ne: false } }).lean();
+    const inSchool = await findAbacusInSchool(school?._id, lms.username || lms.email, 'teacher');
+    const linked = inSchool ? { role: 'teacher', doc: inSchool } : null;
     if (linked?.role === 'teacher') {
       return { doc: linked.doc, role: 'teacher', source: 'abacus' };
     }
@@ -97,12 +97,9 @@ export async function resolveAbacusPortalIdentity(userId, role) {
     const access = await resolveStudentPortalProducts(lms);
     if (!access.abacus) return null;
 
-    let linked = await findAbacusByLmsUsername(lms.username || lms.email);
-    if (!linked || linked.role !== 'student') {
-      const school = await getSchoolByLmsAdminId(lms.assignedAdmin);
-      const inSchool = await findAbacusInSchool(school?.id, lms.username || lms.email, 'student');
-      if (inSchool) linked = { role: 'student', doc: inSchool };
-    }
+    const school = await AbacusSchool.findOne({ lmsAdminId: lms.assignedAdmin, isActive: { $ne: false } }).lean();
+    const inSchool = await findAbacusInSchool(school?._id, lms.username || lms.email, 'student');
+    const linked = inSchool ? { role: 'student', doc: inSchool } : null;
     if (linked?.role === 'student') {
       return { doc: linked.doc, role: 'student', source: 'abacus' };
     }

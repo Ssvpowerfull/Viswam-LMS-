@@ -55,9 +55,6 @@ export function isAbacusUser(user?: AbacusUser | null): boolean {
     const email = readAbacusEmail(resolved);
     if (isAbacusLogin(email)) return true;
 
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/abacus')) {
-      return true;
-    }
   } catch {
     /* ignore storage errors */
   }

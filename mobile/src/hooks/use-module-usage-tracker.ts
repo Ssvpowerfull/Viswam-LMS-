@@ -143,7 +143,7 @@ class ModuleUsageController {
     const wasIdle = this.isIdle(now);
     this.lastActivityAt = now;
     this.armIdleTimer();
-    if (wasIdle) void this.sync();
+    if (wasIdle || !this.session) void this.sync();
   };
 
   /**

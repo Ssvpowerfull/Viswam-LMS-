@@ -6,7 +6,7 @@ import {
   type View,
   type ViewStyle,
 } from 'react-native';
-import { useTvPointerOnFocus } from './TvPointerContext';
+import { useTvPointer, useTvPointerOnFocus } from './TvPointerContext';
 import { TV } from '@/src/theme/tv';
 
 type Props = PressableProps & {
@@ -38,6 +38,7 @@ export const TvFocusablePressable = forwardRef<View, Props>(function TvFocusable
 ) {
   const { ref: pointerRef, onFocus: syncPointer, enabled: pointerEnabled } = useTvPointerOnFocus();
   const [focused, setFocused] = useState(false);
+  const pointer = useTvPointer();
 
   const setRefs = useCallback(
     (node: View | null) => {
@@ -73,6 +74,14 @@ export const TvFocusablePressable = forwardRef<View, Props>(function TvFocusable
       hasTVPreferredFocus={hasTVPreferredFocus}
       onFocus={handleFocus}
       onBlur={handleBlur}
+      onPressIn={(event) => {
+        if (pointer?.visible) pointer.setPressed(true);
+        props.onPressIn?.(event);
+      }}
+      onPressOut={(event) => {
+        pointer?.setPressed(false);
+        props.onPressOut?.(event);
+      }}
       style={(state) => {
         const base = typeof style === 'function' ? style(state) : style;
         if (!showFocusRing || !Platform.isTV) return base;

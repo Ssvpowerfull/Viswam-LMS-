@@ -407,6 +407,8 @@ export function TeacherOmrScannerScreen() {
   // showed the stale (now empty) scan step instead of the program list.
   const hasFocusedOnceRef = useRef(false);
   const sheetsRef = useRef(sheets);
+  /** Blocks Android back while the post-submit alert is open (back was popping to assessment). */
+  const suppressHardwareBackRef = useRef(false);
   sheetsRef.current = sheets;
   useFocusEffect(
     useCallback(() => {
@@ -864,6 +866,9 @@ export function TeacherOmrScannerScreen() {
   }, [fromAccount, router]);
 
   const goBackStep = useCallback(() => {
+    if (suppressHardwareBackRef.current) {
+      return;
+    }
     if (cameraOpen) {
       setCameraOpen(false);
       return;
@@ -915,6 +920,7 @@ export function TeacherOmrScannerScreen() {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (suppressHardwareBackRef.current) return true;
       goBackStep();
       return true;
     });
@@ -1324,6 +1330,7 @@ export function TeacherOmrScannerScreen() {
       // live preview / red digit boxes keep flashing through the dim overlay.
       markSubmittedLocally();
       setCameraOpen(false);
+      setStep('scan');
       setSubmitting(false);
       setSubmitProgress(null);
 
@@ -1335,28 +1342,36 @@ export function TeacherOmrScannerScreen() {
         InteractionManager.runAfterInteractions(() => setTimeout(resolve, 250));
       });
 
+      // Hardware back while this alert is open was previously treated as
+      // goBackStep → assessment, which felt like exiting the scan flow.
+      suppressHardwareBackRef.current = true;
       Alert.alert(
         'Submitted & graded',
         `${result.sheets.length} sheet(s) uploaded.${
           graded.length
             ? ` ${graded.length} graded${avg != null ? ` · avg ${avg}%` : ''}.`
             : ''
-        }`,
+        }\n\nReady to scan the next set.`,
         [
           {
-            text: 'View results',
+            text: 'Scan next set',
+            style: 'default',
             onPress: () => {
+              suppressHardwareBackRef.current = false;
+              setCameraOpen(false);
+              setStep('scan');
+            },
+          },
+          {
+            text: 'View results',
+            style: 'cancel',
+            onPress: () => {
+              suppressHardwareBackRef.current = false;
               router.push('/teacher/omr-results');
             },
           },
-          {
-            text: 'Done',
-            onPress: () => {
-              if (fromAccount) router.replace('/teacher/profile');
-              else router.back();
-            },
-          },
         ],
+        { cancelable: false },
       );
     } catch (e) {
       const err = e as Error & {
@@ -1834,6 +1849,7 @@ export function TeacherOmrScannerScreen() {
                               {new Date(item.capturedAt).toLocaleTimeString()} · {marked} answers
                               read
                               {totalQuestions ? ` (paper: ${totalQuestions} Q)` : ''}
+                              {marked === 0 ? ' · nothing detected — retake or mark manually' : ''}
                             </Text>
                             {item.scanResult.rollNumberDigits?.length ? (
                               <RollDigitStrip

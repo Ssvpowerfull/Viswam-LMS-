@@ -539,7 +539,7 @@ export function OttSchoolAccessPanel({
                     }
                   : r,
               ),
-            "Blocks screenshots, screen recording, and casting in mobile OTT",
+            "Mobile only. ON: blocks screenshots/recording on phone (Cast hidden). OFF: allows Cast / Smart View. Does not affect EXE.",
           )}
 
           <SaSectionTitle>OTT delivery mode</SaSectionTitle>

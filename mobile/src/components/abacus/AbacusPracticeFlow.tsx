@@ -22,6 +22,7 @@ import { type AbacusPortalRole } from '@/src/components/abacus/AbacusModeTopNav'
 import { AbacusPortalCatalogDropdowns } from '@/src/components/abacus/AbacusPortalCatalogDropdowns';
 import { SaButton, SaMessage } from '@/src/components/super-admin/form-ui';
 import { useAbacusLandscape } from '@/src/hooks/useAbacusLandscape';
+import { noteModuleUsageActivity, noteModuleUsagePlayback } from '@/src/hooks/use-module-usage-tracker';
 import {
   assessmentTimeLimitSec,
   defaultQuestionCount,
@@ -110,6 +111,22 @@ export function AbacusPracticeFlow({
     mode === 'practice' || mode === 'assessment' || mode === 'physical-practice';
   const sessionOpen = phase === 'active' && showSoroban;
   useAbacusLandscape(sessionOpen);
+
+  // Keep module-usage heartbeats alive during hands-off / Modal practice
+  // (Modal sits outside the root tracker touch wrapper; idle would otherwise cut time).
+  useEffect(() => {
+    if (phase !== 'active') {
+      noteModuleUsagePlayback(false);
+      return;
+    }
+    noteModuleUsagePlayback(true);
+    noteModuleUsageActivity();
+    const id = setInterval(() => noteModuleUsageActivity(), 20_000);
+    return () => {
+      clearInterval(id);
+      noteModuleUsagePlayback(false);
+    };
+  }, [phase]);
 
   // Restore the floating glass tab bar (theme-aware) when leaving practice.
   useLayoutEffect(() => {

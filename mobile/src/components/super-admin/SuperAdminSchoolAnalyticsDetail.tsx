@@ -222,7 +222,8 @@ function UserUsageRow({ row, onPress }: { row: SchoolOttUserUsageRow; onPress: (
           {row.lastWatchedAt ? ` · ${formatWhen(row.lastWatchedAt)}` : ''}
         </DsText>
         <DsText variant="body" color="muted" style={styles.videoMeta}>
-          Streams: {(row.totalStreamViews ?? 0).toLocaleString()} views · Downloads: {row.allTimeDownloadCount ?? 0} videos ·{' '}
+          Streams: {(row.totalStreamViews ?? 0).toLocaleString()} views · Downloads:{" "}
+          {row.monthDownloadCount ?? 0} videos this month ·{" "}
           {formatDataSize(row.monthBytes)} this month · {formatDataSize(row.allTimeBytes)} all-time
         </DsText>
       </View>

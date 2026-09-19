@@ -17,6 +17,7 @@ import { pageTitle } from '@/lib/brand';
 import { lmsAbacusHubPath } from '@/lib/lms-abacus-navigation';
 import {
   isLmsAbacusEmbed,
+  getAvailableProducts,
   showStudentLmsAbacusFeatures,
   showTeacherLmsAbacusFeatures,
 } from '@/lib/product-access';
@@ -60,7 +61,7 @@ export function LmsAbacusModuleLayout({
   const [pathname, setLocation] = useLocation();
   const user = getUser();
   const allowed = isAdmin
-    ? user?.role === 'admin'
+    ? user?.role === 'admin' && getAvailableProducts(user).abacus
     : requiredRole === 'teacher'
       ? showTeacherLmsAbacusFeatures(user)
       : showStudentLmsAbacusFeatures(user);

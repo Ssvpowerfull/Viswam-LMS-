@@ -73,6 +73,9 @@ import {
   getOmrAnalytics,
   getOmrSchoolLeaderboard,
   updateOmrSheetResult,
+  deleteOmrSheetResult,
+  getOmrStorageStats,
+  purgeOmrSubmittedPhotos,
 } from './controllers/omrController.js';
 import { uploadSchoolsCsv, downloadSchoolsCsvTemplate } from './controllers/superAdminController.js';
 import { uploadTeachersCsv, uploadStudentsCsv } from './controllers/adminController.js';
@@ -1163,6 +1166,14 @@ app.get('/api/super-admin/omr/assessments/:id/results', verifyToken, verifySuper
 app.get('/api/super-admin/omr/assessments/:id/analytics', verifyToken, verifySuperAdmin, getOmrAnalytics);
 app.get('/api/super-admin/omr/assessments/:id/school-leaderboard', verifyToken, verifySuperAdmin, getOmrSchoolLeaderboard);
 app.put('/api/super-admin/omr/sheets/:sheetId', verifyToken, verifySuperAdmin, updateOmrSheetResult);
+app.delete('/api/super-admin/omr/sheets/:sheetId', verifyToken, verifySuperAdmin, deleteOmrSheetResult);
+app.get('/api/super-admin/omr/storage', verifyToken, verifySuperAdmin, getOmrStorageStats);
+app.post(
+  '/api/super-admin/omr/storage/purge-submitted-photos',
+  verifyToken,
+  verifySuperAdmin,
+  purgeOmrSubmittedPhotos,
+);
 
 const superAdminCsvUpload = multer({
   storage: multer.memoryStorage(),

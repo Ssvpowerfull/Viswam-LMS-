@@ -495,6 +495,52 @@ export async function saDeleteOmrAssessment(id: string): Promise<void> {
   if (!res.ok) throw new Error(res.message || 'Failed to delete assessment');
 }
 
+export type OmrStorageStats = {
+  sheetsBytes: number;
+  sheetsFiles: number;
+  sheetsGb: number;
+  correctedBytes: number;
+  correctedFiles: number;
+  correctedGb: number;
+  rawReviewBytes: number;
+  rawReviewFiles: number;
+  rawReviewGb: number;
+  totalBytes: number;
+  totalGb: number;
+  submittedSheetsWithPhotos: number;
+};
+
+export async function saGetOmrStorageStats(): Promise<OmrStorageStats> {
+  const res = await saFetch<OmrStorageStats>(`${SA}/omr/storage`);
+  if (!res.ok) throw new Error(res.message || 'Failed to load OMR storage');
+  return res.data;
+}
+
+export async function saPurgeOmrSubmittedPhotos(): Promise<{
+  deletedFiles: number;
+  clearedSheets: number;
+  skippedProtected: number;
+  totalGb: number;
+  sheetsGb: number;
+  correctedGb: number;
+  rawReviewGb: number;
+}> {
+  const res = await saFetch<{
+    deletedFiles: number;
+    clearedSheets: number;
+    skippedProtected: number;
+    totalGb: number;
+    sheetsGb: number;
+    correctedGb: number;
+    rawReviewGb: number;
+  }>(`${SA}/omr/storage/purge-submitted-photos`, {
+    method: 'POST',
+    body: JSON.stringify({ confirm: 'delete-submitted-photos' }),
+  });
+  if (!res.ok) throw new Error(res.message || 'Failed to delete submitted OMR photos');
+  return res.data;
+}
+
 export async function saImportOmrAnswerKey(
   id: string,
   opts: { fileUri?: string; fileName?: string; answerKeyText?: string },
@@ -544,7 +590,11 @@ export async function saUploadOmrQuestionPaper(
 }
 
 export async function saListOmrResults(assessmentId: string): Promise<OmrSheetResult[]> {
-  const res = await saFetch<OmrSheetResult[]>(`${SA}/omr/assessments/${assessmentId}/results`);
+  // Match desktop SA: fall back to sibling papers in the same test when this
+  // assessment id has no sheets of its own (historical wrong-paper linkage).
+  const res = await saFetch<OmrSheetResult[]>(
+    `${SA}/omr/assessments/${assessmentId}/results?includeRelated=true`,
+  );
   if (!res.ok) throw new Error(res.message || 'Failed to list results');
   return res.data || [];
 }

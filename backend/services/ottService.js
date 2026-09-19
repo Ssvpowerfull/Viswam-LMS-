@@ -440,21 +440,34 @@ export async function upsertWatchProgress(userId, payload) {
 
   const session = parseWatchSession(payload);
 
-  const dur = Math.max(0, Number(durationSeconds) || 0);
-  const pos = Math.max(0, Number(positionSeconds) || 0);
-  const progressPercent = dur > 0 ? Math.min(100, Math.round((pos / dur) * 100)) : 0;
-  const completed = progressPercent >= COMPLETE_THRESHOLD;
-
   const existing = await OttWatchProgress.findOne({ userId, contentId }).lean();
+  const durRaw = Number(durationSeconds);
+  const dur =
+    Number.isFinite(durRaw) && durRaw > 0
+      ? durRaw
+      : Math.max(0, Number(existing?.durationSeconds) || 0);
+  const pos = Math.max(0, Number(positionSeconds) || 0);
+  // Never compute 0% just because HLS/embed hasn't reported a finite duration yet —
+  // that used to $set progressPercent:0 and wipe a previously recorded watch %.
+  const hasDuration = dur > 0;
+  const progressPercent = hasDuration
+    ? Math.min(100, Math.round((pos / dur) * 100))
+    : Math.max(0, Number(existing?.progressPercent) || 0);
+  const completed = hasDuration
+    ? progressPercent >= COMPLETE_THRESHOLD || !!existing?.completed
+    : !!existing?.completed;
+
   const delta = Math.max(0, Number(watchTimeDelta) || 0);
   const schoolId = existing?.schoolId || await resolveOttUserSchoolId(userId);
   const fields = {
     positionSeconds: pos,
-    durationSeconds: dur,
-    progressPercent,
-    completed: completed || !!existing?.completed,
     lastWatchedAt: new Date(),
   };
+  if (hasDuration) {
+    fields.durationSeconds = dur;
+    fields.progressPercent = progressPercent;
+    fields.completed = completed;
+  }
   if (title || !existing?.title) fields.title = title || '';
   if (subjectId || !existing?.subjectId) fields.subjectId = subjectId || undefined;
   if (schoolId) fields.schoolId = schoolId;
@@ -463,11 +476,16 @@ export async function upsertWatchProgress(userId, payload) {
   const monthPath = `monthlyProgress.${currentMonthKey(fields.lastWatchedAt)}`;
   fields[`${monthPath}.lastWatchedAt`] = fields.lastWatchedAt;
   increments[`${monthPath}.watchTimeSeconds`] = delta;
-  const maximums = { [`${monthPath}.progressPercent`]: progressPercent };
+  const maximums = {};
+  if (hasDuration) {
+    maximums[`${monthPath}.progressPercent`] = progressPercent;
+  }
   if (playbackMode === 'stream' || playbackMode === 'download') {
     fields[`${playbackMode}.lastWatchedAt`] = fields.lastWatchedAt;
     increments[`${playbackMode}.watchTimeSeconds`] = delta;
-    maximums[`${playbackMode}.progressPercent`] = progressPercent;
+    if (hasDuration) {
+      maximums[`${playbackMode}.progressPercent`] = progressPercent;
+    }
   }
 
   const row = session

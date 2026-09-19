@@ -154,7 +154,7 @@ export function OttDeliverySettings({ restrictions, onChange, variant = "web" }:
               features: { ...restrictions.features, screenProtection: c },
               screenProtectionEnabled: c,
             }),
-          { hint: "Blocks screenshots, screen recording, and casting in mobile OTT" },
+          { hint: "Mobile only. ON: blocks screenshots/recording on phone (Cast hidden). OFF: allows Cast / Smart View. Does not affect EXE." },
         )}
       </div>
     );
@@ -242,7 +242,7 @@ export function OttDeliverySettings({ restrictions, onChange, variant = "web" }:
               features: { ...restrictions.features, screenProtection: c },
               screenProtectionEnabled: c,
             }),
-          { hint: "Blocks screenshots, screen recording, and casting in mobile OTT" },
+          { hint: "Mobile only. ON: blocks screenshots/recording on phone (Cast hidden). OFF: allows Cast / Smart View. Does not affect EXE." },
         )}
       </div>
     </div>

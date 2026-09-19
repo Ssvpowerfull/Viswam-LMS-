@@ -591,6 +591,7 @@ export function LearningPathItemActionsDialog({
         playbackUrl={streaming?.playbackUrl || null}
         contentId={streaming ? streaming.contentId || contentId : null}
         audience={ottAudience}
+        screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
         onClose={() => setStreaming(null)}
       />
 
@@ -600,6 +601,7 @@ export function LearningPathItemActionsDialog({
         playbackUrl={localPlayer?.url || null}
         contentId={localPlayer ? contentId : null}
         audience={ottAudience}
+        screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
         onClose={() => setLocalPlayer(null)}
       />
 
@@ -609,6 +611,7 @@ export function LearningPathItemActionsDialog({
         playbackUrl={offlinePlayer?.url || null}
         contentId={offlinePlayer ? contentId : null}
         audience={ottAudience}
+        screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
         onClose={() => setOfflinePlayer(null)}
       />
 

@@ -5,6 +5,7 @@ import { FULLSCREEN_PLAYER_DIALOG } from "@/lib/fullscreen-dialog-class";
 import { PlayerChrome } from "@/components/ott/PlayerChrome";
 import { useOttWatchProgress } from "@/hooks/use-ott-watch-progress";
 import type { OttProgressAudience } from "@/lib/ott/watch-progress-api";
+import { useDesktopScreenProtection } from "@/hooks/use-desktop-screen-protection";
 
 type Props = {
   open: boolean;
@@ -15,6 +16,8 @@ type Props = {
   contentId?: string | null;
   audience?: OttProgressAudience | null;
   subjectId?: string;
+  /** Kept for API parity with mobile; screen protection is mobile-only (not EXE). */
+  screenProtectionEnabled?: boolean;
 };
 
 const PLAYER_DIALOG_CLASS = FULLSCREEN_PLAYER_DIALOG;
@@ -32,8 +35,12 @@ export function OttOfflinePlayerModal({
   contentId,
   audience,
   subjectId,
+  screenProtectionEnabled = false,
 }: Props) {
   const startedRef = useRef(false);
+  // Always clear — school screen protection must not blank EXE windows.
+  useDesktopScreenProtection(false);
+  void screenProtectionEnabled;
 
   return (
     <Dialog

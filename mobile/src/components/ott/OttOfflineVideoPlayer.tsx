@@ -25,6 +25,7 @@ import {
 import { resolveOfflineCastMediaUrl, stopOfflineCastServer } from '@/src/lib/ott-offline-cast';
 import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-orientation';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
+import { shouldProtectOttScreen, isOttCastingAllowed } from '@/src/lib/ott-display-policy';
 import { SubtitleOverlay, useSubtitleCues, useSubtitlePreference } from './SubtitleOverlay';
 import { useOttWatchProgress } from '@/src/hooks/useOttWatchProgress';
 import { noteModuleUsagePlayback } from '@/src/hooks/use-module-usage-tracker';
@@ -54,7 +55,7 @@ type Props = {
   file: OfflineOttFile;
   onClose: () => void;
   screenProtectionEnabled?: boolean;
-  /** When true, Chromecast / AirPlay stay available even if screenshots are blocked. */
+  /** When true and screen protection is off, Chromecast / AirPlay / Smart View can work. */
   allowCasting?: boolean;
   /** Omit to skip watch-progress reporting. */
   audience?: OttProgressAudience | null;
@@ -98,8 +99,8 @@ export function OttOfflineVideoPlayer({
     : file.subtitleSourceUrl || null;
   const { cues: subtitleCues } = useSubtitleCues(subtitleUri);
   const [subtitlesEnabled, setSubtitlesEnabled] = useSubtitlePreference();
-  const castingAllowed = allowCasting || !screenProtectionEnabled;
-  useOttScreenProtection(screenProtectionEnabled);
+  const castingAllowed = isOttCastingAllowed(allowCasting, screenProtectionEnabled);
+  useOttScreenProtection(shouldProtectOttScreen(screenProtectionEnabled, allowCasting));
   const progress = useOttWatchProgress({
     audience,
     contentId: file.contentId,
@@ -138,6 +139,12 @@ export function OttOfflineVideoPlayer({
 
   useEffect(() => {
     let cancelled = false;
+    if (!castingAllowed) {
+      setCastPreparing(false);
+      setCastMediaUrl(null);
+      return;
+    }
+    setCastPreparing(true);
 
     void (async () => {
       try {
@@ -154,7 +161,9 @@ export function OttOfflineVideoPlayer({
       cancelled = true;
       void stopOfflineCastServer();
     };
-  }, [file]);
+    // A refreshed library row must not shut down an active local Cast server.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file.contentId, file.localUri, castingAllowed]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -194,7 +203,6 @@ export function OttOfflineVideoPlayer({
       resumeAfterRecoverRef.current = Math.max(0, positionSecondsRef.current);
       setLoadError(null);
       setEnded(false);
-      setShouldPlay(true);
       setIsPlaying(false);
       setReplayKey((k) => k + 1);
       return;
@@ -434,7 +442,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#000',
   },
   endOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     backgroundColor: 'rgba(0,0,0,0.72)',
     justifyContent: 'center',
     alignItems: 'center',

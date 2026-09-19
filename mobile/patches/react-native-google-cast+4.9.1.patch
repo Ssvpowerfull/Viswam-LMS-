@@ -1,0 +1,94 @@
+diff --git a/node_modules/react-native-google-cast/android/src/main/java/com/reactnative/googlecast/api/RNGCDiscoveryManager.java b/node_modules/react-native-google-cast/android/src/main/java/com/reactnative/googlecast/api/RNGCDiscoveryManager.java
+--- a/node_modules/react-native-google-cast/android/src/main/java/com/reactnative/googlecast/api/RNGCDiscoveryManager.java
++++ b/node_modules/react-native-google-cast/android/src/main/java/com/reactnative/googlecast/api/RNGCDiscoveryManager.java
+@@ -100,7 +100,7 @@
+ 
+   @ReactMethod
+   public void isRunning(final Promise promise) {
+-    promise.resolve(true);
++    promise.resolve(mListenersAttached);
+   }
+ 
+   @ReactMethod
+@@ -110,12 +110,36 @@
+ 
+   @ReactMethod
+   public void startDiscovery(final Promise promise) {
+-    promise.resolve(null);
++    final ReactApplicationContext context = getReactApplicationContext();
++    context.runOnUiQueueThread(new Runnable() {
++      @Override
++      public void run() {
++        CastContext castContext = RNGCCastContext.getSharedInstance(context);
++        if (castContext == null) {
++          promise.reject("CAST_UNAVAILABLE", "Google Cast is unavailable. Check Google Play services.");
++          return;
++        }
++        MediaRouter router = MediaRouter.getInstance(context);
++        router.addCallback(castContext.getMergedSelector(), mediaRouterCallback,
++          MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY);
++        mListenersAttached = true;
++        sendEvent(DEVICES_UPDATED, getDevices());
++        promise.resolve(null);
++      }
++    });
+   }
+ 
+   @ReactMethod
+   public void stopDiscovery(final Promise promise) {
+-    promise.resolve(null);
++    final ReactApplicationContext context = getReactApplicationContext();
++    context.runOnUiQueueThread(new Runnable() {
++      @Override
++      public void run() {
++        MediaRouter.getInstance(context).removeCallback(mediaRouterCallback);
++        mListenersAttached = false;
++        promise.resolve(null);
++      }
++    });
+   }
+ 
+   @Override
+@@ -131,10 +155,11 @@
+         if (castContext == null) return;
+ 
+         MediaRouteSelector selector = castContext.getMergedSelector();
+-        MediaRouter.getInstance(context).addCallback(selector, mediaRouterCallback);
+-      }
+-    });
+-    mListenersAttached = true;
++        MediaRouter.getInstance(context).addCallback(selector, mediaRouterCallback,
++          MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY);
++        mListenersAttached = true;
++      }
++    });
+   }
+ 
+   @Override
+@@ -145,13 +170,14 @@
+       @Override
+       public void run() {
+         MediaRouter.getInstance(context).removeCallback(mediaRouterCallback);
+-      }
+-    });
+-    mListenersAttached = false;
++        mListenersAttached = false;
++      }
++    });
+   }
+ 
+   @Override
+   public void onHostPause() {
++    onHostDestroy();
+   }
+ 
+   private WritableArray getDevices() {
+@@ -167,7 +193,7 @@
+       if (device == null) continue;
+       if (extras == null) continue;
+       if (routeInfo.isDefault()) continue;
+-      if (routeInfo.getDescription().equals("Google Cast Multizone Member")) continue;
++      if ("Google Cast Multizone Member".equals(routeInfo.getDescription())) continue;
+       if (routeInfo.getPlaybackType() != MediaRouter.RouteInfo.PLAYBACK_TYPE_REMOTE) continue;
+       if (extras.getString("com.google.android.gms.cast.EXTRA_SESSION_ID") != null) continue;
+ 

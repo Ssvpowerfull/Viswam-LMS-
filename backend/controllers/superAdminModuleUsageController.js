@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
+import { usagePlatformSeconds } from '../utils/moduleUsagePlatform.js';
 import ModuleDailyUsage from '../models/ModuleDailyUsage.js';
 import ModuleUsageSession from '../models/ModuleUsageSession.js';
-import { LMS_MODULES, getModuleName, isTrackableModuleId } from '../constants/moduleRegistry.js';
+import { LMS_MODULES, getModuleName, isTrackableModuleId, expandModuleIdFilter } from '../constants/moduleRegistry.js';
 import { DEFAULT_MODULE_USAGE_TIMEZONE } from '../constants/moduleUsage.js';
 import { buildModuleRow } from '../services/moduleUsageService.js';
 import { formatDuration, normalizeTimezone, resolveDayRange } from '../utils/moduleUsageTime.js';
@@ -48,12 +49,14 @@ function buildMatch(query, timezone) {
 
   const moduleId = String(query?.moduleId || '').trim();
   if (moduleId && moduleId !== 'all') {
-    if (!isTrackableModuleId(moduleId)) {
+    // "Abacus" includes legacy hub time + digital/physical practice modules.
+    const expanded = expandModuleIdFilter(moduleId);
+    if (!expanded || expanded.some((id) => !isTrackableModuleId(id))) {
       const err = new Error(`Unknown moduleId: ${moduleId}`);
       err.statusCode = 400;
       throw err;
     }
-    match.moduleId = moduleId;
+    match.moduleId = expanded.length === 1 ? expanded[0] : { $in: expanded };
   }
 
   const userId = toObjectId(query?.userId);
@@ -70,6 +73,9 @@ async function moduleTotals(match) {
         _id: '$moduleId',
         moduleName: { $last: '$moduleName' },
         totalActiveSeconds: { $sum: '$totalActiveSeconds' },
+        mobileSeconds: { $sum: '$platformSeconds.mobile' },
+        desktopSeconds: { $sum: '$platformSeconds.desktop' },
+        webSeconds: { $sum: '$platformSeconds.web' },
         sessionCount: { $sum: '$sessionCount' },
         activeUsers: { $addToSet: '$userId' },
       },
@@ -91,6 +97,7 @@ async function moduleTotals(match) {
         total,
       ),
       activeUsers: (r.activeUsers || []).length,
+      platformSeconds: usagePlatformSeconds(r),
     })),
   };
 }
@@ -134,7 +141,13 @@ export async function superAdminModuleUsageSummaryHandler(req, res) {
         avgFormattedDurationPerActiveUser: formatDuration(avgSecondsPerActiveUser),
         mostUsedModule: modulesResult.modules[0] || null,
         modules: modulesResult.modules,
-        availableModules: LMS_MODULES.map((m) => ({ moduleId: m.id, moduleName: m.name })),
+        availableModules: [
+          { moduleId: 'abacus', moduleName: 'Abacus (all practice)' },
+          ...LMS_MODULES.filter((m) => m.id !== 'abacus').map((m) => ({
+            moduleId: m.id,
+            moduleName: m.name,
+          })),
+        ],
       },
     });
   } catch (err) {
@@ -164,6 +177,9 @@ export async function superAdminModuleUsageUsersHandler(req, res) {
           schoolId: { $last: '$schoolId' },
           adminId: { $last: '$adminId' },
           totalActiveSeconds: { $sum: '$totalActiveSeconds' },
+          mobileSeconds: { $sum: '$platformSeconds.mobile' },
+          desktopSeconds: { $sum: '$platformSeconds.desktop' },
+          webSeconds: { $sum: '$platformSeconds.web' },
           sessionCount: { $sum: '$sessionCount' },
           lastEndedAt: { $max: '$lastEndedAt' },
           modules: {
@@ -230,6 +246,7 @@ export async function superAdminModuleUsageUsersHandler(req, res) {
         schoolId: row.schoolId ? String(row.schoolId) : '',
         schoolName: row.school?.name || row.user?.schoolName || '',
         totalActiveSeconds: seconds,
+        platformSeconds: usagePlatformSeconds(row),
         totalActiveMinutes: Math.round(seconds / 60),
         formattedDuration: formatDuration(seconds),
         sessionCount: Math.max(0, Number(row.sessionCount) || 0),
@@ -283,6 +300,9 @@ export async function superAdminModuleUsageUserDetailHandler(req, res) {
             _id: { dayKey: '$dayKey', moduleId: '$moduleId' },
             moduleName: { $last: '$moduleName' },
             totalActiveSeconds: { $sum: '$totalActiveSeconds' },
+          mobileSeconds: { $sum: '$platformSeconds.mobile' },
+          desktopSeconds: { $sum: '$platformSeconds.desktop' },
+          webSeconds: { $sum: '$platformSeconds.web' },
             sessionCount: { $sum: '$sessionCount' },
           },
         },
@@ -328,6 +348,7 @@ export async function superAdminModuleUsageUserDetailHandler(req, res) {
         })),
         sessions: sessions.map((s) => ({
           sessionId: String(s._id),
+          clientPlatform: s.clientPlatform || 'unknown',
           moduleId: s.moduleId,
           moduleName: s.moduleName || getModuleName(s.moduleId),
           dayKey: s.dayKey,
@@ -381,6 +402,9 @@ export async function superAdminModuleUsageExportHandler(req, res) {
             userRole: { $last: '$userRole' },
             schoolId: { $last: '$schoolId' },
             totalActiveSeconds: { $sum: '$totalActiveSeconds' },
+          mobileSeconds: { $sum: '$platformSeconds.mobile' },
+          desktopSeconds: { $sum: '$platformSeconds.desktop' },
+          webSeconds: { $sum: '$platformSeconds.web' },
             sessionCount: { $sum: '$sessionCount' },
           },
         },
@@ -403,7 +427,7 @@ export async function superAdminModuleUsageExportHandler(req, res) {
           'Active seconds',
           'Active minutes',
           'Duration',
-          'Sessions',
+          'Sessions', 'Mobile seconds', 'Desktop seconds', 'Web seconds', 'Unspecified seconds',
         ]
           .map(csvEscape)
           .join(','),
@@ -422,6 +446,7 @@ export async function superAdminModuleUsageExportHandler(req, res) {
             Math.round((Number(r.totalActiveSeconds) || 0) / 60),
             formatDuration(r.totalActiveSeconds),
             r.sessionCount,
+            ...Object.values(usagePlatformSeconds(r)),
           ]
             .map(csvEscape)
             .join(','),
@@ -430,7 +455,7 @@ export async function superAdminModuleUsageExportHandler(req, res) {
     } else {
       const { modules, total } = await moduleTotals(match);
       lines.push(
-        ['Module', 'Active seconds', 'Active minutes', 'Duration', 'Sessions', 'Active users', '% of tracked time']
+        ['Module', 'Active seconds', 'Active minutes', 'Duration', 'Sessions', 'Active users', '% of tracked time', 'Mobile seconds', 'Desktop seconds', 'Web seconds', 'Unspecified seconds']
           .map(csvEscape)
           .join(','),
       );
@@ -444,6 +469,7 @@ export async function superAdminModuleUsageExportHandler(req, res) {
             m.sessionCount,
             m.activeUsers,
             m.percentageOfTrackedTime,
+            ...Object.values(m.platformSeconds),
           ]
             .map(csvEscape)
             .join(','),

@@ -1,15 +1,6 @@
 import { resolvePortalProductsForUserId } from '../services/userProductAccessService.js';
 
-function hasAbacusAccess(user) {
-  if (!user) return false;
-  if (user.availableProducts?.abacus === true) return true;
-  if (user.productLine === 'ABACUS') return true;
-  const codes = user.productCodes || [];
-  return codes.map((c) => String(c).toUpperCase()).includes('ABACUS');
-}
-
-async function ensureAbacusAccess(req, res) {
-  if (hasAbacusAccess(req.user)) return true;
+async function ensureAbacusAccess(req) {
   const role = req.user?.role;
   const userId = req.userId || req.user?.userId || req.user?.id;
   if (!userId || !['student', 'teacher'].includes(role)) return false;
@@ -20,33 +11,45 @@ async function ensureAbacusAccess(req, res) {
 }
 
 export async function requireAbacusTeacher(req, res, next) {
-  if (req.user?.role !== 'teacher') {
-    return res.status(403).json({ success: false, message: 'Teacher access required' });
+  try {
+    if (req.user?.role !== 'teacher') {
+      return res.status(403).json({ success: false, message: 'Teacher access required' });
+    }
+    if (!(await ensureAbacusAccess(req))) {
+      return res.status(403).json({ success: false, message: 'Abacus access not enabled for this account' });
+    }
+    next();
+  } catch (error) {
+    next(error);
   }
-  if (!(await ensureAbacusAccess(req, res))) {
-    return res.status(403).json({ success: false, message: 'Abacus access not enabled for this account' });
-  }
-  next();
 }
 
 export async function requireAbacusStudent(req, res, next) {
-  if (req.user?.role !== 'student') {
-    return res.status(403).json({ success: false, message: 'Student access required' });
+  try {
+    if (req.user?.role !== 'student') {
+      return res.status(403).json({ success: false, message: 'Student access required' });
+    }
+    if (!(await ensureAbacusAccess(req))) {
+      return res.status(403).json({ success: false, message: 'Abacus access not enabled for this account' });
+    }
+    next();
+  } catch (error) {
+    next(error);
   }
-  if (!(await ensureAbacusAccess(req, res))) {
-    return res.status(403).json({ success: false, message: 'Abacus access not enabled for this account' });
-  }
-  next();
 }
 
 /** LMS teacher or student with Abacus product access (single login). */
 export async function requireAbacusPortalUser(req, res, next) {
-  const role = req.user?.role;
-  if (!['student', 'teacher'].includes(role)) {
-    return res.status(403).json({ success: false, message: 'Abacus student or teacher required' });
+  try {
+    const role = req.user?.role;
+    if (!['student', 'teacher'].includes(role)) {
+      return res.status(403).json({ success: false, message: 'Abacus student or teacher required' });
+    }
+    if (!(await ensureAbacusAccess(req))) {
+      return res.status(403).json({ success: false, message: 'Abacus access not enabled for this account' });
+    }
+    next();
+  } catch (error) {
+    next(error);
   }
-  if (!(await ensureAbacusAccess(req, res))) {
-    return res.status(403).json({ success: false, message: 'Abacus access not enabled for this account' });
-  }
-  next();
 }

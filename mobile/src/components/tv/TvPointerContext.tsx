@@ -17,20 +17,18 @@ const TV_FOCUS = '#34d399';
 const HIDE_AFTER_MS = 5000;
 /** Emitted by MainActivity.dispatchKeyEvent (see tv/withAndroidTv.js). */
 const ANDROID_TV_REMOTE_EVENT = 'AndroidTvRemoteKey';
-/** After a D-pad press, wait this long for a TvFocusablePressable to snap the
- * pointer onto the newly focused control before falling back to a nudge. */
-const FOCUS_SNAP_GRACE_MS = 140;
-/** Fallback step (fraction of the window) when the focused control is a plain
- * Pressable that doesn't report its position. */
-const DPAD_STEP_FRACTION = 0.12;
 const SELECT_FLASH_MS = 160;
 
 type RemoteKeyEvent = { eventType?: string; keyCode?: number; repeatCount?: number };
+
+export type FocusBounds = { x: number; y: number; width: number; height: number };
 
 type Point = { x: number; y: number };
 
 type TvPointerContextValue = {
   position: Point;
+  focusBounds: FocusBounds | null;
+  focusAt: (bounds: FocusBounds) => void;
   visible: boolean;
   pressed: boolean;
   moveTo: (x: number, y: number) => void;
@@ -94,15 +92,13 @@ function TvPointerProviderImpl({
   }));
   // On non-TV Android devices, start hidden until a pointer event proves an air mouse exists.
   const [visible, setVisible] = useState(Platform.isTV);
+  const [focusBounds, setFocusBounds] = useState<FocusBounds | null>(null);
   const [pressed, setPressed] = useState(false);
   // "This device is driven like a TV" — Platform.isTV, or a D-pad remote key
   // was received (some Android TV boxes / projectors report uiMode != tv).
   const tvModeRef = useRef(Platform.isTV);
   const pointerDetectedRef = useRef(Platform.isTV);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastFocusSnapAtRef = useRef(0);
-  const positionRef = useRef(position);
-  positionRef.current = position;
 
   const clearHideTimer = useCallback(() => {
     if (hideTimer.current) {
@@ -140,20 +136,28 @@ function TvPointerProviderImpl({
       if (!pointerDetectedRef.current) {
         pointerDetectedRef.current = true;
       }
+      setFocusBounds(null);
       moveTo(x, y);
     },
     [moveTo],
   );
 
+  const focusAt = useCallback((bounds: FocusBounds) => {
+    if (![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) || bounds.width <= 0 || bounds.height <= 0) return;
+    tvModeRef.current = true;
+    clearHideTimer();
+    setFocusBounds(bounds);
+    moveTo(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  }, [clearHideTimer, moveTo]);
+
   const syncFocusRef = useCallback(
     (ref: RefObject<View | null>) => {
       ref.current?.measureInWindow((x, y, w, h) => {
         if (w <= 0 || h <= 0) return;
-        lastFocusSnapAtRef.current = Date.now();
-        moveTo(x + w / 2, y + h / 2);
+        if (tvModeRef.current) focusAt({ x, y, width: w, height: h });
       });
     },
-    [moveTo],
+    [focusAt],
   );
 
   useEffect(() => {
@@ -165,63 +169,46 @@ function TvPointerProviderImpl({
 
   useEffect(() => () => clearHideTimer(), [clearHideTimer]);
 
-  // Follow the remote. Native Android moves focus between every focusable
-  // view on its own, but only TvFocusablePressable reports where focus went.
-  // Screens built from plain Pressables never snapped the pointer, so after
-  // the first auto-hide the cursor simply never came back ("cursor not
-  // showing on Android TV"). Now every D-pad press (a) re-shows the pointer
-  // and (b) nudges it in the pressed direction unless a focus snap already
-  // placed it on the newly focused control.
+  // D-pad changes native focus. Never invent a cursor position: OK activates
+  // the focused view, so nudging a decorative dot independently is misleading.
   useEffect(() => {
     if (Platform.OS !== 'android') return;
-    let nudgeTimer: ReturnType<typeof setTimeout> | null = null;
     let flashTimer: ReturnType<typeof setTimeout> | null = null;
-
+    const focusSub = DeviceEventEmitter.addListener('AndroidTvFocus', (event: FocusBounds & { valid: boolean }) => {
+      if (event.valid) {
+        focusAt(event);
+        return;
+      }
+      // Playback lives in a React Native Modal/Dialog. Activity.currentFocus is
+      // often null there, so MainActivity emits valid:false spuriously. Hiding
+      // the cursor then freezes D-pad navigation (keys never invent a position).
+      if (tvModeRef.current) return;
+      setFocusBounds(null);
+      setVisible(false);
+    });
     const sub = DeviceEventEmitter.addListener(ANDROID_TV_REMOTE_EVENT, (event: RemoteKeyEvent) => {
       const type = event?.eventType;
-      if (!type) return;
-      if (!tvModeRef.current) {
-        tvModeRef.current = true;
-        clearHideTimer();
-      }
-      pointerDetectedRef.current = true;
-
+      if (!['up', 'down', 'left', 'right', 'select'].includes(type || '')) return;
+      tvModeRef.current = true;
+      clearHideTimer();
+      setVisible(true);
       if (type === 'select') {
-        setVisible(true);
         setPressed(true);
         if (flashTimer) clearTimeout(flashTimer);
         flashTimer = setTimeout(() => setPressed(false), SELECT_FLASH_MS);
-        return;
       }
-      if (type !== 'up' && type !== 'down' && type !== 'left' && type !== 'right') return;
-
-      const pressedAt = Date.now();
-      setVisible(true);
-      if (nudgeTimer) clearTimeout(nudgeTimer);
-      nudgeTimer = setTimeout(() => {
-        nudgeTimer = null;
-        // A TvFocusablePressable already snapped the pointer for this press.
-        if (lastFocusSnapAtRef.current >= pressedAt - 20) return;
-        const { x, y } = positionRef.current;
-        const dx = width * DPAD_STEP_FRACTION;
-        const dy = height * DPAD_STEP_FRACTION;
-        if (type === 'up') moveTo(x, y - dy);
-        else if (type === 'down') moveTo(x, y + dy);
-        else if (type === 'left') moveTo(x - dx, y);
-        else moveTo(x + dx, y);
-      }, FOCUS_SNAP_GRACE_MS);
     });
-
     return () => {
-      sub.remove();
-      if (nudgeTimer) clearTimeout(nudgeTimer);
+      sub.remove(); focusSub.remove();
       if (flashTimer) clearTimeout(flashTimer);
     };
-  }, [clearHideTimer, height, moveTo, width]);
+  }, [clearHideTimer, focusAt]);
 
   const value = useMemo(
     () => ({
       position,
+      focusBounds,
+      focusAt,
       visible,
       pressed,
       moveTo,
@@ -229,7 +216,7 @@ function TvPointerProviderImpl({
       onPointerActivity,
       setPressed,
     }),
-    [moveTo, onPointerActivity, position, pressed, syncFocusRef, visible],
+    [focusAt, focusBounds, moveTo, onPointerActivity, position, pressed, syncFocusRef, visible],
   );
 
   return <TvPointerContext.Provider value={value}>{children}</TvPointerContext.Provider>;

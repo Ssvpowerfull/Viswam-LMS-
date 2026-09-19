@@ -464,6 +464,21 @@ function buildMenu(cfg) {
 function registerOttOfflineIpc() {
   const userData = () => app.getPath('userData');
 
+  ipcMain.handle('viswam:set-content-protection', async (event, enabled) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    if (!win || win.isDestroyed()) return { ok: false };
+    try {
+      // Windows: WDA_EXCLUDEFROMCAPTURE — window appears black in screenshots/recordings.
+      win.setContentProtection(Boolean(enabled));
+      return { ok: true, enabled: Boolean(enabled) };
+    } catch (err) {
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : 'Could not set content protection',
+      };
+    }
+  });
+
   ipcMain.handle('viswam:save-text-file', async (_event, defaultFilename, content) => {
     const win = BrowserWindow.getFocusedWindow();
     const name = String(defaultFilename || 'report.csv');

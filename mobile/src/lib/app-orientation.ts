@@ -102,14 +102,32 @@ function delay(ms: number): Promise<void> {
  * Fixed LANDSCAPE_RIGHT on Android 13+ inverted or sideways-rotated some boxes.
  */
 export function landscapeLockForDevice(): ScreenOrientation.OrientationLock {
-  return OrientationLock.LANDSCAPE;
+  // Phones: fixed LEFT avoids sensor flipping the first frame upside-down.
+  // TV / IFP: sensor landscape so the panel’s natural “up” wins.
+  if (Platform.isTV || isLandscapePrimaryDevice()) {
+    return OrientationLock.LANDSCAPE;
+  }
+  return Platform.OS === 'android'
+    ? OrientationLock.LANDSCAPE_LEFT
+    : OrientationLock.LANDSCAPE;
 }
 
-/** Candidate locks to try until window width > height. */
+/**
+ * Prefer LANDSCAPE_LEFT first on phones — matches the common clockwise hand
+ * turn and avoids a brief upside-down flash when CSS-rotated while the OS catches up.
+ * Sensor LANDSCAPE next; RIGHT last.
+ */
 function landscapeLockCandidates(): ScreenOrientation.OrientationLock[] {
+  if (Platform.OS === 'ios') {
+    return [
+      OrientationLock.LANDSCAPE,
+      OrientationLock.LANDSCAPE_LEFT,
+      OrientationLock.LANDSCAPE_RIGHT,
+    ];
+  }
   return [
-    OrientationLock.LANDSCAPE,
     OrientationLock.LANDSCAPE_LEFT,
+    OrientationLock.LANDSCAPE,
     OrientationLock.LANDSCAPE_RIGHT,
   ];
 }

@@ -605,6 +605,7 @@ export function PathsOttVideoDetail({
             hlsUrl={streaming.hlsUrl}
             nativePlaybackUrl={streaming.nativePlaybackUrl}
             playbackUris={streaming.playbackUris}
+            castUrl={streaming.castUrl}
             subtitleUrl={streaming.subtitleUrl}
             screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
             allowCasting

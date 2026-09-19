@@ -347,3 +347,187 @@ export function reportGroupsForStream(
         a.testName.localeCompare(b.testName),
     );
 }
+
+export type OmrReportStreamFolder = {
+  stream: string;
+  label: string;
+  reports: OmrTestReportGroup[];
+};
+
+export type OmrReportTestFolder = {
+  testName: string;
+  streams: OmrReportStreamFolder[];
+  reportCount: number;
+};
+
+export type OmrReportClassFolder = {
+  classNumber: string;
+  tests: OmrReportTestFolder[];
+  reportCount: number;
+};
+
+export type OmrReportProgramFolder = {
+  program: string;
+  classes: OmrReportClassFolder[];
+  reportCount: number;
+};
+
+/** Program → Class → Test Name → Stream folders for Test reports. */
+export function buildOmrReportFolderTree(rows: OmrTestReportGroup[]): OmrReportProgramFolder[] {
+  type StreamBucket = Map<string, OmrTestReportGroup[]>;
+  type TestBucket = Map<string, StreamBucket>;
+  type ClassBucket = Map<string, TestBucket>;
+  const programs = new Map<string, ClassBucket>();
+
+  for (const row of rows) {
+    const program = String(row.program || "").trim() || "No program";
+    const classNumber = String(row.classNumber || "").trim() || "—";
+    const testName = String(row.testName || "").trim() || OTHER_TEST;
+    const stream = String(row.stream || "").trim().toUpperCase() || "NO_STREAM";
+
+    if (!programs.has(program)) programs.set(program, new Map());
+    const classes = programs.get(program)!;
+    if (!classes.has(classNumber)) classes.set(classNumber, new Map());
+    const tests = classes.get(classNumber)!;
+    if (!tests.has(testName)) tests.set(testName, new Map());
+    const streams = tests.get(testName)!;
+    if (!streams.has(stream)) streams.set(stream, []);
+    streams.get(stream)!.push(row);
+  }
+
+  return [...programs.entries()]
+    .map(([program, classes]) => {
+      const classFolders: OmrReportClassFolder[] = [...classes.entries()]
+        .map(([classNumber, tests]) => {
+          const testFolders: OmrReportTestFolder[] = [...tests.entries()]
+            .map(([testName, streams]) => {
+              const streamFolders: OmrReportStreamFolder[] = [...streams.entries()]
+                .map(([stream, reports]) => ({
+                  stream,
+                  label: stream === "NO_STREAM" ? "No stream" : stream,
+                  reports: [...reports].sort((a, b) =>
+                    String(a.name || "").localeCompare(String(b.name || "")),
+                  ),
+                }))
+                .sort((a, b) => a.label.localeCompare(b.label));
+              return {
+                testName,
+                streams: streamFolders,
+                reportCount: streamFolders.reduce((n, s) => n + s.reports.length, 0),
+              };
+            })
+            .sort(
+              (a, b) =>
+                testSortKey(a.testName) - testSortKey(b.testName) ||
+                a.testName.localeCompare(b.testName),
+            );
+          return {
+            classNumber,
+            tests: testFolders,
+            reportCount: testFolders.reduce((n, t) => n + t.reportCount, 0),
+          };
+        })
+        .sort((a, b) => classSortKey(a.classNumber) - classSortKey(b.classNumber));
+      return {
+        program,
+        classes: classFolders,
+        reportCount: classFolders.reduce((n, c) => n + c.reportCount, 0),
+      };
+    })
+    .sort((a, b) => a.program.localeCompare(b.program));
+}
+
+export type OmrAssignmentStreamFolder = {
+  stream: string;
+  label: string;
+  papers: OmrAssessment[];
+};
+
+export type OmrAssignmentTestFolder = {
+  testName: string;
+  streams: OmrAssignmentStreamFolder[];
+  paperCount: number;
+};
+
+export type OmrAssignmentClassFolder = {
+  classNumber: string;
+  tests: OmrAssignmentTestFolder[];
+  paperCount: number;
+};
+
+export type OmrAssignmentProgramFolder = {
+  productCode: string;
+  productName: string;
+  classes: OmrAssignmentClassFolder[];
+  paperCount: number;
+};
+
+/** Program → Class → Test Name → Stream folders for the Assignments list. */
+export function buildOmrAssignmentFolderTree(
+  rows: OmrAssessment[],
+  productNameByCode: Map<string, string> | Record<string, string> = {},
+): OmrAssignmentProgramFolder[] {
+  const nameOf = (code: string) => {
+    if (productNameByCode instanceof Map) return productNameByCode.get(code) || code;
+    return productNameByCode[code] || code;
+  };
+
+  type StreamBucket = Map<string, OmrAssessment[]>;
+  type TestBucket = Map<string, StreamBucket>;
+  type ClassBucket = Map<string, TestBucket>;
+  const programs = new Map<string, ClassBucket>();
+
+  for (const row of rows) {
+    const productCode = String(row.productCode || "").trim() || "UNKNOWN";
+    const classNumber = resolveOmrClassNumber(row);
+    const testName = resolveOmrTestName(row);
+    const stream = String(row.stream || "").trim().toUpperCase() || "NO_STREAM";
+
+    if (!programs.has(productCode)) programs.set(productCode, new Map());
+    const classes = programs.get(productCode)!;
+    if (!classes.has(classNumber)) classes.set(classNumber, new Map());
+    const tests = classes.get(classNumber)!;
+    if (!tests.has(testName)) tests.set(testName, new Map());
+    const streams = tests.get(testName)!;
+    if (!streams.has(stream)) streams.set(stream, []);
+    streams.get(stream)!.push(row);
+  }
+
+  return [...programs.entries()]
+    .map(([productCode, classes]) => {
+      const classFolders: OmrAssignmentClassFolder[] = [...classes.entries()]
+        .map(([classNumber, tests]) => {
+          const testFolders: OmrAssignmentTestFolder[] = [...tests.entries()]
+            .map(([testName, streams]) => {
+              const streamFolders: OmrAssignmentStreamFolder[] = [...streams.entries()]
+                .map(([stream, papers]) => ({
+                  stream,
+                  label: stream === "NO_STREAM" ? "No stream" : stream,
+                  papers: [...papers].sort((a, b) =>
+                    String(a.name || "").localeCompare(String(b.name || "")),
+                  ),
+                }))
+                .sort((a, b) => a.label.localeCompare(b.label));
+              return {
+                testName,
+                streams: streamFolders,
+                paperCount: streamFolders.reduce((n, s) => n + s.papers.length, 0),
+              };
+            })
+            .sort((a, b) => testSortKey(a.testName) - testSortKey(b.testName) || a.testName.localeCompare(b.testName));
+          return {
+            classNumber,
+            tests: testFolders,
+            paperCount: testFolders.reduce((n, t) => n + t.paperCount, 0),
+          };
+        })
+        .sort((a, b) => classSortKey(a.classNumber) - classSortKey(b.classNumber));
+      return {
+        productCode,
+        productName: nameOf(productCode) || productCode,
+        classes: classFolders,
+        paperCount: classFolders.reduce((n, c) => n + c.paperCount, 0),
+      };
+    })
+    .sort((a, b) => a.productName.localeCompare(b.productName));
+}

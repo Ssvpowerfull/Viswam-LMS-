@@ -19,6 +19,32 @@ export type LmsModule = {
 
 export const LMS_MODULES: LmsModule[] = [
   {
+    id: "abacus-digital",
+    name: "Abacus Digital Practice",
+    routes: [
+      "/abacus/practice",
+      "/abacus/student/practice",
+      "/abacus/teacher/practice",
+      "/abacus/student/assessment",
+      "/abacus/teacher/assessment",
+      "/student/abacus/practice/digital",
+      "/teacher/abacus/practice/digital",
+      "/student/abacus/practice/assessment",
+      "/teacher/abacus/practice/assessment",
+    ],
+  },
+  {
+    id: "abacus-physical",
+    name: "Abacus Physical Practice",
+    routes: [
+      "/abacus/physical-practice",
+      "/abacus/student/physical",
+      "/abacus/teacher/physical",
+      "/student/abacus/practice/physical",
+      "/teacher/abacus/practice/physical",
+    ],
+  },
+  {
     id: "abacus",
     name: "Abacus",
     routes: ["/abacus", "/student/abacus", "/teacher/abacus", "/admin/abacus"],

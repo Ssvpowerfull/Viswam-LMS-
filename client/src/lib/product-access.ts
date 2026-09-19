@@ -178,10 +178,10 @@ export function hasAbacusAccess(
     (typeof window !== 'undefined' ? localStorage.getItem('userRole') : null) ||
     '';
   if (!['student', 'teacher'].includes(role)) return false;
-  if (isAbacusUser(resolved)) return true;
   if (typeof resolved?.availableProducts?.abacus === 'boolean') {
     return resolved.availableProducts.abacus;
   }
+  if (isAbacusUser(resolved)) return true;
   return getAvailableProducts(resolved ? { ...resolved, role } : { role }).abacus;
 }
 

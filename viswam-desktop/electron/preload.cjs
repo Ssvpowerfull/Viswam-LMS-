@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('viswamDesktop', {
   apiBaseUrl: readApiBaseUrl(),
   apiDirectUrl: readApiDirectUrl(),
   isLocalApi: readIsLocalApi(),
+  setContentProtection: (enabled) =>
+    ipcRenderer.invoke('viswam:set-content-protection', Boolean(enabled)),
   saveTextFile: (defaultFilename, content) =>
     ipcRenderer.invoke('viswam:save-text-file', defaultFilename, content),
   saveBinaryFromUrl: (downloadUrl, defaultFilename) =>

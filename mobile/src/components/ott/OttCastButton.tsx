@@ -1,13 +1,20 @@
 import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
 import { Alert, Dimensions, Platform, StyleSheet, View } from 'react-native';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { VideoAirPlayButton } from 'expo-video';
-import GoogleCast, { CastButton, CastState, useCastState } from 'react-native-google-cast';
+import GoogleCast, {
+  CastButton,
+  CastState,
+  useCastState,
+  useDevices,
+  useRemoteMediaClient,
+} from 'react-native-google-cast';
 import { OttCastMediaLoader } from '@/src/components/ott/OttCastMediaLoader';
-import { ensureOttCastDiscovery, resetOttCastDiscoveryFlag } from '@/src/lib/ott-cast-discovery';
+import { ensureOttCastDiscovery, refreshOttCastDiscovery } from '@/src/lib/ott-cast-discovery';
 import { isCastableStreamUrl, isGoogleCastNativeAvailable } from '@/src/lib/ott-cast-media';
+import { ensureOttCastPermissions } from '@/src/lib/ott-cast-permissions';
 
 type Props = {
   visible?: boolean;
@@ -28,75 +35,162 @@ function castHelpMessage(
   castPreparing: boolean,
 ) {
   if (!isGoogleCastNativeAvailable()) {
-    return 'Install the SkillHour app build (not Expo Go) to use one-tap Cast. Expo Go does not include Chromecast.';
+    return 'Install the SkillHour app build (not Expo Go) to use Cast. Expo Go does not include Chromecast.';
   }
   if (!hasStream) {
     if (offlineDownload) {
       if (castPreparing) {
         return 'Preparing your download for Cast. Keep Wi‑Fi on and use the same network as your TV.';
       }
-      return 'Could not prepare Cast for this download. Connect to Wi‑Fi on the same network as your Chromecast, then try again.';
+      return 'Could not prepare Cast for this download. Connect to Wi‑Fi on the same network as your TV, then try again.';
     }
     return 'Cast needs a direct video stream (HTTPS). If you only see an embedded player, open the video in Viswam OTT instead.';
   }
-  const networkHint =
-    'Phone and TV must be on the same Wi‑Fi. On iPhone, allow Local Network access for SkillHour in Settings if no devices appear.';
-  if (embedMode) {
-    return Platform.OS === 'ios'
-      ? `Tap Cast to pick a TV, or use AirPlay in the player. ${networkHint}`
-      : `Tap Cast to pick a Chromecast or Cast TV. ${networkHint}`;
-  }
-  if (Platform.OS === 'ios') {
-    return `Use AirPlay for Apple TV, or Cast for Chromecast. ${networkHint}`;
-  }
-  return `Tap Cast to choose a Chromecast or Cast-enabled TV. ${networkHint}`;
+  return (
+    'Phone and TV must be on the same Wi‑Fi (not guest / isolated Wi‑Fi). ' +
+    'Allow Nearby devices when asked. ' +
+    'Only Chromecast / Google Cast TVs appear in this list (not Samsung Smart View / Screen Mirror).'
+  );
+}
+
+function offerCastOnlyHelp(message: string) {
+  Alert.alert('Cast to TV', message, [
+    {
+      text: 'Show Chromecast list',
+      onPress: () => {
+        void GoogleCast.showCastDialog().catch(() => undefined);
+      },
+    },
+    { text: 'OK', style: 'cancel' },
+  ]);
+}
+
+/** Warn once a session starts if this video has no Chromecast-playable URL. */
+function CastSessionNoMediaHint({
+  hasStream,
+  offlineDownload,
+  castPreparing,
+}: {
+  hasStream: boolean;
+  offlineDownload: boolean;
+  castPreparing: boolean;
+}) {
+  const client = useRemoteMediaClient();
+  const warnedRef = useRef(false);
+
+  useEffect(() => {
+    if (!client) {
+      warnedRef.current = false;
+      return;
+    }
+    if (hasStream || castPreparing || warnedRef.current) return;
+    warnedRef.current = true;
+    Alert.alert(
+      'Connected to TV',
+      castHelpMessage(false, false, offlineDownload, castPreparing),
+    );
+  }, [client, hasStream, offlineDownload, castPreparing]);
+
+  return null;
 }
 
 /**
- * Renders the animated Cast icon but handles the tap in JS so the picker opens
- * even when the native MediaRouteButton fails to receive touches (common on
- * Android + New Architecture builds).
+ * Native Cast control — permission + discovery, then Chromecast device picker only.
+ * Never opens Android Screen Mirroring / Smart View settings.
  */
 function GoogleCastControl({
   castUrl,
   title,
   posterUrl,
-  onHelp,
+  offlineDownload,
+  castPreparing,
 }: {
-  castUrl: string;
+  castUrl: string | null;
   title?: string;
   posterUrl?: string;
-  onHelp: () => void;
+  offlineDownload: boolean;
+  castPreparing: boolean;
 }) {
   const castState = useCastState();
+  const devices = useDevices();
+
+  useEffect(() => {
+    void (async () => {
+      await ensureOttCastPermissions();
+      await ensureOttCastDiscovery();
+      try {
+        await GoogleCast.getCastState();
+      } catch {
+        /* ignore */
+      }
+    })();
+  }, []);
 
   const openCastPicker = async () => {
-    if (castState == null || castState === CastState.NO_DEVICES_AVAILABLE) {
-      // Kick discovery again - it may have failed or been skipped on first mount.
-      resetOttCastDiscoveryFlag();
-      void ensureOttCastDiscovery();
+    const granted = await ensureOttCastPermissions();
+    await refreshOttCastDiscovery();
+
+    if (!granted && Platform.OS === 'android') {
+      Alert.alert(
+        'Cast to TV',
+        'Nearby devices permission is required to find Chromecast / Google Cast TVs on Wi‑Fi.',
+        [
+          {
+            text: 'Try Cast list anyway',
+            onPress: () => {
+              void GoogleCast.showCastDialog().catch(() => undefined);
+            },
+          },
+          { text: 'Cancel', style: 'cancel' },
+        ],
+      );
+      return;
     }
-    try {
-      const shown = await GoogleCast.showCastDialog();
-      if (!shown) onHelp();
-    } catch {
-      onHelp();
+
+    // Chromecast dialog only — never open Android CAST_SETTINGS (Screen Mirroring).
+    let shown = false;
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      try {
+        shown = Boolean(await GoogleCast.showCastDialog());
+        if (shown) break;
+      } catch {
+        /* retry */
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200));
     }
+
+    if (shown) return;
+
+    const noChromecast =
+      devices.length === 0 || castState === CastState.NO_DEVICES_AVAILABLE;
+
+    offerCastOnlyHelp(
+      noChromecast
+        ? 'No Chromecast / Google Cast device found on this Wi‑Fi yet.\n\n' +
+            'Connect a Chromecast or Google TV to the same Wi‑Fi, allow Nearby devices, then try again.\n\n' +
+            'Note: Samsung Smart View / Screen Mirror is not used here — only Chromecast-style Cast.'
+        : 'Could not open the Chromecast device list. Check Wi‑Fi and Nearby devices permission, then try again.',
+    );
   };
 
   return (
     <>
-      <OttCastMediaLoader mediaUrl={castUrl} title={title} posterUrl={posterUrl} />
-      <Pressable
-        style={styles.castBtnShell}
-        accessibilityRole="button"
-        accessibilityLabel="Cast to TV"
-        onPress={() => void openCastPicker()}
-      >
-        <View pointerEvents="none">
-          <CastButton style={styles.googleCastBtn} tintColor="#ffffff" />
-        </View>
-      </Pressable>
+      <OttCastMediaLoader mediaUrl={castUrl} title={title} posterUrl={posterUrl} offlineDownload={offlineDownload} />
+      <CastSessionNoMediaHint
+        hasStream={Boolean(castUrl)}
+        offlineDownload={offlineDownload}
+        castPreparing={castPreparing}
+      />
+      <View style={styles.castBtnShell}>
+        {/* Keep MediaRouteButton mounted + sized so Android attaches it for showCastDialog. */}
+        <CastButton style={styles.googleCastBtn} tintColor="#ffffff" />
+        <Pressable
+          style={styles.castHitOverlay}
+          accessibilityRole="button"
+          accessibilityLabel="Cast to TV"
+          onPress={() => void openCastPicker()}
+        />
+      </View>
     </>
   );
 }
@@ -104,7 +198,7 @@ function GoogleCastControl({
 /**
  * Cast control - top-right, away from back.
  * iOS: AirPlay + Chromecast when native build includes Google Cast.
- * Android: native Cast device picker (Chromecast / Cast TV).
+ * Android: Chromecast picker only (never Screen Mirroring).
  */
 export function OttCastButton({
   visible = true,
@@ -118,7 +212,11 @@ export function OttCastButton({
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
-    if (visible) void ensureOttCastDiscovery();
+    if (!visible) return;
+    void (async () => {
+      await ensureOttCastPermissions();
+      await ensureOttCastDiscovery();
+    })();
   }, [visible]);
 
   if (!visible) return null;
@@ -138,23 +236,22 @@ export function OttCastButton({
     };
   })();
 
-  const castUrl = isCastableStreamUrl(mediaUrl) ? mediaUrl : null;
+  const castUrl = isCastableStreamUrl(mediaUrl, { deviceHosted: offlineDownload }) ? mediaUrl : null;
   const googleCastReady = isGoogleCastNativeAvailable();
-  const showGoogleCast = googleCastReady && Boolean(castUrl);
 
   const showCastHelp = () => {
-    Alert.alert(
-      'Cast to TV',
+    offerCastOnlyHelp(
       castHelpMessage(embedMode, Boolean(castUrl), offlineDownload, castPreparing),
     );
   };
 
-  const googleCastControl = showGoogleCast && castUrl ? (
+  const googleCastControl = googleCastReady ? (
     <GoogleCastControl
       castUrl={castUrl}
       title={title}
       posterUrl={posterUrl}
-      onHelp={showCastHelp}
+      offlineDownload={offlineDownload}
+      castPreparing={castPreparing}
     />
   ) : (
     <Pressable
@@ -225,9 +322,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.2)',
     overflow: 'hidden',
+    position: 'relative',
   },
   googleCastBtn: {
     width: 44,
     height: 44,
+  },
+  castHitOverlay: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 2,
   },
 });

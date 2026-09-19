@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { withTvFocusTracking } = require('./withTvFocusTracking');
 const {
   withAndroidManifest,
   withAppBuildGradle,
@@ -286,7 +287,7 @@ function withAndroidTvRemoteKeys(config) {
       }
     }
 
-    cfg.modResults.contents = source;
+    cfg.modResults.contents = withTvFocusTracking(source);
     return cfg;
   });
 }

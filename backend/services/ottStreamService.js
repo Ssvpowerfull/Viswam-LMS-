@@ -17,6 +17,7 @@ import {
 import {
   contentHasStream,
   generateStreamPlaybackUrl,
+  pickOttCastPlaybackUrl,
   resolveContentDownloadUrl,
 } from './bunnyOttService.js';
 import { mapContentMediaUrls } from '../utils/mediaUrl.js';
@@ -171,7 +172,7 @@ function buildDirectPlaybackPayload(content) {
   if (!playbackUrl) return null;
   const hlsUrl = nativeUrls.find((u) => u.toLowerCase().includes('.m3u8')) || null;
   const mp4Url = nativeUrls.find((u) => u.toLowerCase().includes('.mp4')) || null;
-  return {
+  const payload = {
     playbackUrl,
     hlsUrl,
     mp4Url,
@@ -180,6 +181,8 @@ function buildDirectPlaybackPayload(content) {
     downloadUrl: downloadUrl || mapped.fileUrl || undefined,
     fileUrl: mapped.fileUrl || undefined,
   };
+  const castUrl = pickOttCastPlaybackUrl(payload);
+  return castUrl ? { ...payload, castUrl } : payload;
 }
 
 /** Subtitle sidecar (public URL + language) attached to every playback payload

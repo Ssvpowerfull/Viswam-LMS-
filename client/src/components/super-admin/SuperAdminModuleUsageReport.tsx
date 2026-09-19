@@ -45,6 +45,7 @@ import {
   fetchModuleUsageUsers,
   isAbortLike,
   moduleUsageRowsForDisplay,
+  modulePlatformDurations,
   rangeForPreset,
   type ModuleUsageDatePreset,
   type ModuleUsageFilters,
@@ -126,7 +127,7 @@ export default function SuperAdminModuleUsageReport() {
     [range.from, range.to, schoolId, role, moduleId, search],
   );
 
-  const moduleRows = useMemo(() => moduleUsageRowsForDisplay(summary), [summary]);
+  const moduleRows = useMemo(() => moduleUsageRowsForDisplay(summary, moduleId), [summary, moduleId]);
 
   const load = useCallback(async () => {
     abortRef.current?.abort();
@@ -411,6 +412,7 @@ export default function SuperAdminModuleUsageReport() {
                   <span className="font-bold text-[var(--brand-emerald)]">{m.formattedDuration}</span>
                 </div>
                 <ModuleBar percent={m.percentageOfTrackedTime} />
+                  <p className="text-xs text-slate-500">{modulePlatformDurations(m)}</p>
               </div>
             ))}
             {!detail.modules.length ? (
@@ -536,6 +538,7 @@ export default function SuperAdminModuleUsageReport() {
                     </div>
                   </div>
                   <ModuleBar percent={m.percentageOfTrackedTime} />
+                  <p className="text-xs text-slate-500">{modulePlatformDurations(m)}</p>
                 </div>
               ))}
               {!moduleRows.length ? (

@@ -26,13 +26,18 @@ import { cn } from "@/lib/utils";
 const SuperAdminModuleUsageReport = lazy(
   () => import("@/components/super-admin/SuperAdminModuleUsageReport"),
 );
+const SuperAdminPlatformIntelligenceReport = lazy(
+  () => import("@/components/super-admin/SuperAdminPlatformIntelligenceReport"),
+);
 
-/** Analytics sections. "Module usage" reports active time per LMS module. */
-type AnalyticsTab = "platform" | "module-usage";
+/** Analytics sections. "Module usage" reports active time per LMS module;
+ * "Platform intelligence" reports live presence/playback/traffic/engagement. */
+type AnalyticsTab = "platform" | "module-usage" | "platform-intelligence";
 
 const ANALYTICS_TABS: { id: AnalyticsTab; label: string }[] = [
   { id: "platform", label: "Platform overview" },
   { id: "module-usage", label: "Module Usage" },
+  { id: "platform-intelligence", label: "Platform Intelligence" },
 ];
 
 export type SchoolSummary = {
@@ -141,6 +146,25 @@ export default function SuperAdminAnalyticsDashboard({ onSelectSchool }: SuperAd
           }
         >
           <SuperAdminModuleUsageReport />
+        </Suspense>
+      </SuperAdminInnerPage>
+    );
+  }
+
+  if (tab === "platform-intelligence") {
+    return (
+      <SuperAdminInnerPage>
+        {tabBar}
+        <Suspense
+          fallback={
+            <SuperAdminEmptyState
+              icon={BarChart3Icon}
+              title="Loading platform intelligence"
+              description="Aggregating live presence, playback and engagement…"
+            />
+          }
+        >
+          <SuperAdminPlatformIntelligenceReport />
         </Suspense>
       </SuperAdminInnerPage>
     );

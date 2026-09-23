@@ -18,6 +18,13 @@ const HIDE_AFTER_MS = 5000;
 /** Emitted by MainActivity.dispatchKeyEvent (see tv/withAndroidTv.js). */
 const ANDROID_TV_REMOTE_EVENT = 'AndroidTvRemoteKey';
 const SELECT_FLASH_MS = 160;
+/** Fallback nudge (fraction of the window) applied on a raw D-pad press.
+ * Plain Pressables never grab native Android focus, so Activity.currentFocus
+ * stays null and AndroidTvFocus never reports valid bounds for them - without
+ * this the pointer sits frozen at its initial position forever. A real
+ * AndroidTvFocus/TvFocusablePressable snap (fires right after, on the native
+ * focus-change listener) overrides this with the exact focused bounds. */
+const DPAD_STEP_FRACTION = 0.12;
 
 type RemoteKeyEvent = { eventType?: string; keyCode?: number; repeatCount?: number };
 
@@ -97,8 +104,9 @@ function TvPointerProviderImpl({
   // "This device is driven like a TV" — Platform.isTV, or a D-pad remote key
   // was received (some Android TV boxes / projectors report uiMode != tv).
   const tvModeRef = useRef(Platform.isTV);
-  const pointerDetectedRef = useRef(Platform.isTV);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const positionRef = useRef(position);
+  positionRef.current = position;
 
   const clearHideTimer = useCallback(() => {
     if (hideTimer.current) {
@@ -133,9 +141,6 @@ function TvPointerProviderImpl({
 
   const onPointerActivity = useCallback(
     (x: number, y: number) => {
-      if (!pointerDetectedRef.current) {
-        pointerDetectedRef.current = true;
-      }
       setFocusBounds(null);
       moveTo(x, y);
     },
@@ -169,8 +174,13 @@ function TvPointerProviderImpl({
 
   useEffect(() => () => clearHideTimer(), [clearHideTimer]);
 
-  // D-pad changes native focus. Never invent a cursor position: OK activates
-  // the focused view, so nudging a decorative dot independently is misleading.
+  // D-pad changes native focus, and a valid AndroidTvFocus/TvFocusablePressable
+  // snap is authoritative when it arrives. But plain Pressables never grab
+  // native Android focus, so on screens built from them no snap ever comes and
+  // the pointer would otherwise sit frozen at its initial position forever
+  // ("cursor not showing on Android TV"). Nudge on every raw D-pad press as a
+  // fallback; a real snap fires right after (native focus change is posted to
+  // the next UI tick) and overrides the nudge with the exact focused bounds.
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     let flashTimer: ReturnType<typeof setTimeout> | null = null;
@@ -196,13 +206,22 @@ function TvPointerProviderImpl({
         setPressed(true);
         if (flashTimer) clearTimeout(flashTimer);
         flashTimer = setTimeout(() => setPressed(false), SELECT_FLASH_MS);
+        return;
       }
+      setFocusBounds(null);
+      const { x, y } = positionRef.current;
+      const dx = width * DPAD_STEP_FRACTION;
+      const dy = height * DPAD_STEP_FRACTION;
+      if (type === 'up') moveTo(x, y - dy);
+      else if (type === 'down') moveTo(x, y + dy);
+      else if (type === 'left') moveTo(x - dx, y);
+      else moveTo(x + dx, y);
     });
     return () => {
       sub.remove(); focusSub.remove();
       if (flashTimer) clearTimeout(flashTimer);
     };
-  }, [clearHideTimer, focusAt]);
+  }, [clearHideTimer, focusAt, height, moveTo, width]);
 
   const value = useMemo(
     () => ({

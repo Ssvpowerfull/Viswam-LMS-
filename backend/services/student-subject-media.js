@@ -1,3 +1,4 @@
+import { filterContentForStudentAssignments } from '../utils/studentAssignedContent.js';
 /**
  * Bulk-load videos + assessments for all student subjects (one query each, grouped server-side).
  * @module services/student-subject-media
@@ -171,17 +172,11 @@ export async function enrichSubjectsWithMedia(student, subjectRows = []) {
       type: { $in: ['Video', 'video'] },
       subject: { $in: librarySubjectIds },
     })
-      .populate('subject', '_id name')
+      .populate('subject', '_id name productCode classNumber')
       .limit(200)
       .lean();
 
-    if (studentClassNumber) {
-      exclusiveContent = filterContentsForStudentClass(
-        exclusiveContent,
-        studentClassNumber,
-        librarySubjectIds,
-      );
-    }
+    exclusiveContent = await filterContentForStudentAssignments(exclusiveContent, student, ctx.studentClassDoc);
     exclusiveVideos = exclusiveContent.map(formatExclusiveVideo);
   }
 

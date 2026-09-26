@@ -44,7 +44,6 @@ export async function resolveStudentClassSubjects(student) {
 
   let librarySubjectIds = await resolveStudentSubjectIdsForLibrary(
     student,
-    adminBoard,
     studentClassDoc,
   );
   librarySubjectIds = await filterToActiveCatalogSubjectIds(librarySubjectIds);

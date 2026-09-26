@@ -3,6 +3,7 @@ import Teacher from '../models/Teacher.js';
 import Class from '../models/Class.js';
 import { getProductAssignmentsForAdmin } from './productLicenseService.js';
 import { getTeacherProductAssignments } from './teacherProductScope.js';
+import { getStudentProductAssignments } from './studentAssignments.js';
 import { listPathTopicFolders } from './pathTopicFolderService.js';
 import {
   filterPathTopicFoldersForAssignments,
@@ -94,12 +95,10 @@ export async function listLicensedPathTopicFoldersForStudent(userId, productCode
   const adminId = student.assignedAdmin?._id || student.assignedAdmin;
   if (!adminId) return [];
 
-  const assignments = await getProductAssignmentsForAdmin(adminId);
-  if (!assignments.length) return [];
-
   const studentClassDoc = await resolveStudentClassDoc(student);
-  const classNum = resolveStudentClassNumber(student, studentClassDoc);
-  const options = classNum ? { classNumber: classNum } : {};
+  const assignments = await getStudentProductAssignments(student, studentClassDoc);
+  if (!assignments.length) return [];
+  const options = { strictSubjects: true };
 
   const all = await listPathTopicFolders(productCode);
   return filterFoldersForVisibleProducts(all, assignments, productCode, options);

@@ -30,7 +30,7 @@ import { fetchStudentLearningPathRows } from "@/lib/student-learning-paths";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import type { TeacherProductScope } from "@/lib/teacher-api";
 
-const CACHE_KEY = "student-my-programs-v2";
+const CACHE_KEY = "student-my-programs-assignments-v1";
 
 function productsFromBootstrap(
   products: LicensedProductAssignment[] | undefined,

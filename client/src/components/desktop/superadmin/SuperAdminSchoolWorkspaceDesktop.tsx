@@ -940,7 +940,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
                   actions={
                     <>
                       <ActionBtn
-                        label="Edit"
+                        label="Edit / Products"
                         icon={Pencil}
                         onClick={() => setEditStudent(s)}
                       />
@@ -1366,6 +1366,7 @@ function StudentFormDialog({
   onSaved: () => void | Promise<void>;
 }) {
   const isEdit = !!student;
+  const [studentProductRows, setStudentProductRows] = useState<TeacherProductRow[]>([]);
   // Prefer book products when the school has them; Abacus-only schools fall back to Abacus.
   const enrollmentAssignments = useMemo(() => {
     const withCode = schoolAssignments.filter((r) => String(r.productCode || '').trim());
@@ -1425,6 +1426,8 @@ function StudentFormDialog({
     setErr('');
     setPassword('');
     if (student) {
+      const saved = student.studentProductAssignments ?? (student.licensedProductCode ? [{ productCode: student.licensedProductCode, classLicenses: [{ classNumber: student.classNumber || '', subjects: [] }] }] : []);
+      setStudentProductRows(teacherRowsFromApi(saved, schoolAssignments, products));
       setFullName(student.name || student.fullName || '');
       setUsername(student.username || '');
       setEmail(student.email || '');
@@ -1458,6 +1461,7 @@ function StudentFormDialog({
       setEmail('');
       setPhone('');
       setClassNumber(classOptions[0]?.value || '');
+      setStudentProductRows(teacherRowsFromApi(undefined, schoolAssignments, products));
       setProductCode(enrollmentAssignments[0]?.productCode || '');
       setAbacusEnabled(false);
       setAbacusCategory(abacusDefaults.category);
@@ -1495,8 +1499,9 @@ function StudentFormDialog({
       setErr('Password is required (minimum 6 characters).');
       return;
     }
-    if (!productCode.trim()) {
-      setErr('Select a licensed product.');
+    const productAssignments = studentProductRows.map(teacherAssignmentToApi).filter((r): r is NonNullable<typeof r> => !!r);
+    if (!isEdit && !productAssignments.length) {
+      setErr('Assign at least one product with a class/level.');
       return;
     }
     if (schoolHasAbacus && !abacusProfileReady) {
@@ -1512,7 +1517,8 @@ function StudentFormDialog({
       fullName: fullName.trim(),
       classNumber: classNumber.trim(),
       phone: phone.trim(),
-      productCode: productCode.trim(),
+      productCode: productAssignments.find((r) => r.classLicenses.some((s) => s.classNumber === classNumber.trim()))?.productCode || productAssignments[0]?.productCode,
+      productAssignments,
       ...(email.trim() ? { email: email.trim() } : {}),
       ...(schoolHasAbacus
         ? {
@@ -1542,7 +1548,7 @@ function StudentFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -1560,14 +1566,8 @@ function StudentFormDialog({
           options={classOptions.length ? classOptions : [{ value: '', label: 'No classes' }]}
           emptyText="No classes yet. Add classes first."
         />
-        <SaSelect
-          label="Product *"
-          value={productCode}
-          onChange={setProductCode}
-          options={productOptions}
-          placeholder="Select product"
-          emptyText="No licensed products for this school. Assign products in School Management first."
-        />
+        <p className="text-sm text-slate-600">Assign products, classes/levels, and subjects/categories. This student can access only these assignments. Remove all assignments to revoke product access.</p>
+        <TeacherProductAssignmentEditor rows={studentProductRows} onChange={setStudentProductRows} schoolAssignments={schoolAssignments} catalogProducts={products} />
         {!isEdit || password ? (
           <SaField
             label={isEdit ? 'New password (optional)' : 'Password *'}

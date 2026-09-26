@@ -228,7 +228,7 @@ export function filterPathTopicFoldersForAssignments(
   const fallbackClasses = new Set(
     [...restrictedClasses].filter((cn) => !subjectSeededClasses.has(cn)),
   );
-  if (fallbackClasses.size) {
+  if (fallbackClasses.size && !options.strictSubjects) {
     for (const entry of classMatched) {
       if (entry.classNumber && fallbackClasses.has(entry.classNumber)) {
         seeds.add(String(entry.folder._id));

@@ -682,7 +682,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
                   <View style={styles.rowActions}>
                     <Pressable style={styles.resetBtn} onPress={() => setEditStudent(s)}>
                       <Ionicons name="create-outline" size={16} color={colors.navy} />
-                      <Text style={styles.resetBtnText}>Edit</Text>
+                      <Text style={styles.resetBtnText}>Edit / Products</Text>
                     </Pressable>
                     <Pressable
                       style={styles.resetBtn}
@@ -864,6 +864,8 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
       />
 
       <EditStudentModalNative
+        products={products}
+        schoolAssignments={schoolAssignments}
         visible={!!editStudent}
         schoolAdminId={schoolAdminId}
         student={editStudent}

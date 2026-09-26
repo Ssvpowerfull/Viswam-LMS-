@@ -12,6 +12,7 @@ import { productLabel, type Product } from '@/src/lib/super-admin/products';
 import { AbacusAccessPanelNative } from '@/src/components/super-admin/AbacusAccessPanelNative';
 import type { AbacusCategory } from '@/src/lib/abacus/types';
 import { colors, radius, spacing } from '@/src/theme';
+import { TeacherProductAssignmentNative, rowsFromTeacherApi, rowsToApiPayload, type TeacherProductRow } from './TeacherProductAssignmentNative';
 
 type Props = {
   visible: boolean;
@@ -56,6 +57,10 @@ export function AddStudentModalNative({
   onCreated,
 }: Props) {
   const [form, setForm] = useState(emptyForm);
+  const [productRows, setProductRows] = useState<TeacherProductRow[]>([]);
+  useEffect(() => {
+    if (visible) setProductRows(rowsFromTeacherApi(undefined, schoolAssignments, products));
+  }, [visible, schoolAssignments, products]);
   const [classes, setClasses] = useState<SchoolClassRow[]>([]);
   const [loadingClasses, setLoadingClasses] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -143,8 +148,9 @@ export function AddStudentModalNative({
       setMsg('Password is required (minimum 6 characters).');
       return;
     }
-    if (!form.productCode.trim()) {
-      setMsg('Select a licensed book product for this student.');
+    const productAssignments = rowsToApiPayload(productRows);
+    if (!productAssignments.length) {
+      setMsg('Select at least one product and class/level for this student.');
       return;
     }
     if (schoolHasAbacus && abacusEnabled && (!abacusCategory || !abacusLevel)) {
@@ -162,7 +168,8 @@ export function AddStudentModalNative({
       classNumber: form.classNumber.trim(),
       section: form.section.trim() || 'A',
       phone: form.phone.trim(),
-      productCode: form.productCode.trim(),
+      productCode: productAssignments.find((r) => r.classLicenses.some((s) => s.classNumber === form.classNumber.trim()))?.productCode || productAssignments[0].productCode,
+      productAssignments,
       ...(schoolHasAbacus
         ? {
             abacusEnabled,
@@ -242,12 +249,9 @@ export function AddStudentModalNative({
 
           {productOptions.length > 0 ? (
             <View style={styles.fieldBlock}>
-              <Text style={styles.fieldLabel}>Book product *</Text>
-              <ChipRow
-                items={productOptions}
-                selected={form.productCode}
-                onSelect={(v) => setForm((f) => ({ ...f, productCode: v }))}
-              />
+              <Text style={styles.fieldLabel}>Assigned products *</Text>
+              <Text style={styles.sub}>Select the products, classes/levels, and subjects/categories this student can access.</Text>
+              <TeacherProductAssignmentNative rows={productRows} onChange={setProductRows} schoolAssignments={schoolAssignments} products={products} />
             </View>
           ) : (
             <Text style={styles.warn}>

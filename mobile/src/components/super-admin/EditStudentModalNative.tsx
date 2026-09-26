@@ -11,11 +11,16 @@ import {
   type SchoolStudent,
 } from '@/src/lib/school-workspace-api';
 import { colors, spacing } from '@/src/theme';
+import { TeacherProductAssignmentNative, rowsFromTeacherApi, rowsToApiPayload, type TeacherProductRow } from './TeacherProductAssignmentNative';
+import type { Product } from '@/src/lib/super-admin/products';
+import type { SchoolProductAssignment } from '@/src/lib/school-workspace-api';
 
 type Props = {
   visible: boolean;
   schoolAdminId: string;
   student: SchoolStudent | null;
+  products: Product[];
+  schoolAssignments: SchoolProductAssignment[];
   schoolHasAbacus?: boolean;
   abacusCatalog?: AbacusCategory[];
   abacusDefaults?: { category: string; level: string };
@@ -28,6 +33,8 @@ export function EditStudentModalNative({
   visible,
   schoolAdminId,
   student,
+  products,
+  schoolAssignments,
   schoolHasAbacus = false,
   abacusCatalog = [],
   abacusDefaults = { category: '', level: '' },
@@ -36,6 +43,16 @@ export function EditStudentModalNative({
   onSaved,
 }: Props) {
   const [fullName, setFullName] = useState('');
+  const [productRows, setProductRows] = useState<TeacherProductRow[]>([]);
+
+  useEffect(() => {
+    if (!visible || !student) return;
+    const assignments = student.studentProductAssignments ?? (student.licensedProductCode ? [{
+      productCode: student.licensedProductCode,
+      classLicenses: [{ classNumber: String(student.classNumber || ''), subjects: [] }],
+    }] : []);
+    setProductRows(rowsFromTeacherApi(assignments, schoolAssignments, products));
+  }, [visible, student, schoolAssignments, products]);
   const [username, setUsername] = useState('');
   const [classNumber, setClassNumber] = useState('');
   const [phone, setPhone] = useState('');
@@ -97,6 +114,7 @@ export function EditStudentModalNative({
     setMsg(null);
 
     const res = await updateSchoolStudent(schoolAdminId, student.id, {
+      productAssignments: rowsToApiPayload(productRows),
       fullName: fullName.trim(),
       classNumber: classNumber.trim(),
       phone: phone.replace(/\D/g, ''),
@@ -134,8 +152,11 @@ export function EditStudentModalNative({
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={styles.safe}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <Text style={styles.title}>Edit student</Text>
-          <Text style={styles.sub}>Update profile, Abacus access, and optional password.</Text>
+          <Text style={styles.title}>Edit student & assign products</Text>
+          <Text style={styles.sub}>Update profile, assigned products, Abacus access, and optional password.</Text>
+          <Text style={styles.section}>Assigned products</Text>
+          <Text style={styles.sub}>Only selected products, classes/levels, and subjects/categories are accessible. Remove every class/level to revoke product access.</Text>
+          <TeacherProductAssignmentNative rows={productRows} onChange={setProductRows} schoolAssignments={schoolAssignments} products={products} />
           {msg ? <SaMessage text={msg} type="error" /> : null}
           {schoolHasAbacus && abacusEnabled && !hadAbacusProfile && !msg ? (
             <SaMessage
@@ -151,7 +172,7 @@ export function EditStudentModalNative({
             <Text style={styles.readOnlyValue}>{username || '-'}</Text>
           </View>
           <SaField label="Class number" value={classNumber} onChangeText={setClassNumber} />
-          <SaField label="Phone (10 digits)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+          <SaField label="Phone (10 digits)" value={phone} onChangeText={setPhone} keyboardType="numeric" />
           <View style={styles.activeRow}>
             <SaButton
               label={isActive ? 'Active' : 'Inactive'}
@@ -198,10 +219,10 @@ export function EditStudentModalNative({
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
+  safe: { flex: 1, backgroundColor: colors.bg },
   scroll: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl * 2 },
   title: { fontSize: 22, fontWeight: '800', color: colors.text },
-  sub: { fontSize: 13, color: colors.muted, marginBottom: spacing.sm },
+  sub: { fontSize: 13, color: colors.textMuted, marginBottom: spacing.sm },
   section: {
     fontSize: 12,
     fontWeight: '800',

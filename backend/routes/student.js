@@ -1,3 +1,6 @@
+import { getStudentProductAssignments } from '../services/studentAssignments.js';
+import { requireStudentAssignedContent } from '../middleware/studentProductAccess.js';
+import { filterContentForStudentAssignments } from '../utils/studentAssignedContent.js';
 import express from 'express';
 import fs from 'fs';
 import http from 'http';
@@ -65,6 +68,7 @@ router.use((req, res, next) => {
 
 // Apply authentication middleware to all routes
 router.use(verifyToken);
+router.use(requireStudentAssignedContent);
 
 async function requireProfileCompleted(req, res, next) {
   const pathOnly = (req.path || '').replace(/\/+$/, '') || '';
@@ -214,6 +218,19 @@ router.put('/complete-profile', async (req, res) => {
 });
 
 router.use(requireProfileCompleted);
+
+// Keep the legacy content endpoint under the same per-student scope as the dashboard.
+router.get('/content', async (req, res, next) => {
+  try {
+    const { buildStudentDashboardBootstrap } = await import('../services/student-dashboard-bootstrap.js');
+    const data = await buildStudentDashboardBootstrap(req.userId);
+    if (!data.ok) return res.status(data.status || 404).json({ success: false, message: data.message });
+    const unique = (rows) => [...new Map(rows.map((r) => [String(r._id || r.id), r])).values()];
+    const videos = unique(data.subjects.flatMap((s) => s.videos || []));
+    const assessments = unique(data.subjects.flatMap((s) => s.assessments || []));
+    res.json({ success: true, videos, assessments, totalVideos: videos.length, totalAssessments: assessments.length });
+  } catch (error) { next(error); }
+});
 
 router.get('/path-topic-folders', noStoreJson, listLicensedPathTopicFoldersHandler);
 router.get('/periods', listStudentPeriods);
@@ -742,16 +759,10 @@ router.get('/videos', async (req, res) => {
         }
         
         let exclusiveContent = await Content.find(exclusiveQuery)
-        .populate('subject', '_id name')
+        .populate('subject', '_id name productCode classNumber')
         .lean();
 
-        if (studentClassNumber) {
-          exclusiveContent = filterContentsForStudentClass(
-            exclusiveContent,
-            studentClassNumber,
-            librarySubjectIds
-          );
-        }
+        exclusiveContent = await filterContentForStudentAssignments(exclusiveContent, student);
 
         console.log(`Found ${exclusiveContent.length} exclusive videos for board ${student.board}${subject ? ` with subject ${subject}` : ''}`);
 
@@ -1650,9 +1661,7 @@ router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
     const { getProductAssignmentsForAdmin, resolveProductCodeForClassNumber } =
       await import('../services/productLicenseService.js');
     const { normalizeProductCode } = await import('../constants/products.js');
-    const assignments = await getProductAssignmentsForAdmin(
-      student.assignedAdmin?._id || student.assignedAdmin,
-    );
+    const assignments = await getStudentProductAssignments(student, studentClassDoc);
     const studentClassNumberEarly = resolveStudentClassNumber(student, studentClassDoc);
     const licensedProductCode =
       normalizeProductCode(studentClassDoc?.productCode) ||
@@ -1711,34 +1720,9 @@ router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
     contents = filterContentRowsForActiveCatalog(contents, activeIdSet);
 
     contents = applySchoolProgramContentFilters(contents, programCtx);
+    contents = await filterContentForStudentAssignments(contents, student, studentClassDoc);
 
     const studentClassNumber = resolveStudentClassNumber(student, studentClassDoc);
-
-    if (!studentClassNumber) {
-      return res.json({
-        success: true,
-        data: [],
-        message:
-          'No class assigned. Content will appear once your administrator assigns you to a class.',
-      });
-    }
-
-    contents = filterContentsForStudentClass(
-      contents,
-      studentClassNumber,
-      librarySubjectIds
-    );
-
-    if (licensedProductCode) {
-      const { productCodesMatchCatalog } = await import('../utils/productCatalogMatch.js');
-      contents = contents.filter((row) => {
-        const rowCode = normalizeProductCode(row.productCode || row.subject?.productCode);
-        if (!rowCode) return true;
-        const rowName =
-          typeof row.subject === 'object' ? row.subject?.name || row.subject?.code : '';
-        return productCodesMatchCatalog(licensedProductCode, rowCode, rowName);
-      });
-    }
 
     if (channel === 'ott' || channel === 'learning_path') {
       const {
@@ -1764,12 +1748,6 @@ router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
           contentSubjectIds,
         );
         contents = filterOttContentsForStudent(contents, ottCtx, restrictions);
-      } else {
-        contents = filterLearningContentsStrict(
-          contents,
-          studentClassNumber,
-          librarySubjectIds,
-        );
       }
     }
 
@@ -1957,11 +1935,7 @@ router.get('/weak-subject-content', async (req, res) => {
       '../utils/studentClassContent.js'
     );
     const weakStudentClassNumber = resolveStudentClassNumber(student, studentClassDoc);
-    filtered = filterContentsForStudentClass(
-      filtered,
-      weakStudentClassNumber,
-      librarySubjectIds
-    );
+    filtered = await filterContentForStudentAssignments(filtered, student, studentClassDoc);
 
     filtered.sort((a, b) => {
       const aMatch = a._topicMatch ? 1 : 0;

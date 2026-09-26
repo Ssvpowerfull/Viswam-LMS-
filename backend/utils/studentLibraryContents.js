@@ -1,6 +1,9 @@
 import mongoose from 'mongoose';
 import Content from '../models/Content.js';
 import Subject from '../models/Subject.js';
+import { getStudentProductAssignments, studentContentMatchesAssignments } from '../services/studentAssignments.js';
+import { expandProductCodesForCatalogLookup } from '../services/productLicenseService.js';
+import { filterContentForStudentAssignments } from './studentAssignedContent.js';
 import { getProductAssignmentsForAdmin } from '../services/productLicenseService.js';
 import { resolveLicensedClassSubjectIds } from './licensedCatalogSubjects.js';
 import { resolveUserDisplayBoard } from '../constants/boards.js';
@@ -18,6 +21,8 @@ import {
 
 /** Class-assigned subject ids (same rules as GET /api/student/content). */
 export async function resolveStudentSubjectIdsForLibrary(student, studentClassDoc) {
+  const assignments = await getStudentProductAssignments(student, studentClassDoc);
+  if (!assignments.length) return [];
   const idStrToOid = new Map();
   const addId = (id) => {
     if (!id) return;
@@ -51,12 +56,18 @@ export async function resolveStudentSubjectIdsForLibrary(student, studentClassDo
 
   const adminId = student?.assignedAdmin?._id || student?.assignedAdmin;
   if (adminId && studentClassDoc) {
-    const assignments = await getProductAssignmentsForAdmin(adminId);
     const licensedIds = await resolveLicensedClassSubjectIds(studentClassDoc, assignments);
     for (const id of licensedIds) addId(id);
   }
 
-  return Array.from(idStrToOid.values());
+  const catalog = await Subject.find({
+    isActive: { $ne: false },
+    $or: [
+      { _id: { $in: Array.from(idStrToOid.values()) } },
+      { productCode: { $in: expandProductCodesForCatalogLookup(assignments.map((a) => a.productCode)) } },
+    ],
+  }).select('_id name code productCode classNumber').lean();
+  return catalog.filter((subject) => studentContentMatchesAssignments({ subject }, assignments)).map((s) => s._id);
 }
 
 export function resolveStudentContentBoard(student, adminBoard) {
@@ -106,11 +117,7 @@ export async function loadStudentLibraryContents(userId, student, studentClassDo
   const programCtx = await getStudentSchoolProgramContext(userId);
   contents = applySchoolProgramContentFilters(contents, programCtx);
 
-  contents = filterContentsForStudentClass(
-    contents,
-    studentClassNum || null,
-    options.channel === 'ott' ? librarySubjectIds : queryIds
-  );
+  contents = await filterContentForStudentAssignments(contents, student, studentClassDoc);
 
   return {
     contents,

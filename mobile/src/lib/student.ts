@@ -34,6 +34,7 @@ export type DashboardBootstrap = {
     products: Array<{
       productCode: string;
       productName: string;
+      slots?: import('@/src/lib/teacher-api').TeacherProductSlot[];
       structureType?: string;
       posterUrl?: string;
       updatedAt?: string;
@@ -54,8 +55,8 @@ export type DashboardBootstrap = {
   studentClassNumber?: string;
 };
 
-const CACHE_KEY = 'viswam_student_dashboard_bootstrap';
-const STUDENT_PATHS_SCREEN_CACHE_KEY = 'student-learning-paths-v2';
+const CACHE_KEY = 'viswam_student_dashboard_bootstrap_assignments_v1';
+const STUDENT_PATHS_SCREEN_CACHE_KEY = 'student-learning-paths-assignments-v1';
 /** Align with My Programs 90s freshness window. */
 const BOOTSTRAP_TTL_MS = 90_000;
 const PATHS_TTL_MS = 90_000;

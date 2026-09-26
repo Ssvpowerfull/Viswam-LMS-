@@ -25,6 +25,8 @@ import {
   normalizePhoneTenDigits,
 } from '../services/schoolService.js';
 import School from '../models/School.js';
+import { validateStudentProductAssignments } from '../services/studentAssignments.js';
+import { invalidateStudentDashboardBootstrapCache } from '../services/student-dashboard-bootstrap.js';
 import {
   NO_SCHOOL_PRODUCTS_MESSAGE,
   resolveAdminLicensedProductCode,
@@ -346,6 +348,9 @@ export const createStudent = async (req, res) => {
       });
     }
 
+    const studentProductAssignments = req.body.productAssignments === undefined
+      ? undefined
+      : await validateStudentProductAssignments(validAdminId, req.body.productAssignments);
     const newStudent = new User({
       username,
       email: contactEmail,
@@ -358,6 +363,7 @@ export const createStudent = async (req, res) => {
       board: admin.board,
       primaryProductCode: productCode,
       licensedProductCode: productCode,
+      studentProductAssignments,
       schoolName: admin.schoolName || '',
       isActive: true,
       assignedAdmin: validAdminId,
@@ -437,6 +443,11 @@ export const updateStudent = async (req, res) => {
 
     const update = { fullName, classNumber, phone, isActive };
     if (rollNumber != null) update.rollNumber = String(rollNumber).trim();
+    if (req.body.productAssignments !== undefined) {
+      const student = await User.findOne(filter).select('assignedAdmin').lean();
+      if (!student) return res.status(404).json({ success: false, message: 'Student not found or access denied' });
+      update.studentProductAssignments = await validateStudentProductAssignments(student.assignedAdmin, req.body.productAssignments);
+    }
 
     const updatedStudent = await User.findOneAndUpdate(
       filter,
@@ -450,6 +461,8 @@ export const updateStudent = async (req, res) => {
         message: 'Student not found or access denied' 
       });
     }
+
+    invalidateStudentDashboardBootstrapCache(updatedStudent._id);
 
     if (adminId) {
       const wantsAbacus = personWantsAbacus(req.body);
@@ -480,7 +493,7 @@ export const updateStudent = async (req, res) => {
   } catch (error) {
     console.error('Update student error:', error);
     const message = error?.message || 'Failed to update student';
-    const isClient = /required|Abacus|username|password/i.test(message);
+    const isClient = error.status === 400 || /required|Abacus|username|password/i.test(message);
     res.status(isClient ? 400 : 500).json({ success: false, message });
   }
 };

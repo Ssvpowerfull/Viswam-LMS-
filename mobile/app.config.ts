@@ -28,6 +28,7 @@ export default ({ config }: ConfigContext) => ({
   ...config,
   name: 'SkillHour by Viswam Edutech',
   slug: 'viswam-lms',
+  owner: 'amenityforge_2026',
   version: '1.1.12',
   orientation: 'default',
   icon: './assets/images/icon.png',
@@ -184,9 +185,7 @@ export default ({ config }: ConfigContext) => ({
   },
   extra: {
     router: {},
-    eas: {
-      projectId: 'a2dd0fd0-9a12-4f1e-9daf-039d9aada1b5',
-    },
+    eas: {},
     productionUrls: PRODUCTION_URLS,
   },
 });

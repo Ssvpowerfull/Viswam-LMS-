@@ -241,6 +241,7 @@ export function buildDashboardProgramTiles(
   onPress?: (productCode?: string) => void,
   options?: {
     includeCatalog?: boolean;
+    assignedOnly?: boolean;
     includeAbacus?: boolean;
     /** Active products from API — required to hide deleted/inactive catalog tiles. */
     activeCatalogProducts?: CatalogProductBrief[] | null;
@@ -249,10 +250,10 @@ export function buildDashboardProgramTiles(
   const catalog = options?.activeCatalogProducts;
   const uniqueAssigned = dedupeLicensedProductsByCatalog(
     withLmsAbacusAssignedProducts(assigned, options?.includeAbacus),
-  ).filter((product) => !isOpenAccessAssigned(product, catalog));
+  ).filter((product) => options?.assignedOnly || !isOpenAccessAssigned(product, catalog));
 
-  const vocationalCourses = buildOpenAccessGroupTiles(catalog, "Vocational Courses", onPress);
-  const edutalks = buildOpenAccessGroupTiles(catalog, "Edutalks", onPress);
+  const vocationalCourses = options?.assignedOnly ? [] : buildOpenAccessGroupTiles(catalog, "Vocational Courses", onPress);
+  const edutalks = options?.assignedOnly ? [] : buildOpenAccessGroupTiles(catalog, "Edutalks", onPress);
 
   const myPrograms: DashTile[] = dedupeDashboardTilesByCatalog(
     uniqueAssigned.map((product) => {
@@ -290,7 +291,7 @@ export function buildDashboardProgramTiles(
   }),
   );
 
-  if (options?.includeCatalog === false) {
+  if (options?.assignedOnly || options?.includeCatalog === false) {
     return { myPrograms, allPrograms: [], unsubscribedPrograms: [], vocationalCourses, edutalks };
   }
 

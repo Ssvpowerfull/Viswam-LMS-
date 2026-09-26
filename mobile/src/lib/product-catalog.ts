@@ -430,6 +430,7 @@ export function buildDashboardProgramTiles(
   }>,
   options?: {
     includeAbacus?: boolean;
+    assignedOnly?: boolean;
     /** Active products from API — required to hide deleted/inactive catalog tiles. */
     activeCatalogProducts?: CatalogProductBrief[] | null;
   },
@@ -437,10 +438,10 @@ export function buildDashboardProgramTiles(
   const catalog = options?.activeCatalogProducts;
   const uniqueAssigned = dedupeLicensedProductsByCatalog(
     withLmsAbacusProductAssignments(assigned, options?.includeAbacus),
-  ).filter((product) => !isOpenAccessAssigned(product, catalog));
+  ).filter((product) => options?.assignedOnly || !isOpenAccessAssigned(product, catalog));
 
-  const vocationalCourses = buildOpenAccessGroupTiles(catalog, 'Vocational Courses');
-  const edutalks = buildOpenAccessGroupTiles(catalog, 'Edutalks');
+  const vocationalCourses = options?.assignedOnly ? [] : buildOpenAccessGroupTiles(catalog, 'Vocational Courses');
+  const edutalks = options?.assignedOnly ? [] : buildOpenAccessGroupTiles(catalog, 'Edutalks');
 
   const myPrograms: DashboardProgramTile[] = dedupeDashboardTilesByCatalog(
     uniqueAssigned.map((product) => {
@@ -485,7 +486,7 @@ export function buildDashboardProgramTiles(
   const activeCatalog = catalog;
   // Until the live catalog arrives, skip the static lineup so deleted products
   // never flash under “21st Century Skills”.
-  if (activeCatalog == null) {
+  if (options?.assignedOnly || activeCatalog == null) {
     return { myPrograms, allPrograms: [], unsubscribedPrograms: [], vocationalCourses, edutalks };
   }
 

@@ -1,33 +1,25 @@
 import Product from '../models/Product.js';
 import { normalizeProductCode } from '../constants/products.js';
 import {
-  classLicensedInAssignment,
   expandProductCodesForCatalogLookup,
-  getProductAssignmentsForAdmin,
 } from './productLicenseService.js';
 import {
   dedupeAssignmentsByCatalog,
   matchPlatformProduct,
   resolveCatalogDisplayName,
 } from '../utils/productCatalogMatch.js';
-import { resolveStudentClassNumber } from '../utils/studentClassContent.js';
 import { sortRowsByProductCatalogOrder } from '../utils/productSort.js';
+import { getStudentProductAssignments } from './studentAssignments.js';
 
-/** Licensed school products visible to a student (class-scoped). */
+/** Individually assigned products intersected with the school's current license. */
 export async function formatStudentProductScopeForApi(student, studentClassDoc) {
   const { listActiveCatalogProductsBrief } = await import('./productService.js');
   const catalogProducts = await listActiveCatalogProductsBrief();
 
   const adminId = student?.assignedAdmin?._id || student?.assignedAdmin;
-  if (!adminId) return { products: [], catalogProducts };
+  if (!adminId) return { products: [], catalogProducts: [] };
 
-  const assignments = await getProductAssignmentsForAdmin(adminId);
-  const classNum = resolveStudentClassNumber(student, studentClassDoc);
-  // Fall back to all school assignments when the student's class can't be resolved
-  // (legacy/broken class links) — hiding everything breaks the live app.
-  const relevant = classNum
-    ? assignments.filter((a) => classLicensedInAssignment(a, classNum))
-    : assignments;
+  const relevant = await getStudentProductAssignments(student, studentClassDoc);
 
   const deduped = dedupeAssignmentsByCatalog(relevant);
   const lookupCodes = expandProductCodesForCatalogLookup(deduped.map((r) => r.productCode));
@@ -65,11 +57,19 @@ export async function formatStudentProductScopeForApi(student, studentClassDoc) 
       posterUrl: product?.posterUrl || undefined,
       updatedAt: product?.updatedAt ? new Date(product.updatedAt).toISOString() : undefined,
       sortOrder: Number(product?.sortOrder) || 0,
+      slots: (row.classLicenses || []).map((slot) => ({
+        classNumber: slot.classNumber,
+        label: `${product?.structureType === 'level_based' ? 'Level' : 'Class'} ${slot.classNumber}`,
+        subjects: slot.subjects || [],
+        tag: product?.structureType === 'level_based' ? 'categories' : 'subjects',
+      })),
     };
   });
 
   return {
     products: sortRowsByProductCatalogOrder(rows, products),
-    catalogProducts,
+    catalogProducts: catalogProducts.filter((p) => rows.some((r) =>
+      normalizeProductCode(r.productCode) === normalizeProductCode(p.productCode) ||
+      (matchPlatformProduct(r.productCode)?.key && matchPlatformProduct(r.productCode)?.key === matchPlatformProduct(p.productCode)?.key))),
   };
 }

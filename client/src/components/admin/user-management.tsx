@@ -18,6 +18,8 @@ import {
   type GenerationMode,
 } from '@/lib/student-generate';
 import { fetchAdminProductWorkspace, fetchClassCapacity, productLabel, classLicensedInAssignment } from '@/lib/products';
+import type { Product, SchoolProductAssignment } from '@/lib/products';
+import { TeacherProductAssignmentEditor, teacherRowsFromApi, teacherAssignmentsToApi, type TeacherProductRow, type TeacherProductApi } from './TeacherProductAssignmentEditor';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import {
@@ -81,6 +83,8 @@ import {
   Printer,
 } from 'lucide-react';
 interface Student {
+  studentProductAssignments?: TeacherProductApi[];
+  licensedProductCode?: string;
   id: string;
   name: string;
   username: string;
@@ -133,11 +137,14 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [schoolProducts, setSchoolProducts] = useState<{ code: string; name: string }[]>([]);
+  const [schoolProducts, setSchoolProducts] = useState<Product[]>([]);
   const [productWorkspace, setProductWorkspace] = useState<{
-    admin?: { productCodes?: string[]; primaryProductCode?: string };
-    products?: { code: string; name: string }[];
+    admin?: { productCodes?: string[]; primaryProductCode?: string; productAssignments?: SchoolProductAssignment[] };
+    products?: Product[];
   } | null>(null);
+  const [newProductRows, setNewProductRows] = useState<TeacherProductRow[]>([]);
+  const [editProductRows, setEditProductRows] = useState<TeacherProductRow[]>([]);
+  const schoolAssignments = productWorkspace?.admin?.productAssignments || [];
   const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
   const [abacusSchool, setAbacusSchool] = useState<AbacusSchool | null>(null);
   const [capacityHint, setCapacityHint] = useState('');
@@ -186,6 +193,39 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [bulkLoading, setBulkLoading] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
+
+  const genClassOptions = useMemo(() => {
+    return availableClasses.map((c) => ({
+      id: String(c._id || c.id),
+      label: `Class ${c.classNumber}${c.section ? `-${c.section}` : ''}`,
+      classNumber: String(c.classNumber || '').trim(),
+      section: String(c.section || 'A').trim() || 'A',
+      productCode: c.productCode,
+    }));
+  }, [availableClasses]);
+
+  const genClassNumberOptions = useMemo(() => {
+    const nums = Array.from(new Set(genClassOptions.map((c) => c.classNumber).filter(Boolean)));
+    return nums.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [genClassOptions]);
+
+  const genClassId = useMemo(() => {
+    if (!genClassNumber) return '';
+    const match = genClassOptions.find((c) => c.classNumber === genClassNumber);
+    return match?.id || '';
+  }, [genClassNumber, genClassOptions]);
+
+
+
+  useEffect(() => {
+    if (isAddDialogOpen) setNewProductRows(teacherRowsFromApi(undefined, productWorkspace?.admin?.productAssignments || [], schoolProducts));
+  }, [isAddDialogOpen, productWorkspace, schoolProducts]);
+
+  useEffect(() => {
+    const rows = teacherAssignmentsToApi(newProductRows);
+    const code = rows.find((r) => r.classLicenses.some((s) => s.classNumber === newStudent.classNumber.trim()))?.productCode || rows[0]?.productCode || '';
+    setNewStudent((s) => s.productCode === code ? s : { ...s, productCode: code });
+  }, [newProductRows, newStudent.classNumber]);
 
   useEffect(() => {
     fetchStudents();
@@ -391,6 +431,8 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
       
       // Map backend data to frontend format
       const mappedStudents = data.map((user: any) => ({
+        studentProductAssignments: user.studentProductAssignments,
+        licensedProductCode: user.licensedProductCode,
         id: user._id || user.id,
         name: user.fullName || user.name || 'Unknown Student',
         username: user.username || '',
@@ -416,34 +458,18 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
       setStudents(mappedStudents);
     } catch (error) {
       console.error('Failed to fetch students:', error);
-      // Set mock data for development
-      setStudents([
-        {
-          id: '1',
-          name: 'John Doe',
-          email: 'john.doe@example.com',
-          classNumber: '10A',
-          phone: '+1234567890',
-          status: 'active',
-          createdAt: new Date().toISOString(),
-          lastLogin: new Date().toISOString()
-        },
-        {
-          id: '2',
-          name: 'Jane Smith',
-          email: 'jane.smith@example.com',
-          classNumber: '12B',
-          phone: '+1234567891',
-          status: 'active',
-          createdAt: new Date().toISOString(),
-          lastLogin: new Date().toISOString()
-        }
-      ]);
+      setStudents([]);
+      toast({ title: 'Could not load students', description: 'Refresh and try again.', variant: 'destructive' });
     }
   };
 
   const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
+    const productAssignments = teacherAssignmentsToApi(newProductRows);
+    if (!productAssignments.length) {
+      toast({ title: 'Assign a product', description: 'Select at least one product and class/level for this student.', variant: 'destructive' });
+      return;
+    }
     
     // Validate required fields
     if (!newStudent.name || !newStudent.username || !newStudent.classNumber) {
@@ -483,6 +509,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
           phone: newStudent.phone.trim(),
           password: newStudent.password.trim(),
           productCode: newStudent.productCode,
+          productAssignments,
           ...(schoolHasAbacus
             ? {
                 abacusEnabled: newStudent.abacusEnabled,
@@ -682,27 +709,6 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
     );
   };
 
-  const genClassOptions = useMemo(() => {
-    return availableClasses.map((c) => ({
-      id: String(c._id || c.id),
-      label: `Class ${c.classNumber}${c.section ? `-${c.section}` : ''}`,
-      classNumber: String(c.classNumber || '').trim(),
-      section: String(c.section || 'A').trim() || 'A',
-      productCode: c.productCode,
-    }));
-  }, [availableClasses]);
-
-  const genClassNumberOptions = useMemo(() => {
-    const nums = [...new Set(genClassOptions.map((c) => c.classNumber).filter(Boolean))];
-    return nums.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  }, [genClassOptions]);
-
-  const genClassId = useMemo(() => {
-    if (!genClassNumber) return '';
-    const match = genClassOptions.find((c) => c.classNumber === genClassNumber);
-    return match?.id || '';
-  }, [genClassNumber, genClassOptions]);
-
   useEffect(() => {
     if (!schoolAdminId || genClassNumberOptions.length === 0) return;
     if (!genClassNumber || !genClassNumberOptions.includes(genClassNumber)) {
@@ -781,6 +787,11 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
 
   const handleEditStudent = async (student: Student) => {
     setSelectedStudentForEdit(student);
+    const assignments = student.studentProductAssignments ?? (student.licensedProductCode ? [{
+      productCode: student.licensedProductCode,
+      classLicenses: [{ classNumber: student.classNumber, subjects: [] }],
+    }] : []);
+    setEditProductRows(teacherRowsFromApi(assignments, schoolAssignments, schoolProducts));
 
     let abacusCategory = abacusSchool?.category || '';
     let abacusLevel = abacusSchool?.level || '';
@@ -856,6 +867,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
         },
         body: JSON.stringify({
           fullName: editStudent.name.trim(),
+          productAssignments: teacherAssignmentsToApi(editProductRows),
           classNumber: editStudent.classNumber.trim(),
           rollNumber: editStudent.rollNumber.trim(),
           phone: editStudent.phone.trim(),
@@ -1093,7 +1105,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
               onClick={() => handleEditStudent(student)}
             >
               <Edit className="h-3.5 w-3.5 mr-1" />
-              Edit
+              Edit / Products
             </Button>
             <Button
               type="button"
@@ -1232,7 +1244,7 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
             size="sm"
             className="text-emerald-700 hover:text-[var(--brand-navy)] hover:bg-emerald-50 rounded-lg h-9 w-9 sm:h-10 sm:w-10 p-0"
             onClick={() => handleEditStudent(student)}
-            title="Edit Details"
+            title="Edit details and assign products"
           >
             <Edit className="w-4 h-4 sm:w-5 sm:h-5" />
           </Button>
@@ -1721,23 +1733,10 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
                     {schoolProducts.length > 0 ? (
                       <div className="space-y-2">
                         <Label className="text-xs sm:text-sm font-medium text-slate-800">
-                          Book product <span className="text-red-500">*</span>
+                          Assigned products <span className="text-red-500">*</span>
                         </Label>
-                        <Select
-                          value={newStudent.productCode}
-                          onValueChange={(v) => setNewStudent({ ...newStudent, productCode: v })}
-                        >
-                          <SelectTrigger className={cn(STUDENT_FORM_FIELD_CLASS, 'rounded-xl')}>
-                            <SelectValue placeholder="Select product" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {schoolProducts.map((p) => (
-                              <SelectItem key={p.code} value={p.code}>
-                                {p.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <p className="text-sm text-slate-600">Select the products, classes/levels, and subjects/categories this student can access.</p>
+                        <TeacherProductAssignmentEditor rows={newProductRows} onChange={setNewProductRows} catalogProducts={schoolProducts} schoolAssignments={schoolAssignments} />
                         {capacityHint ? (
                           <p
                             className={cn(
@@ -2111,15 +2110,20 @@ const UserManagement = ({ schoolAdminId, mobileParity = false }: UserManagementP
 
       {/* Edit Student Dialog */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className={cn(SWS_DIALOG_FORM, 'max-w-md')}>
+        <DialogContent className={cn(SWS_DIALOG_FORM, 'max-w-3xl')}>
           <DialogHeader className="shrink-0 border-b border-emerald-100/80 px-4 pb-3 pt-4 sm:px-6 sm:pt-6">
-            <DialogTitle className="text-lg sm:text-xl font-semibold text-[var(--brand-navy)]">Edit Student Details</DialogTitle>
+            <DialogTitle className="text-lg sm:text-xl font-semibold text-[var(--brand-navy)]">Edit Student &amp; Assign Products</DialogTitle>
             <DialogDescription className="text-slate-600">
               {selectedStudentForEdit && `Update information for ${selectedStudentForEdit.name}`}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleUpdateStudent} className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6 sm:py-4">
+            <section className="space-y-3">
+              <Label>Assigned products</Label>
+              <p className="text-sm text-slate-600">This student can access only the selected products, classes/levels, and subjects/categories. Remove all assignments to revoke product access.</p>
+              <TeacherProductAssignmentEditor rows={editProductRows} onChange={setEditProductRows} catalogProducts={schoolProducts} schoolAssignments={schoolAssignments} />
+            </section>
             <div className="space-y-2">
               <Label htmlFor="edit-name" className="text-[var(--brand-navy)]">Full Name *</Label>
               <Input

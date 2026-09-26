@@ -7,6 +7,8 @@ import {
   classLabelFromContent,
 } from './studentClassContent.js';
 import { rowMatchesLicensedAssignments } from './licensedPathScope.js';
+import { getStudentProductAssignments } from '../services/studentAssignments.js';
+import { filterContentForStudentAssignments } from './studentAssignedContent.js';
 
 async function resolveStudentClassDoc(student) {
   if (student.assignedClass) {
@@ -46,27 +48,14 @@ export async function loadStudentLearningPathContents(userId) {
   const wantClass = classNum ? normalizeClassNumberLabel(classNum) : '';
 
   const { loadAdminAssignedLearningPathContents } = await import('./adminLearningPathContent.js');
-  const assignments = await getProductAssignmentsForAdmin(adminId);
+  const assignments = await getStudentProductAssignments(student, studentClassDoc);
   if (!assignments.length) return [];
 
   // Load only this student's class scope — avoid school-wide catalog then filter.
   const rows = await loadAdminAssignedLearningPathContents(adminId, {
     skipClassSync: true,
-    classNumberFilter: wantClass || null,
+    classNumberFilter: null,
   });
 
-  if (!wantClass) {
-    return rows.filter((row) => rowMatchesLicensedAssignments(row, assignments));
-  }
-
-  return rows.filter((row) => {
-    const rowClass = normalizeClassNumberLabel(
-      row.classNumber || row.subject?.classNumber || classLabelFromContent(row),
-    );
-    if (rowClass) return rowClass === wantClass;
-    if (row.pathTopicFolderId) {
-      return rowMatchesLicensedAssignments(row, assignments, { classNumber: wantClass });
-    }
-    return false;
-  });
+  return filterContentForStudentAssignments(rows, student, studentClassDoc, assignments);
 }

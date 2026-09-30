@@ -98,10 +98,11 @@ export async function listLicensedPathTopicFoldersForStudent(userId, productCode
   const studentClassDoc = await resolveStudentClassDoc(student);
   const assignments = await getStudentProductAssignments(student, studentClassDoc);
   if (!assignments.length) return [];
-  const options = { strictSubjects: true };
 
+  // Match the teacher dashboard: if no folder is named after the assigned
+  // subject, still show the student's class folders.
   const all = await listPathTopicFolders(productCode);
-  return filterFoldersForVisibleProducts(all, assignments, productCode, options);
+  return filterFoldersForVisibleProducts(all, assignments, productCode);
 }
 
 export async function listLicensedPathTopicFoldersForRequest(req, productCode) {

@@ -76,6 +76,7 @@ import {
   deleteOmrSheetResult,
   getOmrStorageStats,
   purgeOmrSubmittedPhotos,
+  purgeOmrPhotosOlderThanWeek,
 } from './controllers/omrController.js';
 import { uploadSchoolsCsv, downloadSchoolsCsvTemplate } from './controllers/superAdminController.js';
 import { uploadTeachersCsv, uploadStudentsCsv } from './controllers/adminController.js';
@@ -272,6 +273,26 @@ mongoose.connect(MONGO_URI, {
     console.log('✅ Module usage session sweeper started');
   } catch (moduleUsageErr) {
     console.warn('⚠️ Module usage sweeper not started:', moduleUsageErr?.message || moduleUsageErr);
+  }
+  // Submitted OMR photos older than 7 days. Scores stay; in-progress scans stay.
+  try {
+    const runOmrPhotoSweep = async () => {
+      try {
+        const result = await purgeOmrPhotosOlderThanWeek();
+        if (result.deletedFiles || result.clearedSheets) {
+          console.log(
+            `✅ OMR photo sweep: removed ${result.deletedFiles} file(s) from ${result.clearedSheets} submitted sheet(s) older than 7 days`,
+          );
+        }
+      } catch (sweepErr) {
+        console.warn('⚠️ OMR photo sweep:', sweepErr?.message || sweepErr);
+      }
+    };
+    await runOmrPhotoSweep();
+    setInterval(runOmrPhotoSweep, 6 * 60 * 60 * 1000).unref?.();
+    console.log('✅ OMR 7-day photo sweeper started');
+  } catch (omrPhotoErr) {
+    console.warn('⚠️ OMR photo sweeper not started:', omrPhotoErr?.message || omrPhotoErr);
   }
 })
 .catch(async (err) => {

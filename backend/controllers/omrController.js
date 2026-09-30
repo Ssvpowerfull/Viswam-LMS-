@@ -2473,6 +2473,121 @@ export async function getOmrStorageStats(req, res) {
   }
 }
 
+const OMR_PHOTO_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function protectedOmrPhotoPaths() {
+  const activeJobs = await OmrScanJob.find({
+    state: { $in: ['QUEUED', 'PROCESSING', 'VALIDATING', 'NEEDS_REVIEW', 'FAILED'] },
+  })
+    .select('input.file.path result.correctedImageUrl')
+    .lean();
+
+  const protectedPaths = new Set();
+  for (const job of activeJobs) {
+    const inputPath = job?.input?.file?.path ? path.resolve(String(job.input.file.path)) : null;
+    if (inputPath) protectedPaths.add(inputPath);
+    const corrected = localOmrFilePath(job?.result?.correctedImageUrl);
+    if (corrected) protectedPaths.add(corrected);
+  }
+  return protectedPaths;
+}
+
+/** Drop leftover scan originals in raw-review once they are older than the cutoff. */
+async function sweepRawReviewOlderThan(cutoff, protectedPaths) {
+  let deletedFiles = 0;
+  let names = [];
+  try {
+    names = await fs.promises.readdir(RAW_REVIEW_DIR);
+  } catch (err) {
+    if (err?.code === 'ENOENT') return 0;
+    throw err;
+  }
+  for (const name of names) {
+    const filePath = path.join(RAW_REVIEW_DIR, name);
+    if (protectedPaths.has(filePath)) continue;
+    let stat;
+    try {
+      stat = await fs.promises.stat(filePath);
+    } catch {
+      continue;
+    }
+    if (!stat.isFile() || stat.mtimeMs >= cutoff.getTime()) continue;
+    try {
+      await fs.promises.unlink(filePath);
+      deletedFiles += 1;
+    } catch (err) {
+      if (err?.code !== 'ENOENT') {
+        console.error('Failed to delete old OMR raw-review file', filePath, err);
+      }
+    }
+  }
+  return deletedFiles;
+}
+
+/**
+ * Delete photos for already submitted/graded sheets.
+ * Answers, scores, and ranks stay. Active scan / verify jobs are protected.
+ * Pass olderThan to keep photos newer than that date (auto 7-day cleanup).
+ */
+export async function purgeSubmittedOmrPhotos({ olderThan = null } = {}) {
+  const protectedPaths = await protectedOmrPhotoPaths();
+  const filter = {
+    status: { $in: ['processed', 'manual'] },
+    $or: [
+      { imageUrl: { $exists: true, $nin: [null, ''] } },
+      { correctedImageUrl: { $exists: true, $nin: [null, ''] } },
+    ],
+  };
+  if (olderThan instanceof Date && !Number.isNaN(olderThan.getTime())) {
+    filter.createdAt = { $lt: olderThan };
+  }
+
+  const sheets = await OmrSheetResult.find(filter)
+    .select('_id imageUrl correctedImageUrl')
+    .lean();
+
+  let deletedFiles = 0;
+  let clearedSheets = 0;
+  let skippedProtected = 0;
+
+  for (const sheet of sheets) {
+    const candidates = [sheet.imageUrl, sheet.correctedImageUrl]
+      .map(localOmrFilePath)
+      .filter(Boolean);
+    const unique = [...new Set(candidates)];
+    const blocked = unique.some((p) => protectedPaths.has(p));
+    if (blocked) {
+      skippedProtected += 1;
+      continue;
+    }
+
+    if (unique.length) {
+      await deleteOmrStoredFiles(sheet.imageUrl, sheet.correctedImageUrl);
+      deletedFiles += unique.length;
+    }
+
+    await OmrSheetResult.updateOne(
+      { _id: sheet._id },
+      { $set: { imageUrl: '', correctedImageUrl: '' } },
+    );
+    clearedSheets += 1;
+  }
+
+  let rawReviewDeleted = 0;
+  if (olderThan instanceof Date) {
+    rawReviewDeleted = await sweepRawReviewOlderThan(olderThan, protectedPaths);
+    deletedFiles += rawReviewDeleted;
+  }
+
+  return { deletedFiles, clearedSheets, skippedProtected, rawReviewDeleted };
+}
+
+/** Submitted/graded sheet photos older than 7 days. Scores stay. */
+export async function purgeOmrPhotosOlderThanWeek() {
+  const olderThan = new Date(Date.now() - OMR_PHOTO_RETENTION_MS);
+  return purgeSubmittedOmrPhotos({ olderThan });
+}
+
 /**
  * Delete photos for already submitted/graded sheets only.
  * Answers, scores, ranks stay. Active scan / NEEDS_REVIEW jobs are protected.
@@ -2486,57 +2601,7 @@ export async function purgeOmrSubmittedPhotos(req, res) {
       });
     }
 
-    const activeJobs = await OmrScanJob.find({
-      state: { $in: ['QUEUED', 'PROCESSING', 'VALIDATING', 'NEEDS_REVIEW', 'FAILED'] },
-    })
-      .select('input.file.path result.correctedImageUrl')
-      .lean();
-
-    const protectedPaths = new Set();
-    for (const job of activeJobs) {
-      const inputPath = job?.input?.file?.path ? path.resolve(String(job.input.file.path)) : null;
-      if (inputPath) protectedPaths.add(inputPath);
-      const corrected = localOmrFilePath(job?.result?.correctedImageUrl);
-      if (corrected) protectedPaths.add(corrected);
-    }
-
-    const sheets = await OmrSheetResult.find({
-      status: { $in: ['processed', 'manual'] },
-      $or: [
-        { imageUrl: { $exists: true, $nin: [null, ''] } },
-        { correctedImageUrl: { $exists: true, $nin: [null, ''] } },
-      ],
-    })
-      .select('_id imageUrl correctedImageUrl')
-      .lean();
-
-    let deletedFiles = 0;
-    let clearedSheets = 0;
-    let skippedProtected = 0;
-
-    for (const sheet of sheets) {
-      const candidates = [sheet.imageUrl, sheet.correctedImageUrl]
-        .map(localOmrFilePath)
-        .filter(Boolean);
-      const unique = [...new Set(candidates)];
-      const blocked = unique.some((p) => protectedPaths.has(p));
-      if (blocked) {
-        skippedProtected += 1;
-        continue;
-      }
-
-      if (unique.length) {
-        await deleteOmrStoredFiles(sheet.imageUrl, sheet.correctedImageUrl);
-        deletedFiles += unique.length;
-      }
-
-      await OmrSheetResult.updateOne(
-        { _id: sheet._id },
-        { $set: { imageUrl: '', correctedImageUrl: '' } },
-      );
-      clearedSheets += 1;
-    }
-
+    const { deletedFiles, clearedSheets, skippedProtected } = await purgeSubmittedOmrPhotos();
     const stats = await sumDirectoryBytes(SHEETS_DIR);
     const corrected = await sumDirectoryBytes(CORRECTED_DIR);
     const rawReview = await sumDirectoryBytes(RAW_REVIEW_DIR);

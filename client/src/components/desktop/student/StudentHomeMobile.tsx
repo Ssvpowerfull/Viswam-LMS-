@@ -126,6 +126,7 @@ export default function StudentHomeMobile() {
   const { myPrograms, unsubscribedPrograms, vocationalCourses, edutalks } = useMemo(() => {
     const showAbacus = includeAbacus && bootstrap != null;
     return buildDashboardProgramTiles(assignedProducts, openProduct, {
+      assignedOnly: true,
       includeAbacus: showAbacus,
       activeCatalogProducts: bootstrap?.productScope?.catalogProducts ?? null,
     });
@@ -161,6 +162,7 @@ export default function StudentHomeMobile() {
   }
 
   return (
+    <>
     <StreamingDashboardShell
       logoSize="lg"
       welcomeName={displayName}
@@ -175,5 +177,7 @@ export default function StudentHomeMobile() {
       onOpenPaths={openPaths}
       loadingPrograms={loading && myPrograms.length === 0}
     />
+    {!loading && myPrograms.length === 0 ? <p className="px-6 py-8 text-center text-slate-500">No products assigned. Contact your school administrator.</p> : null}
+    </>
   );
 }

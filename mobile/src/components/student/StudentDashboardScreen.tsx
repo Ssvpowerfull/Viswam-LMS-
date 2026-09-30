@@ -120,6 +120,7 @@ export function StudentDashboardScreen() {
     );
 
     return buildDashboardProgramTiles(assigned, {
+      assignedOnly: true,
       includeAbacus: showAbacus,
       activeCatalogProducts: bootstrap?.productScope?.catalogProducts ?? null,
     });
@@ -191,6 +192,9 @@ export function StudentDashboardScreen() {
           onOpenPaths={openPrograms}
           onOpenProduct={openProgram}
         />
+        {!programsLoading && myPrograms.length === 0 ? (
+          <Text style={{ color: c.text, textAlign: 'center', padding: spacing.lg }}>No products assigned. Contact your school administrator.</Text>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

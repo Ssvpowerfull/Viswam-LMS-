@@ -72,6 +72,8 @@ export type SchoolClassRow = {
 };
 
 export type SchoolStudent = {
+  studentProductAssignments?: { productCode: string; classLicenses: { classNumber: string; subjects: string[] }[] }[];
+  licensedProductCode?: string;
   id: string;
   fullName?: string;
   name?: string;

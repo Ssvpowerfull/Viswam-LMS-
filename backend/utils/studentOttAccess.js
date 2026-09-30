@@ -3,6 +3,7 @@ import School from '../models/School.js';
 import { normalizeProductCode } from '../constants/products.js';
 import { mergeOttRestrictions } from '../services/ottRestrictionService.js';
 import { isOttContentVisibleNow } from './ottPublishSchedule.js';
+import { getStudentProductAssignments, studentContentMatchesAssignments } from '../services/studentAssignments.js';
 import {
   normalizeClassNumberLabel,
   classLabelFromContent,
@@ -53,30 +54,16 @@ export async function buildStudentOttContext(
     if (n) allowedProductCodes.add(n);
   };
 
-  addCode(student?.licensedProductCode);
-  addCode(studentClassDoc?.productCode);
-  addCode(student?.assignedClass?.productCode);
-
+  const assignments = await getStudentProductAssignments(student, studentClassDoc);
+  assignments.forEach((row) => addCode(row.productCode));
   const school = await resolveSchoolForStudent(student);
-  if (school?.productCodes?.length) {
-    school.productCodes.forEach(addCode);
-  }
-  if (school?.primaryProductCode) addCode(school.primaryProductCode);
-
-  const adminId = student?.assignedAdmin?._id || student?.assignedAdmin;
-  if (adminId) {
-    const admin = await User.findById(adminId)
-      .select('productCodes primaryProductCode')
-      .lean();
-    admin?.productCodes?.forEach(addCode);
-    addCode(admin?.primaryProductCode);
-  }
 
   return {
     classNumber,
     librarySubjectIds: librarySet,
     contentSubjectIds: contentSet,
     allowedProductCodes,
+    assignments,
     schoolId: school?._id ? String(school._id) : null,
   };
 }
@@ -152,11 +139,7 @@ export function studentCanAccessOttContent(content, ctx, restrictions) {
 
   if (restrictions?.status === 'suspended') return false;
 
-  if (!ctx?.classNumber) return false;
-
-  const contentClass = normalizeClassNumberLabel(classLabelFromContent(content));
-  if (!contentClass) return false;
-  if (!classLabelsMatch(contentClass, ctx.classNumber)) return false;
+  if (!studentContentMatchesAssignments(content, ctx?.assignments || [])) return false;
 
   const subjectId = String(content.subject?._id || content.subject || '');
   if (!subjectId) return false;
@@ -164,11 +147,6 @@ export function studentCanAccessOttContent(content, ctx, restrictions) {
     if (!ctx.contentSubjectIds.has(subjectId)) return false;
   } else if (!ctx.librarySubjectIds.has(subjectId)) {
     return false;
-  }
-
-  const contentProduct = normalizeProductCode(content.productCode || content.subject?.productCode);
-  if (contentProduct && ctx.allowedProductCodes.size > 0) {
-    if (!ctx.allowedProductCodes.has(contentProduct)) return false;
   }
 
   if (!matchesSchoolContentAccess(content, restrictions)) return false;

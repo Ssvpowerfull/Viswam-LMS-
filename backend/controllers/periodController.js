@@ -240,97 +240,22 @@ export async function setPeriodContents(req, res) {
 
 export async function listStudentPeriods(req, res) {
   try {
-    const student = await User.findById(req.userId)
-      .select('role assignedAdmin assignedClass classNumber')
-      .populate('assignedClass', 'classNumber')
-      .lean();
-
+    const student = await User.findById(req.userId).populate('assignedClass', 'classNumber').lean();
     if (!student || student.role !== 'student' || !student.assignedAdmin) {
       return res.json({ success: true, data: [] });
     }
-
-    const { hydrateProductPeriodContents } = await import('../services/productPeriodService.js');
-    const ProductPeriod = (await import('../models/ProductPeriod.js')).default;
-
-    const assignments = await getProductAssignmentsForAdmin(student.assignedAdmin);
-    const { normalizeProductCode } = await import('../constants/products.js');
-    const productCodes = [
-      ...new Set(assignments.map((a) => normalizeProductCode(a.productCode)).filter(Boolean)),
-    ];
-
-    if (!productCodes.length) {
-      return res.json({ success: true, data: [] });
-    }
-
-    const periods = await ProductPeriod.find({
-      productCode: { $in: productCodes },
-      isActive: { $ne: false },
-    })
-      .sort({ productCode: 1, sortOrder: 1, createdAt: 1 })
-      .lean();
-
-    const classId = student.assignedClass?._id || student.assignedClass;
-    const classNum =
-      student.assignedClass?.classNumber != null
-        ? String(student.assignedClass.classNumber).replace(/\D/g, '') || String(student.assignedClass.classNumber)
-        : student.classNumber
-          ? String(student.classNumber).replace(/\D/g, '') || String(student.classNumber)
-          : null;
-
-    let librarySubjectIds = [];
-    let activeIdSet = null;
-    if (classId && classNum) {
-      const classDoc = await Class.findById(classId).select('assignedSubjects productCode classNumber').lean();
-      librarySubjectIds = await resolveLicensedClassSubjectIds(classDoc, assignments);
-      activeIdSet = buildActiveSubjectIdSet(librarySubjectIds);
-    }
-
-    let data = await hydrateProductPeriodContents(periods, { activeIdSet });
-
-    if (classNum && librarySubjectIds?.length) {
-      data = data.map((p) => {
-        const contents = filterContentsForStudentClass(
-          p.contents.map((c) => ({
-            _id: c.id,
-            title: c.title,
-            description: c.description,
-            type: c.type,
-            contentChannel: c.contentChannel,
-            fileUrl: c.fileUrl,
-            fileUrls: c.fileUrls,
-            thumbnailUrl: c.thumbnailUrl,
-            topic: c.topic,
-            chapter: c.chapter,
-            classNumber: c.classNumber,
-            subject: { classNumber: c.classNumber, name: c.subjectName },
-          })),
-          classNum,
-          librarySubjectIds,
-        ).map((c) => ({
-          id: String(c._id || c.id),
-          title: c.title,
-          description: c.description || '',
-          type: c.type,
-          contentChannel: c.contentChannel,
-          fileUrl: c.fileUrl,
-          fileUrls: c.fileUrls,
-          thumbnailUrl: c.thumbnailUrl,
-          topic: c.topic,
-          chapter: c.chapter,
-          subjectId: c.subjectId,
-          subjectName: c.subjectName,
-          classNumber: c.classNumber,
-          sortOrder: c.sortOrder,
-        }));
-        return { ...p, contents, contentCount: contents.length };
-      });
-    }
-
-    const { filterProductPeriodsForSchoolAdmin } = await import(
-      '../utils/schoolProductPeriods.js'
-    );
+    const { getStudentProductAssignments } = await import('../services/studentAssignments.js');
+    const { expandProductCodesForCatalogLookup } = await import('../services/productLicenseService.js');
+    const { loadStudentLearningPathContents } = await import('../utils/studentLearningPathContent.js');
+    const { listProductPeriodsForProductCodesFiltered } = await import('../services/productPeriodService.js');
+    const assignments = await getStudentProductAssignments(student, student.assignedClass);
+    const codes = expandProductCodesForCatalogLookup(assignments.map((a) => a.productCode));
+    if (!codes.length) return res.json({ success: true, data: [] });
+    const rows = await loadStudentLearningPathContents(req.userId);
+    const allowedIds = new Set(rows.map((r) => String(r._id)));
+    let data = await listProductPeriodsForProductCodesFiltered(codes, allowedIds, { listOnly: false });
+    const { filterProductPeriodsForSchoolAdmin } = await import('../utils/schoolProductPeriods.js');
     data = await filterProductPeriodsForSchoolAdmin(student.assignedAdmin, data);
-
     res.json({ success: true, data });
   } catch (error) {
     console.error('listStudentPeriods:', error);

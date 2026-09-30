@@ -13,7 +13,7 @@ export function buildStudentProductScope(
   bootstrap: DashboardBootstrapPayload | null | undefined,
 ): TeacherProductScope | null {
   const products = bootstrap?.productScope?.products || [];
-  if (!products.length) return null;
+  if (!bootstrap?.productScope) return null;
 
   const classNum = String(bootstrap?.studentClassNumber || "")
     .trim()
@@ -40,7 +40,7 @@ export function buildStudentProductScope(
       posterUrl: p.posterUrl,
       updatedAt: p.updatedAt,
       sortOrder: p.sortOrder,
-      slots,
+      slots: p.slots || slots,
     })),
   };
 }

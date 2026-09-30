@@ -1,0 +1,237 @@
+src/components/abacus/AbacusPracticeHub.tsx(19,26): error TS2339: Property 'teacherTool' does not exist on type '{ readonly hub: "/teacher/abacus"; readonly students: "/teacher/abacus/students"; readonly reports: "/teacher/abacus/reports"; readonly about: "/teacher/abacus/about"; readonly practice: "/teacher/abacus/practice"; ... 4 more ...; readonly videos: "/teacher/abacus/videos"; } | { ...; }'.
+  Property 'teacherTool' does not exist on type '{ readonly hub: "/student/abacus"; readonly about: "/student/abacus/about"; readonly practice: "/student/abacus/practice"; readonly practiceResults: "/student/abacus/practice/results"; readonly practiceDigital: "/student/abacus/practice/digital"; readonly practicePhysical: "/student/abacus/practice/physical"; readon...'.
+src/components/abacus/AbacusPracticeHub.tsx(46,26): error TS2339: Property 'practiceAssessment' does not exist on type '{ readonly hub: "/teacher/abacus"; readonly students: "/teacher/abacus/students"; readonly reports: "/teacher/abacus/reports"; readonly about: "/teacher/abacus/about"; readonly practice: "/teacher/abacus/practice"; ... 4 more ...; readonly videos: "/teacher/abacus/videos"; } | { ...; }'.
+  Property 'practiceAssessment' does not exist on type '{ readonly hub: "/teacher/abacus"; readonly students: "/teacher/abacus/students"; readonly reports: "/teacher/abacus/reports"; readonly about: "/teacher/abacus/about"; readonly practice: "/teacher/abacus/practice"; ... 4 more ...; readonly videos: "/teacher/abacus/videos"; }'.
+src/components/abacus/AbacusPracticeResultsSection.tsx(13,66): error TS2339: Property 'practiceAssessment' does not exist on type '{ readonly hub: "/teacher/abacus"; readonly students: "/teacher/abacus/students"; readonly reports: "/teacher/abacus/reports"; readonly about: "/teacher/abacus/about"; readonly practice: "/teacher/abacus/practice"; ... 4 more ...; readonly videos: "/teacher/abacus/videos"; } | { ...; }'.
+  Property 'practiceAssessment' does not exist on type '{ readonly hub: "/teacher/abacus"; readonly students: "/teacher/abacus/students"; readonly reports: "/teacher/abacus/reports"; readonly about: "/teacher/abacus/about"; readonly practice: "/teacher/abacus/practice"; ... 4 more ...; readonly videos: "/teacher/abacus/videos"; }'.
+src/components/abacus/AbacusStudentChrome.tsx(60,27): error TS2322: Type 'PremiumNavItem[]' is not assignable to type 'ModeNavItem[]'.
+  Type 'PremiumNavItem' is not assignable to type 'ModeNavItem'.
+    Types of property 'href' are incompatible.
+      Type 'string | undefined' is not assignable to type 'string'.
+        Type 'undefined' is not assignable to type 'string'.
+src/components/abacus/AbacusTeacherChrome.tsx(66,27): error TS2322: Type 'PremiumNavItem[]' is not assignable to type 'ModeNavItem[]'.
+  Type 'PremiumNavItem' is not assignable to type 'ModeNavItem'.
+    Types of property 'href' are incompatible.
+      Type 'string | undefined' is not assignable to type 'string'.
+        Type 'undefined' is not assignable to type 'string'.
+src/components/abacus/LmsAbacusModuleLayout.tsx(157,45): error TS2322: Type 'PremiumNavItem[]' is not assignable to type 'ModeNavItem[]'.
+  Type 'PremiumNavItem' is not assignable to type 'ModeNavItem'.
+    Types of property 'href' are incompatible.
+      Type 'string | undefined' is not assignable to type 'string'.
+        Type 'undefined' is not assignable to type 'string'.
+src/components/admin/AbacusAssignStudentsDialog.tsx(95,64): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/admin/admin-eduott.tsx(273,52): error TS2339: Property '_id' does not exist on type 'OttVideo'.
+src/components/admin/admin-eduott.tsx(316,23): error TS2552: Cannot find name 'videos'. Did you mean 'video'?
+src/components/admin/admin-eduott.tsx(316,36): error TS7006: Parameter 'v' implicitly has an 'any' type.
+src/components/admin/admin-eduott.tsx(362,76): error TS2304: Cannot find name 'videos'.
+src/components/admin/AdminHome.tsx(369,21): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/admin/class-dashboard.tsx(269,78): error TS7006: Parameter 'c' implicitly has an 'any' type.
+src/components/admin/class-dashboard.tsx(275,71): error TS7006: Parameter 's' implicitly has an 'any' type.
+src/components/admin/class-dashboard.tsx(282,9): error TS2741: Property 'classNumber' is missing in type '{ id: string; name: string; description: string; subject: string; grade: string; teacher: string; schedule: string; room: string; studentCount: number; students: never[]; createdAt: string; }' but required in type 'Class'.
+src/components/admin/class-dashboard.tsx(295,9): error TS2741: Property 'classNumber' is missing in type '{ id: string; name: string; description: string; subject: string; grade: string; teacher: string; schedule: string; room: string; studentCount: number; students: never[]; createdAt: string; }' but required in type 'Class'.
+src/components/admin/class-dashboard.tsx(592,24): error TS2802: Type 'MapIterator<Class[]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/admin/class-dashboard.tsx(608,16): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/admin/class-dashboard.tsx(742,17): error TS2802: Type 'MapIterator<[string, Class[]]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/admin/class-dashboard.tsx(752,30): error TS7006: Parameter 'classItem' implicitly has an 'any' type.
+src/components/admin/class-dashboard.tsx(824,49): error TS7006: Parameter 'teacher' implicitly has an 'any' type.
+src/components/admin/class-dashboard.tsx(878,48): error TS7006: Parameter 'student' implicitly has an 'any' type.
+src/components/admin/PeriodManagement.tsx(58,24): error TS2802: Type 'MapIterator<SchoolPeriod[]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/admin/PeriodManagement.tsx(59,18): error TS7006: Parameter 'a' implicitly has an 'any' type.
+src/components/admin/PeriodManagement.tsx(59,21): error TS7006: Parameter 'b' implicitly has an 'any' type.
+src/components/admin/PeriodManagement.tsx(105,18): error TS2802: Type 'Set<string | undefined>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/admin/PeriodManagement.tsx(128,16): error TS2802: Type 'MapIterator<[string, SchoolPeriod[]]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/admin/PeriodManagement.tsx(142,30): error TS7006: Parameter 'period' implicitly has an 'any' type.
+src/components/admin/SchoolProductAssignmentEditor.tsx(175,28): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/admin/SchoolProductAssignmentEditor.tsx(332,13): error TS18048: 'selected' is possibly 'undefined'.
+src/components/admin/user-management.tsx(269,7): error TS2448: Block-scoped variable 'genClassId' used before its declaration.
+src/components/admin/user-management.tsx(269,7): error TS2454: Variable 'genClassId' is used before being assigned.
+src/components/admin/user-management.tsx(440,9): error TS2741: Property 'username' is missing in type '{ id: string; name: string; email: string; classNumber: string; phone: string; status: "active"; createdAt: string; lastLogin: string; }' but required in type 'Student'.
+src/components/admin/user-management.tsx(450,9): error TS2741: Property 'username' is missing in type '{ id: string; name: string; email: string; classNumber: string; phone: string; status: "active"; createdAt: string; lastLogin: string; }' but required in type 'Student'.
+src/components/admin/user-management.tsx(721,22): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/ai-content-studio/AiStudioHistory.tsx(178,28): error TS2769: No overload matches this call.
+  Overload 1 of 4, '(value: string | number | Date): Date', gave the following error.
+    Argument of type 'string | undefined' is not assignable to parameter of type 'string | number | Date'.
+      Type 'undefined' is not assignable to type 'string | number | Date'.
+  Overload 2 of 4, '(value: string | number): Date', gave the following error.
+    Argument of type 'string | undefined' is not assignable to parameter of type 'string | number'.
+      Type 'undefined' is not assignable to type 'string | number'.
+src/components/ai-content-studio/SavedContentTree.tsx(178,21): error TS2802: Type 'MapIterator<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/ai-content-studio/SavedContentTree.tsx(231,21): error TS2802: Type 'MapIterator<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/ai-content-studio/SavedContentTree.tsx(274,21): error TS2802: Type 'MapIterator<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/ai-content-studio/SavedContentTree.tsx(338,23): error TS2802: Type 'MapIterator<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/ai-content-studio/SavedContentTree.tsx(350,29): error TS2802: Type 'MapIterator<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/desktop/DesktopDownloadsLibrary.tsx(135,48): error TS2339: Property 'screenProtectionEnabled' does not exist on type 'SchoolOttQuota'.
+src/components/desktop/DesktopDownloadsLibrary.tsx(143,48): error TS2339: Property 'screenProtectionEnabled' does not exist on type 'SchoolOttQuota'.
+src/components/desktop/DesktopDownloadsLibrary.tsx(324,32): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/desktop/student/StudentDashboardOttSection.tsx(30,16): error TS2339: Property 'durationSeconds' does not exist on type 'TeacherOttVideo'.
+src/components/desktop/student/StudentDashboardOttSection.tsx(35,35): error TS2339: Property 'durationSeconds' does not exist on type 'TeacherOttVideo'.
+src/components/desktop/student/StudentDashboardOttSection.tsx(124,52): error TS2339: Property 'classLabel' does not exist on type 'TeacherOttVideo'.
+src/components/desktop/student/StudentDashboardOttSection.tsx(124,80): error TS2339: Property 'classLabel' does not exist on type 'TeacherOttVideo'.
+src/components/desktop/student/StudentDashboardOttSection.tsx(141,40): error TS2339: Property 'id' does not exist on type 'TeacherOttVideo'.
+src/components/desktop/superadmin/SuperAdminPathsMobile.tsx(533,26): error TS2345: Argument of type 'PathTopicFolder | { parentFolderId: null; }' is not assignable to parameter of type 'PathTopicFolder'.
+  Type '{ parentFolderId: null; }' is missing the following properties from type 'PathTopicFolder': _id, productCode, name
+src/components/desktop/superadmin/SuperAdminSchoolWorkspaceDesktop.tsx(104,37): error TS2307: Cannot find module '@/lib/abacus-types' or its corresponding type declarations.
+src/components/desktop/superadmin/SuperAdminSchoolWorkspaceDesktop.tsx(135,8): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/desktop/superadmin/SuperAdminSchoolWorkspaceDesktop.tsx(455,22): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/desktop/teacher/LearningPathItemActionsDialog.tsx(594,41): error TS2339: Property 'screenProtectionEnabled' does not exist on type 'SchoolOttQuota'.
+src/components/desktop/teacher/LearningPathItemActionsDialog.tsx(604,41): error TS2339: Property 'screenProtectionEnabled' does not exist on type 'SchoolOttQuota'.
+src/components/desktop/teacher/LearningPathItemActionsDialog.tsx(614,41): error TS2339: Property 'screenProtectionEnabled' does not exist on type 'SchoolOttQuota'.
+src/components/desktop/teacher/TeacherLearningPathsStreaming.tsx(114,18): error TS2345: Argument of type '{ products: LicensedProductAssignment[]; items: LearningPathContentRow[]; workspace: ProductWorkspace | null; teacherScope: TeacherProductScope | null; } | null' is not assignable to parameter of type '{ products: LicensedProductAssignment[]; items: LearningPathContentRow[]; workspace: ProductWorkspace | null; teacherScope: TeacherProductScope | null; }'.
+  Type 'null' is not assignable to type '{ products: LicensedProductAssignment[]; items: LearningPathContentRow[]; workspace: ProductWorkspace | null; teacherScope: TeacherProductScope | null; }'.
+src/components/eduott/SecureStreamVideo.tsx(29,27): error TS2345: Argument of type 'MouseEvent<HTMLDivElement, MouseEvent>' is not assignable to parameter of type 'MouseEvent<HTMLVideoElement, MouseEvent>'.
+  Type 'HTMLDivElement' is missing the following properties from type 'HTMLVideoElement': disablePictureInPicture, height, onenterpictureinpicture, onleavepictureinpicture, and 58 more.
+src/components/exam/exam-detailed-report.tsx(75,41): error TS2339: Property 'outcomePie' does not exist on type '{ subjectPerformanceBars?: { subject: string; accuracy: number; avgTime: number; }[] | undefined; }'.
+src/components/exam/exam-detailed-report.tsx(80,43): error TS7006: Parameter 's' implicitly has an 'any' type.
+src/components/exam/exam-detailed-report.tsx(80,46): error TS7006: Parameter 'o' implicitly has an 'any' type.
+src/components/exam/exam-detailed-report.tsx(161,30): error TS7006: Parameter 'slice' implicitly has an 'any' type.
+src/components/exam/exam-take-flow.tsx(127,33): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/learning-ecosystem/StudentEcosystemHeader.tsx(83,12): error TS2802: Type 'Set<BadgeId>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/ott/OttWatchFromLink.tsx(138,18): error TS2339: Property 'title' does not exist on type '{ alreadyDownloaded?: boolean | undefined; downloadUrl?: string | undefined; bytes?: number | undefined; }'.
+src/components/ott/OttWatchFromLink.tsx(148,27): error TS2339: Property 'title' does not exist on type '{ alreadyDownloaded?: boolean | undefined; downloadUrl?: string | undefined; bytes?: number | undefined; }'.
+src/components/ott/OttWatchFromLink.tsx(312,41): error TS2339: Property 'screenProtectionEnabled' does not exist on type 'SchoolOttQuota'.
+src/components/ott/OttWatchFromLink.tsx(324,41): error TS2339: Property 'screenProtectionEnabled' does not exist on type 'SchoolOttQuota'.
+src/components/shared/PdfPreviewPanel.tsx(227,11): error TS2353: Object literal may only specify known properties, and 'isEvalSupported' does not exist in type 'URL | ArrayBuffer | TypedArray | DocumentInitParameters'.
+src/components/super-admin/exam-management.tsx(294,43): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/exam-management.tsx(303,24): error TS2802: Type 'Set<ExamSubject>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/exam-management.tsx(391,24): error TS2802: Type 'Set<ExamSubject>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/exam-management.tsx(937,66): error TS2802: Type 'Set<number>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/omr-assessment-management.tsx(234,16): error TS2802: Type 'MapIterator<[string, Product[]]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/omr-assessment-management.tsx(792,10): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/omr-assessment-management.tsx(1384,35): error TS7006: Parameter 'p' implicitly has an 'any' type.
+src/components/super-admin/product-curriculum-panel.tsx(373,16): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/ProductManagement.tsx(520,16): error TS2802: Type 'MapIterator<[string, Product[]]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/ProductManagement.tsx(1256,37): error TS7006: Parameter 'p' implicitly has an 'any' type.
+src/components/super-admin/ProductSubjectPicker.tsx(169,16): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/super-admin-learning-paths.tsx(168,16): error TS2345: Argument of type 'CatalogOrderRow[]' is not assignable to parameter of type 'SetStateAction<LinkRow[]>'.
+  Type 'CatalogOrderRow[]' is not assignable to type 'LinkRow[]'.
+    Type 'CatalogOrderRow' is missing the following properties from type 'LinkRow': _id, fileUrl
+src/components/super-admin/super-admin-learning-paths.tsx(237,32): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/super-admin-learning-paths.tsx(245,16): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/super-admin-ott-studio.tsx(449,16): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/super-admin-ott-studio.tsx(472,16): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/SuperAdminProductPeriods.tsx(283,33): error TS2304: Cannot find name 'extractPlainSubjectName'.
+src/components/super-admin/SuperAdminProductPeriods.tsx(360,23): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/super-admin/SuperAdminProductPeriods.tsx(392,23): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/teacher/TeacherPeriodsPanel.tsx(61,24): error TS2802: Type 'MapIterator<SchoolPeriod[]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/teacher/TeacherPeriodsPanel.tsx(62,18): error TS7006: Parameter 'a' implicitly has an 'any' type.
+src/components/teacher/TeacherPeriodsPanel.tsx(62,21): error TS7006: Parameter 'b' implicitly has an 'any' type.
+src/components/teacher/TeacherPeriodsPanel.tsx(118,12): error TS2802: Type 'MapIterator<[string, SchoolPeriod[]]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/teacher/TeacherPeriodsPanel.tsx(127,24): error TS7006: Parameter 'period' implicitly has an 'any' type.
+src/components/teacher/TeacherPortalHome.tsx(92,17): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/teacher/TeacherPortalHome.tsx(92,42): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/test-analysis.tsx(18,34): error TS2307: Cannot find module '@shared/schema' or its corresponding type declarations.
+src/components/test-analysis.tsx(129,55): error TS7006: Parameter 'subject' implicitly has an 'any' type.
+src/components/test-analysis.tsx(129,64): error TS7006: Parameter 'index' implicitly has an 'any' type.
+src/components/test-analysis.tsx(155,53): error TS7006: Parameter 'topic' implicitly has an 'any' type.
+src/components/test-analysis.tsx(155,60): error TS7006: Parameter 'index' implicitly has an 'any' type.
+src/components/viswam-ott/OttHome.tsx(74,15): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/viswam-ott/OttHome.tsx(83,16): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/components/viswam-ott/OttPremiumPlayer.tsx(213,20): error TS2339: Property 'hasQuiz' does not exist on type 'OttVideo'.
+src/components/viswam-ott/OttPremiumPlayer.tsx(218,20): error TS2339: Property 'hasNotes' does not exist on type 'OttVideo'.
+src/components/viswam-ott/OttPremiumPlayer.tsx(223,20): error TS2339: Property 'hasAttachments' does not exist on type 'OttVideo'.
+src/components/viswam-ott/OttPremiumPlayer.tsx(228,20): error TS2339: Property 'hasDiscussion' does not exist on type 'OttVideo'.
+src/hooks/use-abacus-portal.ts(103,41): error TS2339: Property 'accessSummary' does not exist on type '{ id: string; username: string; name: string; email: string; category: string; level: string; rank: number; role: string; }'.
+src/hooks/use-module-usage-tracker.ts(618,22): error TS2802: Type 'NodeListOf<Element>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/hooks/use-platform-presence.ts(3,10): error TS2305: Module '"@/lib/auth-utils"' has no exported member 'getToken'.
+src/lib/abacus-access.ts(87,14): error TS2802: Type 'MapIterator<[string, Map<string, { level_name: string; Dropdown_names: string; rank: number; }>]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/academic-streams.ts(97,26): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/academic-streams.ts(108,16): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/admin-teachers.ts(60,50): error TS2345: Argument of type '{ code?: string | undefined; name?: string | undefined; structureType?: string | undefined; }[] | undefined' is not assignable to parameter of type 'Product[] | undefined'.
+  Type '{ code?: string | undefined; name?: string | undefined; structureType?: string | undefined; }[]' is not assignable to type 'Product[]'.
+    Type '{ code?: string | undefined; name?: string | undefined; structureType?: string | undefined; }' is not assignable to type 'Product'.
+      Types of property 'code' are incompatible.
+        Type 'string | undefined' is not assignable to type 'string'.
+          Type 'undefined' is not assignable to type 'string'.
+src/lib/ai-content-studio-api.ts(81,3): error TS2300: Duplicate identifier 'createdAt'.
+src/lib/ai-content-studio-api.ts(81,3): error TS2687: All declarations of 'createdAt' must have identical modifiers.
+src/lib/ai-content-studio-api.ts(87,3): error TS2300: Duplicate identifier 'createdAt'.
+src/lib/ai-content-studio-api.ts(87,3): error TS2687: All declarations of 'createdAt' must have identical modifiers.
+src/lib/ai-content-studio-api.ts(87,3): error TS2717: Subsequent property declarations must have the same type.  Property 'createdAt' must be of type 'string | undefined', but here has type 'string'.
+src/lib/app-release.ts(35,5): error TS2717: Subsequent property declarations must have the same type.  Property 'viswamDesktop' must be of type '{ apiBaseUrl?: string | undefined; apiDirectUrl?: string | undefined; isDesktopApp?: boolean | undefined; isLocalApi?: boolean | undefined; appVersion?: string | undefined; setContentProtection?: ((enabled: boolean) => Promise<...>) | undefined; saveTextFile?: ((defaultFilename: string, content: string, mime?: strin...', but here has type '{ appVersion?: string | undefined; isDesktopApp?: boolean | undefined; } | undefined'.
+src/lib/dashboard-banners.ts(199,15): error TS2339: Property 'assigned' does not exist on type 'DashTile'.
+src/lib/dashboard-banners.ts(200,46): error TS2339: Property 'productCode' does not exist on type 'DashTile'.
+src/lib/dashboard-banners.ts(208,51): error TS2339: Property 'productCode' does not exist on type 'DashTile'.
+src/lib/dashboard-banners.ts(308,34): error TS2339: Property 'assigned' does not exist on type 'DashTile'.
+src/lib/dashboard-banners.ts(319,15): error TS2339: Property 'productCode' does not exist on type 'DashTile'.
+src/lib/dashboard-banners.ts(320,39): error TS2339: Property 'productCode' does not exist on type 'DashTile'.
+src/lib/dedupe-exam-results.ts(64,27): error TS2339: Property 'completedAt' does not exist on type '{}'.
+src/lib/desktop-ott-offline.ts(38,5): error TS2717: Subsequent property declarations must have the same type.  Property 'viswamDesktop' must be of type '{ apiBaseUrl?: string | undefined; apiDirectUrl?: string | undefined; isDesktopApp?: boolean | undefined; isLocalApi?: boolean | undefined; appVersion?: string | undefined; setContentProtection?: ((enabled: boolean) => Promise<...>) | undefined; saveTextFile?: ((defaultFilename: string, content: string, mime?: strin...', but here has type '{ isDesktopApp?: boolean | undefined; ottOffline?: { list: (scope?: string | undefined) => Promise<DesktopOfflineOttFile[]>; get: (scope: string, contentId: string) => Promise<...>; ... 5 more ...; onProgress: (callback: (data: OttDownloadProgress) => void) => () => void; } | undefined; } | undefined'.
+src/lib/desktop-ott-offline.ts(62,73): error TS2339: Property 'ottOffline' does not exist on type '{ apiBaseUrl?: string | undefined; apiDirectUrl?: string | undefined; isDesktopApp?: boolean | undefined; isLocalApi?: boolean | undefined; appVersion?: string | undefined; setContentProtection?: ((enabled: boolean) => Promise<...>) | undefined; saveTextFile?: ((defaultFilename: string, content: string, mime?: strin...'.
+src/lib/desktop-ott-offline.ts(95,32): error TS2339: Property 'ottOffline' does not exist on type '{ apiBaseUrl?: string | undefined; apiDirectUrl?: string | undefined; isDesktopApp?: boolean | undefined; isLocalApi?: boolean | undefined; appVersion?: string | undefined; setContentProtection?: ((enabled: boolean) => Promise<...>) | undefined; saveTextFile?: ((defaultFilename: string, content: string, mime?: strin...'.
+src/lib/desktop-ott-offline.ts(103,32): error TS2339: Property 'ottOffline' does not exist on type '{ apiBaseUrl?: string | undefined; apiDirectUrl?: string | undefined; isDesktopApp?: boolean | undefined; isLocalApi?: boolean | undefined; appVersion?: string | undefined; setContentProtection?: ((enabled: boolean) => Promise<...>) | undefined; saveTextFile?: ((defaultFilename: string, content: string, mime?: strin...'.
+src/lib/desktop-ott-offline.ts(115,32): error TS2339: Property 'ottOffline' does not exist on type '{ apiBaseUrl?: string | undefined; apiDirectUrl?: string | undefined; isDesktopApp?: boolean | undefined; isLocalApi?: boolean | undefined; appVersion?: string | undefined; setContentProtection?: ((enabled: boolean) => Promise<...>) | undefined; saveTextFile?: ((defaultFilename: string, content: string, mime?: strin...'.
+src/lib/desktop-ott-offline.ts(122,11): error TS7006: Parameter 'file' implicitly has an 'any' type.
+src/lib/desktop-ott-offline.ts(133,31): error TS2339: Property 'ottOffline' does not exist on type '{ apiBaseUrl?: string | undefined; apiDirectUrl?: string | undefined; isDesktopApp?: boolean | undefined; isLocalApi?: boolean | undefined; appVersion?: string | undefined; setContentProtection?: ((enabled: boolean) => Promise<...>) | undefined; saveTextFile?: ((defaultFilename: string, content: string, mime?: strin...'.
+src/lib/desktop-ott-offline.ts(141,32): error TS2339: Property 'ottOffline' does not exist on type '{ apiBaseUrl?: string | undefined; apiDirectUrl?: string | undefined; isDesktopApp?: boolean | undefined; isLocalApi?: boolean | undefined; appVersion?: string | undefined; setContentProtection?: ((enabled: boolean) => Promise<...>) | undefined; saveTextFile?: ((defaultFilename: string, content: string, mime?: strin...'.
+src/lib/desktop-ott-offline.ts(148,32): error TS2339: Property 'ottOffline' does not exist on type '{ apiBaseUrl?: string | undefined; apiDirectUrl?: string | undefined; isDesktopApp?: boolean | undefined; isLocalApi?: boolean | undefined; appVersion?: string | undefined; setContentProtection?: ((enabled: boolean) => Promise<...>) | undefined; saveTextFile?: ((defaultFilename: string, content: string, mime?: strin...'.
+src/lib/desktop-ott-offline.ts(163,42): error TS2339: Property 'ottOffline' does not exist on type '{ apiBaseUrl?: string | undefined; apiDirectUrl?: string | undefined; isDesktopApp?: boolean | undefined; isLocalApi?: boolean | undefined; appVersion?: string | undefined; setContentProtection?: ((enabled: boolean) => Promise<...>) | undefined; saveTextFile?: ((defaultFilename: string, content: string, mime?: strin...'.
+src/lib/desktop-ott-offline.ts(172,32): error TS2339: Property 'ottOffline' does not exist on type '{ apiBaseUrl?: string | undefined; apiDirectUrl?: string | undefined; isDesktopApp?: boolean | undefined; isLocalApi?: boolean | undefined; appVersion?: string | undefined; setContentProtection?: ((enabled: boolean) => Promise<...>) | undefined; saveTextFile?: ((defaultFilename: string, content: string, mime?: strin...'.
+src/lib/desktop/recent-path-videos.ts(63,5): error TS2322: Type '{ id: string; title: string | undefined; subjectName: string | undefined; productCode: string | undefined; }[]' is not assignable to type 'Omit<DashVideo, "onPress">[]'.
+  Type '{ id: string; title: string | undefined; subjectName: string | undefined; productCode: string | undefined; }' is not assignable to type 'Omit<DashVideo, "onPress">'.
+    Types of property 'title' are incompatible.
+      Type 'string | undefined' is not assignable to type 'string'.
+        Type 'undefined' is not assignable to type 'string'.
+src/lib/exam-classes.ts(51,14): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/gamification/compute-profile.ts(109,25): error TS2802: Type 'Set<BadgeId>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/licensed-class-scope.ts(143,13): error TS7022: 'parentId' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.
+src/lib/media-url.ts(34,34): error TS7006: Parameter 'h' implicitly has an 'any' type.
+src/lib/omr-api.ts(535,9): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/omr-browse-folders.ts(69,14): error TS2802: Type 'MapIterator<[string, { classes: Set<string>; count: number; }]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/omr-browse-folders.ts(85,14): error TS2802: Type 'MapIterator<[string, number]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/omr-browse-folders.ts(117,14): error TS2802: Type 'MapIterator<[string, { classes: Set<string>; count: number; }]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/omr-browse-folders.ts(137,14): error TS2802: Type 'MapIterator<[string, number]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/omr-browse-folders.ts(216,14): error TS2802: Type 'MapIterator<OmrTestReportGroup & { subjectSet: Set<string>; }>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/omr-browse-folders.ts(246,14): error TS2802: Type 'MapIterator<[string, { reportCount: number; papers: Set<string>; streams: Set<string>; }]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/omr-browse-folders.ts(321,14): error TS2802: Type 'MapIterator<[string, { reportCount: number; papers: Set<string>; programs: Set<string>; }]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/omr-browse-folders.ts(398,14): error TS2802: Type 'MapIterator<[string, ClassBucket]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/omr-browse-folders.ts(496,14): error TS2802: Type 'MapIterator<[string, ClassBucket]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/ott/catalog.ts(144,31): error TS2802: Type 'MapIterator<[string, OttVideo[]]>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/ott/catalog.ts(149,3): error TS2322: Type '({ id: string; title: string; subtitle: string; videos: OttVideo[]; } | { id: string; title: string; videos: any[]; subtitle?: undefined; })[]' is not assignable to type 'OttContentSection[]'.
+  Type '{ id: string; title: string; subtitle: string; videos: OttVideo[]; } | { id: string; title: string; videos: any[]; subtitle?: undefined; }' is not assignable to type 'OttContentSection'.
+    Type '{ id: string; title: string; subtitle: string; videos: OttVideo[]; }' is not assignable to type 'OttContentSection'.
+      Types of property 'id' are incompatible.
+        Type 'string' is not assignable to type 'OttCategoryId'.
+src/lib/paths-browse-scope.ts(84,11): error TS7022: 'parentId' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.
+src/lib/paths-browse-scope.ts(134,21): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/paths-browse-scope.ts(270,26): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/product-access.ts(107,8): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/product-catalog-match.ts(170,21): error TS2802: Type 'MapIterator<T>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/product-catalog-match.ts(185,14): error TS2802: Type 'MapIterator<T>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/product-catalog-match.ts(208,14): error TS2802: Type 'MapIterator<T>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/products.ts(57,14): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/products.ts(123,32): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/products.ts(344,8): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/products.ts(792,39): error TS2322: Type '{ productCode: string; productName: string; structureType: string; posterUrl: string | undefined; updatedAt: string | undefined; slots: TeacherProductSlot[]; }[]' is not assignable to type '{ productCode: string; productName: string; structureType: "level_based" | "class_based"; posterUrl?: string | undefined; updatedAt?: string | undefined; sortOrder?: number | undefined; slots: TeacherProductSlot[]; }[]'.
+  Type '{ productCode: string; productName: string; structureType: string; posterUrl: string | undefined; updatedAt: string | undefined; slots: TeacherProductSlot[]; }' is not assignable to type '{ productCode: string; productName: string; structureType: "level_based" | "class_based"; posterUrl?: string | undefined; updatedAt?: string | undefined; sortOrder?: number | undefined; slots: TeacherProductSlot[]; }'.
+    Types of property 'structureType' are incompatible.
+      Type 'string' is not assignable to type '"level_based" | "class_based"'.
+src/lib/subject-names.ts(131,21): error TS2802: Type 'Iterable<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/subject-names.ts(138,14): error TS2802: Type 'MapIterator<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/subject-names.ts(177,21): error TS2802: Type 'MapIterator<T>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/subject-names.ts(186,14): error TS2802: Type 'MapIterator<T>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/super-admin/abacus-ott-slots.ts(15,14): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/super-admin/paths-folder-tree.ts(188,38): error TS2345: Argument of type 'PathFolderRef[]' is not assignable to parameter of type 'PathTopicFolder[]'.
+  Type 'PathFolderRef' is not assignable to type 'PathTopicFolder'.
+    Types of property 'name' are incompatible.
+      Type 'string | undefined' is not assignable to type 'string'.
+        Type 'undefined' is not assignable to type 'string'.
+src/lib/super-admin/subject-slots.ts(51,16): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/teacher-api.ts(385,14): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/teacher-api.ts(408,47): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/teacher-product-labels.ts(18,8): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/video-chapter-schedule.ts(37,14): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/video-chapter-schedule.ts(137,26): error TS2802: Type 'Set<string>' can only be iterated through when using the '--downlevelIteration' flag or with a '--target' of 'es2015' or higher.
+src/lib/video-chapter-schedule.ts(221,20): error TS2345: Argument of type '(a: { createdAt?: string | undefined; date?: string | undefined; }, b: { createdAt?: string | undefined; date?: string | undefined; }) => number' is not assignable to parameter of type '(a: { type?: string | undefined; chapter?: string | undefined; subject?: string | { _id?: string | undefined; id?: string | undefined; } | undefined; subjectId?: string | undefined; _id?: string | undefined; id?: string | undefined; }, b: { ...; }) => number'.
+  Types of parameters 'a' and 'a' are incompatible.
+    Type '{ type?: string | undefined; chapter?: string | undefined; subject?: string | { _id?: string | undefined; id?: string | undefined; } | undefined; subjectId?: string | undefined; _id?: string | undefined; id?: string | undefined; }' has no properties in common with type '{ createdAt?: string | undefined; date?: string | undefined; }'.
+src/lib/video-chapter-schedule.ts(233,62): error TS2345: Argument of type '{ type?: string | undefined; chapter?: string | undefined; subject?: unknown; subjectId?: string | undefined; }' is not assignable to parameter of type '{ subject?: string | { _id?: string | undefined; id?: string | undefined; } | undefined; subjectId?: string | undefined; }'.
+  Types of property 'subject' are incompatible.
+    Type 'unknown' is not assignable to type 'string | { _id?: string | undefined; id?: string | undefined; } | undefined'.
+src/lib/video-chapter-schedule.ts(241,31): error TS2345: Argument of type '{ type?: string | undefined; chapter?: string | undefined; subject?: unknown; subjectId?: string | undefined; }[]' is not assignable to parameter of type '{ _id?: string | undefined; id?: string | undefined; }[]'.
+  Type '{ type?: string | undefined; chapter?: string | undefined; subject?: unknown; subjectId?: string | undefined; }' has no properties in common with type '{ _id?: string | undefined; id?: string | undefined; }'.
+src/pages/dashboard.tsx(629,22): error TS1355: A 'const' assertions can only be applied to references to enum members, or string, number, boolean, array, or object literals.
+src/pages/practice-tests.tsx(29,58): error TS2307: Cannot find module '@shared/schema' or its corresponding type declarations.
+src/pages/practice-tests.tsx(222,42): error TS7006: Parameter 'option' implicitly has an 'any' type.
+src/pages/practice-tests.tsx(222,50): error TS7006: Parameter 'index' implicitly has an 'any' type.
+src/pages/teacher/period-detail.tsx(145,10): error TS2741: Property 'readOnly' is missing in type '{ period: SchoolPeriod; doneSet: Set<string>; busyId: string | null; onOpenOttVideo: (item: LearningPathItem) => void; onToggleItem: (p: SchoolPeriod, contentId: string, completed: boolean) => Promise<...>; onMarkPeriod: () => undefined; onRestudy: () => undefined; }' but required in type '{ period: SchoolPeriod; doneSet: Set<string>; readOnly: boolean; busyId: string | null; onOpenOttVideo?: ((item: LearningPathItem) => void) | undefined; onToggleItem: (period: SchoolPeriod, contentId: string, completed: boolean) => void; onMarkPeriod: () => void; onRestudy: () => void; }'.
+src/tv/lib/tv-ott.ts(124,14): error TS2339: Property 'title' does not exist on type '{ alreadyDownloaded?: boolean | undefined; downloadUrl?: string | undefined; bytes?: number | undefined; }'.

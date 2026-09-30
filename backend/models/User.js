@@ -203,7 +203,19 @@ const userSchema = new mongoose.Schema({
     ],
     default: [],
   },
-  /** Book product this student is enrolled under (matches class license) */
+  /** Per-student product, class/level and subject/category access. */
+  studentProductAssignments: {
+    type: [{
+      productCode: { type: String, uppercase: true, trim: true, required: true },
+      classLicenses: [{
+        classNumber: { type: String, trim: true, required: true },
+        subjects: { type: [String], default: [] },
+      }],
+    }],
+    // Missing means a legacy single-product enrollment; [] explicitly revokes access.
+    default: undefined,
+  },
+  /** Legacy enrollment product; used only until explicit student assignments are saved. */
   licensedProductCode: {
     type: String,
     uppercase: true,

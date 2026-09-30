@@ -45,6 +45,8 @@ export type SchoolClassRow = {
 };
 
 export type SchoolStudent = {
+  studentProductAssignments?: StudentProductAssignment[];
+  licensedProductCode?: string;
   id: string;
   fullName?: string;
   name?: string;
@@ -53,6 +55,11 @@ export type SchoolStudent = {
   classNumber?: string;
   phone?: string;
   isActive?: boolean;
+};
+
+export type StudentProductAssignment = {
+  productCode: string;
+  classLicenses: { classNumber: string; subjects: string[] }[];
 };
 
 export type SchoolProductAssignment = {
@@ -143,6 +150,7 @@ export async function createSchoolStudent(
     section?: string;
     phone?: string;
     productCode: string;
+    productAssignments?: StudentProductAssignment[];
     abacusEnabled?: boolean;
     category?: string;
     level?: string;
@@ -235,6 +243,7 @@ export async function updateSchoolStudent(
   schoolAdminId: string,
   studentId: string,
   payload: {
+    productAssignments?: StudentProductAssignment[];
     fullName: string;
     classNumber?: string;
     phone?: string;

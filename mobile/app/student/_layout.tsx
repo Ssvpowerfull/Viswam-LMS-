@@ -117,6 +117,16 @@ export default function StudentLayout() {
         }}
       />
       <Tabs.Screen
+        name="downloads"
+        options={{
+          title: 'Downloads',
+          tabBarLabel: 'Downloads',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'download' : 'download-outline'} size={20} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="profile"
         options={{
           title: 'Account',

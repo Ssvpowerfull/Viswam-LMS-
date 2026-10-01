@@ -1,6 +1,6 @@
 import { getStudentProductAssignments, studentContentMatchesAssignments } from '../services/studentAssignments.js';
 import { listPathTopicFolders } from '../services/pathTopicFolderService.js';
-import { parseClassNumberFromLabel, folderNameMatchesSubjectKeys } from './licensedPathScope.js';
+import { folderScopeClassLabels, folderNameMatchesSubjectKeys } from './licensedPathScope.js';
 import { subjectGroupKey } from './resolveSubjectContentIds.js';
 import { productCodesMatchCatalog } from './productCatalogMatch.js';
 
@@ -21,7 +21,7 @@ export function studentCanAccessContentRow(row, assignments, folders = []) {
   }
   const productCode = row.productCode || row.subject?.productCode || chain.find((f) => f.productCode)?.productCode;
   if (!productCode || chain.some((f) => f.productCode && !productCodesMatchCatalog(productCode, f.productCode))) return false;
-  const classNumbers = [...new Set(chain.map((f) => parseClassNumberFromLabel(f.name)).filter(Boolean))];
+  const classNumbers = [...new Set(folderScopeClassLabels([...chain].reverse()).map((label) => label.classNumber))];
   if (classNumbers.length > 1) return false;
   const classNumber = classNumbers[0] || row.classNumber || row.subject?.classNumber;
   return assignments.some((a) => productCodesMatchCatalog(a.productCode, productCode) &&

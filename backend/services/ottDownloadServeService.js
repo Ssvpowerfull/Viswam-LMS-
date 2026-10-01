@@ -396,7 +396,11 @@ export async function serveAdminOttDownload(adminId, contentId, res) {
 }
 
 export async function serveStudentOttDownload(userId, contentId, res) {
-  const content = await Content.findById(contentId).lean();
+  // Match requestDownload: subject-based student assignments need the name,
+  // class and product here too, not just an unpopulated subject ObjectId.
+  const content = await Content.findById(contentId)
+    .populate('subject', 'name classNumber productCode')
+    .lean();
   if (!content) throw Object.assign(new Error('Video not found'), { status: 404 });
   const mapped = mapContentMediaUrls(content);
   await assertStudentServeAccess(userId, content, mapped);

@@ -3,7 +3,7 @@ import type { DashboardBootstrapPayload } from "@/lib/dashboard-bootstrap";
 import {
   filterLearningPathsToLicensedScope,
   licensedClassNumbersForProductScope,
-  parseClassNumberFromLabel,
+  folderScopeClassLabels,
 } from "@/lib/licensed-class-scope";
 import { normalizePathTopicFolderId } from "@/lib/path-folder-id";
 import type { TeacherProductScope } from "@/lib/teacher-api";
@@ -81,7 +81,7 @@ function folderChain<T extends { _id: string; name?: string; parentFolderId?: st
     if (seen.has(id)) break;
     seen.add(id);
     chain.unshift(current);
-    const parentId = current.parentFolderId ? String(current.parentFolderId) : "";
+    const parentId: string = current.parentFolderId ? String(current.parentFolderId) : "";
     current = parentId ? folderById.get(parentId) : undefined;
   }
   return chain;
@@ -94,9 +94,7 @@ function folderChainMatchesLicensedClasses<
   if (!licensed.size) return false;
   let sawAllowed = false;
   let sawDisallowed = false;
-  for (const node of chain) {
-    const cn = parseClassNumberFromLabel(node.name);
-    if (!cn) continue;
+  for (const { classNumber: cn } of folderScopeClassLabels(chain)) {
     if (licensed.has(cn)) sawAllowed = true;
     else sawDisallowed = true;
   }

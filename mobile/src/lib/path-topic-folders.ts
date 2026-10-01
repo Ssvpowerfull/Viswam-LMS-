@@ -14,23 +14,32 @@ export type LicensedPathTopicFolder = {
   sortOrder?: number;
 };
 
-/** Read-only path folder tree for My Programs browse (admin / teacher / student). */
+async function requestLicensedPathTopicFolders(
+  role: 'admin' | 'teacher' | 'student',
+  productCode?: string,
+): Promise<LicensedPathTopicFolder[]> {
+  const q = productCode ? `?productCode=${encodeURIComponent(productCode)}` : '';
+  const res = await apiFetch(`/api/${role}/path-topic-folders${q}`);
+  if (!res.ok || (res.data as { success?: boolean } | null)?.success === false) {
+    throw new Error('Unable to load program folders. Please try again.');
+  }
+  return unwrapApiRows<LicensedPathTopicFolder>(res.data).map((folder) => ({
+    ...folder,
+    _id: String(folder._id || '').trim(),
+    productCode: String(folder.productCode || '').trim(),
+    parentFolderId: folder.parentFolderId
+      ? normalizePathTopicFolderId(folder.parentFolderId) || null
+      : null,
+  }));
+}
+
+/** Legacy callers can fall back to their content list when folder loading fails. */
 export async function fetchLicensedPathTopicFolders(
   role: 'admin' | 'teacher' | 'student',
   productCode?: string,
 ): Promise<LicensedPathTopicFolder[]> {
   try {
-    const q = productCode ? `?productCode=${encodeURIComponent(productCode)}` : '';
-    const res = await apiFetch(`/api/${role}/path-topic-folders${q}`);
-    if (!res.ok) return [];
-    return unwrapApiRows<LicensedPathTopicFolder>(res.data).map((folder) => ({
-      ...folder,
-      _id: String(folder._id || '').trim(),
-      productCode: String(folder.productCode || '').trim(),
-      parentFolderId: folder.parentFolderId
-        ? normalizePathTopicFolderId(folder.parentFolderId) || null
-        : null,
-    }));
+    return await requestLicensedPathTopicFolders(role, productCode);
   } catch {
     return [];
   }
@@ -51,12 +60,10 @@ function fetchFoldersCoalesced(
 ): Promise<LicensedPathTopicFolder[]> {
   const pending = foldersInflight.get(role);
   if (pending) return pending;
-  const request = fetchLicensedPathTopicFolders(role)
+  const request = requestLicensedPathTopicFolders(role)
     .then((rows) => {
-      if (rows.length) {
-        persistLicensedPathTopicFolders(role, rows);
-        foldersFetchedAt.set(role, Date.now());
-      }
+      persistLicensedPathTopicFolders(role, rows);
+      foldersFetchedAt.set(role, Date.now());
       return rows;
     })
     .finally(() => {
@@ -66,19 +73,16 @@ function fetchFoldersCoalesced(
   return request;
 }
 
-/** Cached load - returns warm folders instantly, refreshes in background when stale. */
+/** Reuse fresh folders; return the refreshed tree to the caller when stale. */
 export async function loadLicensedPathTopicFolders(
   role: 'admin' | 'teacher' | 'student',
   opts?: { refresh?: boolean },
 ): Promise<LicensedPathTopicFolder[]> {
   if (!opts?.refresh) {
     const warm = peekLicensedPathTopicFolders(role) ?? (await hydrateLicensedPathTopicFolders(role));
-    if (warm?.length) {
+    if (warm) {
       const fetchedAt = foldersFetchedAt.get(role) || 0;
-      if (Date.now() - fetchedAt > FOLDERS_NETWORK_TTL_MS) {
-        void fetchFoldersCoalesced(role);
-      }
-      return warm;
+      if (Date.now() - fetchedAt <= FOLDERS_NETWORK_TTL_MS) return warm;
     }
   }
 

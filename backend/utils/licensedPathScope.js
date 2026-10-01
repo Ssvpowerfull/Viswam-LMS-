@@ -26,14 +26,24 @@ export function parseClassNumberFromLabel(label) {
   return null;
 }
 
+/** Explicit program levels take precedence over school-grade labels below them. */
+export function folderScopeClassLabels(chain) {
+  const labels = chain.flatMap((node, index) => {
+    const classNumber = parseClassNumberFromLabel(node.name);
+    if (!classNumber) return [];
+    const isLevel = /^level\s*[:\-]?\s*\d+/i.test(String(node.name || '').trim());
+    return [{ index, classNumber, isLevel }];
+  });
+  const levels = labels.filter((label) => label.isLevel);
+  return labels[0]?.isLevel ? levels : labels;
+}
+
 /** True when folder ancestry matches licensed classes (unambiguous untagged folders allowed). */
 export function folderChainMatchesLicensedClasses(chain, licensed) {
   if (!licensed?.size) return false;
   let sawAllowed = false;
   let sawDisallowed = false;
-  for (const node of chain) {
-    const cn = parseClassNumberFromLabel(node.name);
-    if (!cn) continue;
+  for (const { classNumber: cn } of folderScopeClassLabels(chain)) {
     if (licensed.has(cn)) sawAllowed = true;
     else sawDisallowed = true;
   }
@@ -157,9 +167,8 @@ export function folderNameMatchesSubjectKeys(name, keys) {
 
 /** First chain node whose class label is licensed (subject folders live below it). */
 function licensedClassPositionInChain(chain, licensed) {
-  for (let i = 0; i < chain.length; i += 1) {
-    const cn = parseClassNumberFromLabel(chain[i].name);
-    if (cn && licensed.has(cn)) return { index: i, classNumber: cn };
+  for (const { index, classNumber } of folderScopeClassLabels(chain)) {
+    if (licensed.has(classNumber)) return { index, classNumber };
   }
   return null;
 }

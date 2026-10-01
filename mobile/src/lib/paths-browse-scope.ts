@@ -5,7 +5,7 @@ import type { TeacherProductScope } from '@/src/lib/teacher-api';
 import {
   filterLearningPathsToLicensedScope,
   licensedClassNumbersForProductScope,
-  parseClassNumberFromLabel,
+  folderScopeClassLabels,
 } from '@/src/lib/licensed-class-scope';
 
 /** Student My Programs - one slot per licensed product for the assigned class. */
@@ -81,7 +81,7 @@ function folderChain<T extends { _id: string; name?: string; parentFolderId?: st
     if (seen.has(id)) break;
     seen.add(id);
     chain.unshift(current);
-    const parentId = current.parentFolderId ? String(current.parentFolderId) : '';
+    const parentId: string = current.parentFolderId ? String(current.parentFolderId) : '';
     current = parentId ? folderById.get(parentId) : undefined;
   }
   return chain;
@@ -184,9 +184,8 @@ function licensedClassPositionInChain<T extends { name?: string }>(
   chain: T[],
   licensed: Set<string>,
 ): { index: number; classNumber: string } | null {
-  for (let i = 0; i < chain.length; i += 1) {
-    const cn = parseClassNumberFromLabel(chain[i].name);
-    if (cn && licensed.has(cn)) return { index: i, classNumber: cn };
+  for (const { index, classNumber } of folderScopeClassLabels(chain)) {
+    if (licensed.has(classNumber)) return { index, classNumber };
   }
   return null;
 }
@@ -197,9 +196,7 @@ function folderChainMatchesLicensedClassesFromChain<
   if (!licensed.size) return false;
   let sawAllowed = false;
   let sawDisallowed = false;
-  for (const node of chain) {
-    const cn = parseClassNumberFromLabel(node.name);
-    if (!cn) continue;
+  for (const { classNumber: cn } of folderScopeClassLabels(chain)) {
     if (licensed.has(cn)) sawAllowed = true;
     else sawDisallowed = true;
   }

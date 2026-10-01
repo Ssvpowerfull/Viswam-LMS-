@@ -40,6 +40,18 @@ export function parseClassNumberFromLabel(label?: string | null): string | null 
   return null;
 }
 
+/** Explicit program levels take precedence over school-grade labels below them. */
+export function folderScopeClassLabels(chain: Array<{ name?: string | null }>) {
+  const labels = chain.flatMap((node, index) => {
+    const classNumber = parseClassNumberFromLabel(node.name);
+    if (!classNumber) return [];
+    const isLevel = /^level\s*[:\-]?\s*\d+/i.test(String(node.name || '').trim());
+    return [{ index, classNumber, isLevel }];
+  });
+  const levels = labels.filter((label) => label.isLevel);
+  return labels[0]?.isLevel ? levels : labels;
+}
+
 export function licensedClassNumbersForProductScope(
   scope: TeacherProductScope | null,
   productCode: string,
@@ -140,16 +152,14 @@ export function filterPathFoldersToLicensedScope<
       if (seen.has(id)) break;
       seen.add(id);
       chain.unshift(current);
-      const parentId = current.parentFolderId ? String(current.parentFolderId) : '';
+      const parentId: string = current.parentFolderId ? String(current.parentFolderId) : '';
       current = parentId ? folderById.get(parentId) : undefined;
     }
 
     if (!licensed.size) return false;
     let sawAllowed = false;
     let sawDisallowed = false;
-    for (const node of chain) {
-      const cn = parseClassNumberFromLabel(node.name);
-      if (!cn) continue;
+    for (const { classNumber: cn } of folderScopeClassLabels(chain)) {
       if (licensed.has(cn)) sawAllowed = true;
       else sawDisallowed = true;
     }

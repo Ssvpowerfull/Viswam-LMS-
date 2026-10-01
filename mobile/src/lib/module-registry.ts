@@ -55,7 +55,7 @@ export const LMS_MODULES: LmsModule[] = [
   {
     id: 'edu-ott',
     name: 'Vishwam OTT',
-    routes: ['/edu-ott', '/student/ott', '/teacher/ott', '/admin/ott', '/student/watch', '/tv/ott', '/teacher/downloads', '/admin/downloads'],
+    routes: ['/edu-ott', '/student/ott', '/teacher/ott', '/admin/ott', '/student/watch', '/student/downloads', '/tv/ott', '/teacher/downloads', '/admin/downloads'],
   },
   {
     id: 'daily-dose',

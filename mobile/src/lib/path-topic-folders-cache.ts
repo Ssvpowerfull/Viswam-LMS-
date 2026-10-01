@@ -11,7 +11,7 @@ function cacheKey(role: FolderRole): string {
 
 export function peekLicensedPathTopicFolders(role: FolderRole): LicensedPathTopicFolder[] | null {
   const rows = memoryByRole.get(role);
-  return rows?.length ? rows : null;
+  return rows ?? null;
 }
 
 export async function hydrateLicensedPathTopicFolders(
@@ -21,7 +21,7 @@ export async function hydrateLicensedPathTopicFolders(
   if (warm) return warm;
 
   const persisted = await readScreenCache<LicensedPathTopicFolder[]>(cacheKey(role));
-  if (!persisted?.length) return null;
+  if (!persisted) return null;
   memoryByRole.set(role, persisted);
   return persisted;
 }
@@ -30,7 +30,6 @@ export function persistLicensedPathTopicFolders(
   role: FolderRole,
   rows: LicensedPathTopicFolder[],
 ): void {
-  if (!rows.length) return;
   memoryByRole.set(role, rows);
   void writeScreenCache(cacheKey(role), rows);
 }

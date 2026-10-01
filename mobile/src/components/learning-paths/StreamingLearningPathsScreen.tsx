@@ -536,6 +536,8 @@ export function StreamingLearningPathsScreen({
   const hasWarmCatalog = Boolean(cachedCatalog?.products.length || cachedCatalog?.items.length);
 
   const [loading, setLoading] = useState(!hasWarmCatalog);
+  const [pathsLoadError, setPathsLoadError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [products, setProducts] = useState<AdminProductAssignment[]>(() => cachedCatalog?.products ?? []);
   const [items, setItems] = useState<AdminLearningPathRow[]>(() => cachedCatalog?.items ?? []);
   const [licensedScope, setLicensedScope] = useState<TeacherProductScope | null>(
@@ -603,6 +605,8 @@ export function StreamingLearningPathsScreen({
       if (showFolderSpinner) setPathFoldersLoading(true);
 
       const forceNetwork = opts?.force === true;
+      setPathsLoadError(null);
+      if (forceNetwork) setRefreshing(true);
       try {
         const [catalog, folders] = await Promise.all([
           loadStreamingLearningPathCatalog(audience, {
@@ -618,7 +622,10 @@ export function StreamingLearningPathsScreen({
         setLicensedScope(catalog.licensedScope);
         if (role) setAllPathFolders(folders);
         markCatalogFresh();
+      } catch {
+        setPathsLoadError('Unable to load your programs. Check your connection and try again.');
       } finally {
+        setRefreshing(false);
         if (showFolderSpinner) setPathFoldersLoading(false);
         setLoading(false);
       }
@@ -627,6 +634,7 @@ export function StreamingLearningPathsScreen({
   );
 
   const load = useCallback(async () => {
+    setPathsLoadError(null);
     const role = pathsFolderRole(audience);
     const warmPeek = peekStreamingLearningPathCatalog(audience);
     const hasPeekProducts = Boolean(warmPeek?.products.length);
@@ -675,14 +683,6 @@ export function StreamingLearningPathsScreen({
       });
     }
 
-    // Only skip network when warm cache already has products plus content or folders.
-    if (hasCompleteWarmCatalog && catalogIsFresh()) {
-      initialLoadDoneRef.current = true;
-      setPathFoldersLoading(false);
-      setLoading(false);
-      return;
-    }
-
     // Desktop parity: paint product tiles as soon as bootstrap/products resolve.
     void fetchStreamingLearningPathProducts(audience, includeAbacusRef.current)
       .then((prods) => {
@@ -706,11 +706,14 @@ export function StreamingLearningPathsScreen({
           setLicensedScope(catalog.licensedScope);
           if (role) setAllPathFolders(folders);
           markCatalogFresh();
+          initialLoadDoneRef.current = true;
+        })
+        .catch(() => {
+          setPathsLoadError('Unable to load your programs. Check your connection and try again.');
         })
         .finally(() => {
           setPathFoldersLoading(false);
           setLoading(false);
-          initialLoadDoneRef.current = true;
         });
 
     if (hasPeekCatalog || hasPeekFolders) {
@@ -942,7 +945,7 @@ export function StreamingLearningPathsScreen({
     [selectedProduct, selectedUsesFolderTree],
   );
 
-  const foldersPending = pathFoldersLoading && allPathFolders.length === 0;
+  const foldersPending = (loading || pathFoldersLoading) && productPathFolders.length === 0;
 
   const currentPathFolder = useMemo(
     () => folderById(productPathFolders, currentFolderId),
@@ -1382,6 +1385,23 @@ export function StreamingLearningPathsScreen({
     />
   );
 
+  if (pathsLoadError) {
+    return (
+      <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
+        {selectedProduct ? renderBack('Programs', goProducts) : null}
+        <View style={styles.header}>
+          <Text style={[styles.pageTitle, themeStyles.pageTitle]}>
+            {selectedProduct?.label || MY_CLASSES_LABEL}
+          </Text>
+          <Text style={[styles.pageSub, themeStyles.pageSub]}>{pathsLoadError}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void refreshPathsData({ force: true })}>
+            <Text style={[styles.backText, themeStyles.backText]}>Try again</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   // Desktop parity: only block when we have nothing to show yet.
   const awaitingInitialData = loading && products.length === 0 && items.length === 0;
   if (awaitingInitialData) {
@@ -1593,6 +1613,8 @@ export function StreamingLearningPathsScreen({
         ) : (
           <FlatList
             data={folderChildGroups}
+            refreshing={refreshing}
+            onRefresh={() => void refreshPathsData({ force: true })}
             keyExtractor={(item) => item.key}
             contentContainerStyle={styles.list}
             ListFooterComponent={
@@ -1675,6 +1697,8 @@ export function StreamingLearningPathsScreen({
         </View>
         <FlatList
           data={folderChildGroups}
+          refreshing={refreshing}
+          onRefresh={() => void refreshPathsData({ force: true })}
           keyExtractor={(item) => item.key}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
@@ -1726,13 +1750,15 @@ export function StreamingLearningPathsScreen({
         {renderBack('Programs', goProducts)}
         <View style={styles.header}>
           <Text style={[styles.pageTitle, themeStyles.pageTitle]}>{selectedProduct.label}</Text>
-          <Text style={[styles.pageSub, themeStyles.pageSub]}>No folders for this program yet</Text>
+          <Text style={[styles.pageSub, themeStyles.pageSub]}>No content available yet</Text>
         </View>
         <View style={styles.list}>
           <Text style={[styles.empty, themeStyles.empty]}>
-            No folders for this program yet. Ask your admin to set up folders in Super Admin →
-            Paths. Use class labels in folder names (e.g. Class 6 → Topic 1).
+            No content is available for your assignment yet. Refresh to check for new videos.
           </Text>
+          <Pressable accessibilityRole="button" disabled={refreshing} onPress={() => void refreshPathsData({ force: true })}>
+            <Text style={[styles.backText, themeStyles.backText]}>{refreshing ? 'Refreshing…' : 'Refresh'}</Text>
+          </Pressable>
         </View>
         {previewModal}
       </SafeAreaView>
@@ -1784,6 +1810,8 @@ export function StreamingLearningPathsScreen({
     <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
       <FlatList
         data={productGroups}
+        refreshing={refreshing}
+        onRefresh={() => void refreshPathsData({ force: true })}
         keyExtractor={(g) => g.code}
         contentContainerStyle={styles.list}
         {...LIST_PERF}

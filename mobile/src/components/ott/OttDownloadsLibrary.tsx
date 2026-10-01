@@ -40,6 +40,7 @@ import {
   resolveOttOfflineScope,
 } from '@/src/lib/ott-offline-scope';
 import { fetchOttQuota, type OttAudience } from '@/src/lib/ott-api';
+import { openPathsBrowse } from '@/src/lib/paths-navigation';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
@@ -50,7 +51,7 @@ import { useDeviceFormFactor } from '@/src/hooks/useDeviceFormFactor';
 import { useTabBarBottomInset } from '@/src/navigation/useRoleTabBarOptions';
 
 type Props = {
-  audience: Extract<OttAudience, 'admin' | 'teacher'>;
+  audience: OttAudience;
 };
 
 function formatDownloadedAt(iso: string): string {
@@ -85,7 +86,7 @@ function sortDownloads(files: OfflineOttFile[], sortBy: DownloadsSortKey): Offli
   return rows;
 }
 
-/** Offline-only library - no API calls; works without internet. */
+/** Local downloads library; refreshes playback policy when online. */
 export function OttDownloadsLibrary({ audience }: Props) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -456,7 +457,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
   }, [closePlayback, exitSelectMode, filtered, loadLocal, offlineScope, playing, selectedIds]);
 
   const goBrowseOtt = () => {
-    router.push(audience === 'admin' ? '/admin/learning-paths' : '/teacher/learning-paths');
+    openPathsBrowse(router, audience);
   };
 
   const listBottomPad = tabBarBottomInset + (isTv ? 32 : 24);
@@ -792,7 +793,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
               </Text>
               {online !== false ? (
                 <Pressable style={themed.browseBtn} onPress={goBrowseOtt}>
-                  <Text style={themed.browseBtnText}>Browse classes</Text>
+                  <Text style={themed.browseBtnText}>Browse programs</Text>
                 </Pressable>
               ) : null}
             </View>

@@ -222,7 +222,7 @@ export function StreamingAccountScreen({
             {omrScannerHref ? (
               <AccountMenuRow
                 icon="scan-outline"
-                label="OMR Scanner"
+                label="OMR & Student List"
                 subtitle="Scan answer sheets for your classes"
                 onPress={() => router.push(withFromAccount(omrScannerHref) as Href)}
               />

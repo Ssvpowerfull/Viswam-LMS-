@@ -1,0 +1,126 @@
+mobile/app/abacus/student/_layout.tsx(9,24): error TS1355: A 'const' assertion can only be applied to references to enum members, or string, number, boolean, array, or object literals.
+mobile/app/abacus/student/index.tsx(1,10): error TS2305: Module '"react"' has no exported member 'Redirect'.
+mobile/app/abacus/teacher/_layout.tsx(10,24): error TS1355: A 'const' assertion can only be applied to references to enum members, or string, number, boolean, array, or object literals.
+mobile/components/EditScreenInfo.tsx(7,8): error TS2613: Module '"D:/Viswam-LMS-/mobile/constants/Colors"' has no default export. Did you mean to use 'import { Colors } from "D:/Viswam-LMS-/mobile/constants/Colors"' instead?
+mobile/components/ExternalLink.tsx(11,7): error TS2322: Type 'string' is not assignable to type '"/abacus/student/practice" | "/abacus/teacher/practice" | "/abacus/student/assessment" | "/student/abacus/practice/digital" | "/teacher/abacus/practice/digital" | "/student/abacus/practice/assessment" | ... 531 more ... | { ...; }'.
+mobile/components/Themed.tsx(9,8): error TS2613: Module '"D:/Viswam-LMS-/mobile/constants/Colors"' has no default export. Did you mean to use 'import { Colors } from "D:/Viswam-LMS-/mobile/constants/Colors"' instead?
+mobile/components/Themed.tsx(24,26): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ light?: string | undefined; dark?: string | undefined; }'.
+  No index signature with a parameter of type 'string' was found on type '{ light?: string | undefined; dark?: string | undefined; }'.
+mobile/src/components/abacus/AbacusTeacherQuestionField.tsx(197,19): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/auth/PremiumAuthBackground.tsx(132,19): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/omr/OmrLeaderboardViews.tsx(503,36): error TS2339: Property 'testName' does not exist on type '{ name?: string | undefined; productCode?: string | undefined; classNumber?: string | undefined; subject?: string | undefined; examDate?: string | undefined; totalMarks?: number | undefined; questions?: OmrQuestion[] | undefined; }'.
+mobile/src/components/omr/OmrResultsViews.tsx(1287,7): error TS2322: Type '(group: Pick<OmrTestReportGroup, "key" | "classNumber" | "program" | "testName" | "stream">) => Promise<OmrTestReport>' is not assignable to type '(group: Pick<OmrTestReportGroup, "classNumber" | "program" | "testName">) => Promise<OmrTestReport>'.
+  Types of parameters 'group' and 'group' are incompatible.
+    Property 'key' is missing in type 'Pick<OmrTestReportGroup, "classNumber" | "program" | "testName">' but required in type 'Pick<OmrTestReportGroup, "key" | "classNumber" | "program" | "testName" | "stream">'.
+mobile/src/components/omr/OmrResultsViews.tsx(1300,7): error TS2322: Type '(group: Pick<OmrTestReportGroup, "key" | "classNumber" | "program" | "testName" | "stream">) => Promise<OmrTestReport>' is not assignable to type '(group: Pick<OmrTestReportGroup, "classNumber" | "program" | "testName">) => Promise<OmrTestReport>'.
+  Types of parameters 'group' and 'group' are incompatible.
+    Property 'key' is missing in type 'Pick<OmrTestReportGroup, "classNumber" | "program" | "testName">' but required in type 'Pick<OmrTestReportGroup, "key" | "classNumber" | "program" | "testName" | "stream">'.
+mobile/src/components/omr/scanner/CorrectedSheetPreview.tsx(52,19): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/omr/scanner/DocumentDetector.ts(1,45): error TS2307: Cannot find module 'expo-image-manipulator' or its corresponding type declarations.
+mobile/src/components/omr/scanner/ManualCornerEditor.tsx(120,25): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/omr/scanner/ManualCornerEditor.tsx(121,29): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/ott/OfflineDownloadsRefineCard.tsx(103,30): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/ott/OfflineDownloadsRefineCard.tsx(110,30): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/ott/OttFilterDropdown.tsx(62,40): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/ott/OttStreamingVideoCard.tsx(183,19): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/ott/OttUsageSectionNative.tsx(176,29): error TS2339: Property 'card' does not exist on type '{ readonly background: "#F8F6F1"; readonly surface: "#FFFFFF"; readonly surfaceSubtle: "#F2EFE8"; readonly border: "#E0D9CE"; readonly borderStrong: "#C8BFB0"; readonly primary: "#1A3557"; ... 10 more ...; readonly overlay: "rgba(26, 53, 87, 0.08)"; }'.
+mobile/src/components/student/StudentTvHomeScreen.tsx(246,19): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/student/StudentTvHomeScreen.tsx(250,19): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/super-admin/EditTeacherModalNative.tsx(200,84): error TS2322: Type '"phone-pad"' is not assignable to type '"default" | "numeric" | "email-address" | undefined'.
+mobile/src/components/super-admin/EditTeacherModalNative.tsx(265,44): error TS2339: Property 'background' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+mobile/src/components/super-admin/EditTeacherModalNative.tsx(268,38): error TS2339: Property 'muted' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+mobile/src/components/super-admin/form-ui.tsx(225,40): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/super-admin/OttCatalogPreviewModal.tsx(37,19): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/super-admin/SuperAdminBannerManager.tsx(285,57): error TS2322: Type '"secondary"' is not assignable to type '"outline" | "danger" | "primary" | undefined'.
+mobile/src/components/super-admin/SuperAdminBannerManager.tsx(290,27): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(props: LinearGradientProps): LinearGradient', gave the following error.
+    Type 'string[]' is not assignable to type 'readonly [ColorValue, ColorValue, ...ColorValue[]]'.
+      Source provides no match for required element at position 0 in target.
+  Overload 2 of 2, '(props: LinearGradientProps, context: any): LinearGradient', gave the following error.
+    Type 'string[]' is not assignable to type 'readonly [ColorValue, ColorValue, ...ColorValue[]]'.
+      Source provides no match for required element at position 0 in target.
+mobile/src/components/super-admin/SuperAdminBannerManager.tsx(342,13): error TS2322: Type '"secondary"' is not assignable to type '"outline" | "danger" | "primary" | undefined'.
+mobile/src/components/super-admin/SuperAdminBannerManager.tsx(351,15): error TS2322: Type '"secondary"' is not assignable to type '"outline" | "danger" | "primary" | undefined'.
+mobile/src/components/super-admin/SuperAdminBannerManager.tsx(379,13): error TS2322: Type '"secondary"' is not assignable to type '"outline" | "danger" | "primary" | undefined'.
+mobile/src/components/super-admin/SuperAdminBannerManager.tsx(388,15): error TS2322: Type '"secondary"' is not assignable to type '"outline" | "danger" | "primary" | undefined'.
+mobile/src/components/super-admin/SuperAdminBannerManager.tsx(445,31): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(props: LinearGradientProps): LinearGradient', gave the following error.
+    Type 'string[]' is not assignable to type 'readonly [ColorValue, ColorValue, ...ColorValue[]]'.
+      Source provides no match for required element at position 0 in target.
+  Overload 2 of 2, '(props: LinearGradientProps, context: any): LinearGradient', gave the following error.
+    Type 'string[]' is not assignable to type 'readonly [ColorValue, ColorValue, ...ColorValue[]]'.
+      Source provides no match for required element at position 0 in target.
+mobile/src/components/super-admin/SuperAdminBannerManager.tsx(486,73): error TS2322: Type '"secondary"' is not assignable to type '"outline" | "danger" | "primary" | undefined'.
+mobile/src/components/super-admin/SuperAdminBannerManager.tsx(494,66): error TS7053: Element implicitly has an 'any' type because expression of type '"2xl"' can't be used to index type '{ readonly '0': 0; readonly '1': 4; readonly '2': 8; readonly '3': 12; readonly '4': 16; readonly '5': 20; readonly '6': 24; readonly '8': 32; readonly '10': 40; readonly '12': 48; readonly '16': 64; readonly xs: 4; readonly sm: 8; readonly md: 16; readonly lg: 24; readonly xl: 32; readonly xxl: 48; }'.
+  Property '2xl' does not exist on type '{ readonly '0': 0; readonly '1': 4; readonly '2': 8; readonly '3': 12; readonly '4': 16; readonly '5': 20; readonly '6': 24; readonly '8': 32; readonly '10': 40; readonly '12': 48; readonly '16': 64; readonly xs: 4; readonly sm: 8; readonly md: 16; readonly lg: 24; readonly xl: 32; readonly xxl: 48; }'.
+mobile/src/components/super-admin/SuperAdminBannerManager.tsx(525,19): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/super-admin/SuperAdminBannerManager.tsx(530,19): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/super-admin/SuperAdminDailyDoseManager.tsx(94,113): error TS2345: Argument of type 'Promise<string | null>' is not assignable to parameter of type 'string | number | boolean'.
+mobile/src/components/super-admin/SuperAdminDailyDoseManager.tsx(107,9): error TS2345: Argument of type 'string' is not assignable to parameter of type 'Record<string, string>'.
+mobile/src/components/super-admin/SuperAdminDailyDoseManager.tsx(109,30): error TS2339: Property 'json' does not exist on type 'MultipartUploadResult'.
+mobile/src/components/super-admin/SuperAdminDailyDoseManager.tsx(142,76): error TS2322: Type '"secondary"' is not assignable to type '"outline" | "danger" | "primary" | undefined'.
+mobile/src/components/super-admin/SuperAdminDailyDoseManager.tsx(207,15): error TS2322: Type '"number-pad"' is not assignable to type '"default" | "numeric" | "email-address" | undefined'.
+mobile/src/components/super-admin/SuperAdminDailyDoseManager.tsx(215,31): error TS2322: Type '"error" | "success"' is not assignable to type '"ok" | "error" | "info" | undefined'.
+  Type '"success"' is not assignable to type '"ok" | "error" | "info" | undefined'.
+mobile/src/components/super-admin/SuperAdminExamQuestionsScreen.tsx(300,29): error TS2339: Property 'background' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+mobile/src/components/super-admin/SuperAdminExamsManager.tsx(132,43): error TS2339: Property 'textSecondary' does not exist on type '{ readonly navy: "#1A3557"; readonly navyLight: "#254A73"; readonly emerald: "#1E7B52"; readonly emeraldDark: "#165C3D"; readonly gold: "#B8973A"; readonly bg: "#F8F6F1"; readonly bgGradientTop: "#F2EFE8"; ... 12 more ...; readonly abacus: { ...; }; }'.
+mobile/src/components/super-admin/SuperAdminNativeScreen.tsx(23,34): error TS2322: Type '{ ref: RefObject<ScrollView | null>; } | undefined' is not assignable to type 'ScrollViewProps | undefined'.
+  Object literal may only specify known properties, and 'ref' does not exist in type 'ScrollViewProps'.
+mobile/src/components/super-admin/SuperAdminOmrManager.tsx(1458,40): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/super-admin/SuperAdminOperatorsManager.tsx(87,29): error TS2322: Type '"error" | "success" | "info"' is not assignable to type '"ok" | "error" | "info" | undefined'.
+  Type '"success"' is not assignable to type '"ok" | "error" | "info" | undefined'.
+mobile/src/components/super-admin/SuperAdminOttAccessManager.tsx(182,36): error TS2339: Property 'schoolAggregateBytesUsed' does not exist on type 'SchoolOttQuota'.
+mobile/src/components/super-admin/SuperAdminProgramCoversManager.tsx(259,26): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/super-admin/SuperAdminProgramCoversManager.tsx(261,19): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx(14,8): error TS2305: Module '"react-native"' has no exported member 'RefObject'.
+mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx(146,31): error TS7006: Parameter '_sx' implicitly has an 'any' type.
+mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx(146,36): error TS7006: Parameter 'scrollY' implicitly has an 'any' type.
+mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx(476,15): error TS2339: Property 'data' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx(477,15): error TS2339: Property 'data' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx(526,41): error TS2339: Property 'duplicateField' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx(553,15): error TS2339: Property 'duplicateValue' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx(554,32): error TS2339: Property 'duplicateValue' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx(562,15): error TS2339: Property 'duplicateValue' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx(563,35): error TS2339: Property 'duplicateValue' does not exist on type '{ ok: boolean; message?: string | undefined; }'.
+mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx(1056,40): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/teacher/TeacherScopeFiltersNative.tsx(81,30): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/teacher/TeacherScopeFiltersNative.tsx(88,30): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/components/ui/QuickPressable.tsx(60,45): error TS2345: Argument of type '{ pressed: boolean; }' is not assignable to parameter of type 'PressableStateCallbackType'.
+  Property 'hovered' is missing in type '{ pressed: boolean; }' but required in type 'PressableStateCallbackType'.
+mobile/src/components/ui/QuickPressable.tsx(70,7): error TS2322: Type 'ReactNode | ((state: PressableStateCallbackType) => ReactNode)' is not assignable to type 'ReactNode'.
+  Type '(state: PressableStateCallbackType) => ReactNode' is not assignable to type 'ReactNode'.
+mobile/src/components/ui/QuickPressable.tsx(79,19): error TS2551: Property 'absoluteFillObject' does not exist on type 'typeof StyleSheet'. Did you mean 'absoluteFill'?
+mobile/src/design-system/theme/ThemeProvider.tsx(47,48): error TS2345: Argument of type 'ColorSchemeName' is not assignable to parameter of type '"dark" | "light" | null | undefined'.
+  Type '"unspecified"' is not assignable to type '"dark" | "light" | null | undefined'.
+mobile/src/lib/abacus-navigation.ts(1,15): error TS2724: '"expo-router"' has no exported member named 'Router'. Did you mean 'router'?
+mobile/src/lib/admin-api.ts(527,38): error TS2537: Type '{ code: string; name?: string | undefined; structureType?: "class_based" | "level_based" | undefined; posterUrl?: string | undefined; updatedAt?: string | undefined; sortOrder?: number | undefined; }[] | undefined' has no matching index signature for type 'number'.
+mobile/src/lib/exam-api.ts(22,3): error TS2300: Duplicate identifier 'description'.
+mobile/src/lib/exam-api.ts(35,3): error TS2300: Duplicate identifier 'description'.
+mobile/src/lib/exam-review-utils.ts(57,34): error TS2339: Property 'chapter' does not exist on type 'ExamQuestion'.
+mobile/src/lib/exam-review-utils.ts(58,40): error TS2339: Property 'difficulty' does not exist on type 'ExamQuestion'.
+mobile/src/lib/exam-review-utils.ts(68,19): error TS2339: Property 'chapter' does not exist on type 'ExamQuestion'.
+mobile/src/lib/exam-review-utils.ts(69,22): error TS2339: Property 'difficulty' does not exist on type 'ExamQuestion'.
+mobile/src/lib/exam-review-utils.ts(80,17): error TS2339: Property 'chapter' does not exist on type 'ExamQuestion'.
+mobile/src/lib/exam-review-utils.ts(81,20): error TS2339: Property 'difficulty' does not exist on type 'ExamQuestion'.
+mobile/src/lib/ott-navigation.ts(1,15): error TS2724: '"expo-router"' has no exported member named 'Router'. Did you mean 'router'?
+mobile/src/lib/ott-offline-scope.ts(43,15): error TS2352: Conversion of type 'typeof globalThis' to type '{ Buffer: { from: (s: string, enc: string) => { toString: (enc: string) => string; }; }; }' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Property 'Buffer' is missing in type 'typeof globalThis' but required in type '{ Buffer: { from: (s: string, enc: string) => { toString: (enc: string) => string; }; }; }'.
+mobile/src/lib/paths-navigation.ts(1,15): error TS2724: '"expo-router"' has no exported member named 'Router'. Did you mean 'router'?
+mobile/src/lib/school-abacus.ts(48,11): error TS2352: Conversion of type '{ productCode: string; productName: string; structureType: "level_based"; }' to type 'T' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  '{ productCode: string; productName: string; structureType: "level_based"; }' is assignable to the constraint of type 'T', but 'T' could be instantiated with a different subtype of constraint '{ productCode?: string | undefined; productName?: string | undefined; }'.
+mobile/src/lib/super-admin/abacus-ott-slots.ts(49,51): error TS2304: Cannot find name 'AbacusCategory'.
+mobile/src/lib/super-admin/abacus-ott-slots.ts(58,12): error TS2304: Cannot find name 'AbacusCategory'.
+mobile/src/lib/super-admin/abacus-ott-slots.ts(78,55): error TS2304: Cannot find name 'AbacusCategory'.
+mobile/src/lib/super-admin/abacus-ott-slots.ts(97,12): error TS2304: Cannot find name 'AbacusCategory'.
+mobile/src/lib/super-admin/abacus-ott-slots.ts(111,12): error TS2304: Cannot find name 'AbacusCategory'.
+mobile/src/lib/super-admin/path-topic-folders.ts(25,3): error TS2322: Type '({ _id: string; name: string; productCode: string; parentFolderId: string | null; sortOrder: number | undefined; isActive: boolean; } | null)[]' is not assignable to type 'PathTopicFolder[]'.
+  Type '{ _id: string; name: string; productCode: string; parentFolderId: string | null; sortOrder: number | undefined; isActive: boolean; } | null' is not assignable to type 'PathTopicFolder'.
+    Type 'null' is not assignable to type 'PathTopicFolder'.
+mobile/src/lib/super-admin/path-topic-folders.ts(54,33): error TS2677: A type predicate's type must be assignable to its parameter's type.
+  Type 'PathTopicFolder' is not assignable to type '{ _id: string; name: string; productCode: string; parentFolderId: string | null; sortOrder: number | undefined; isActive: boolean; }'.
+    Types of property 'parentFolderId' are incompatible.
+      Type 'string | null | undefined' is not assignable to type 'string | null'.
+        Type 'undefined' is not assignable to type 'string | null'.
+mobile/src/lib/teacher-api.ts(49,5): error TS2300: Duplicate identifier 'contentChannel'.
+mobile/src/lib/teacher-api.ts(61,5): error TS2300: Duplicate identifier 'contentChannel'.
+mobile/src/navigation/TvRoleTabBar.tsx(69,27): error TS2339: Property 'focused' does not exist on type 'PressableStateCallbackType'.

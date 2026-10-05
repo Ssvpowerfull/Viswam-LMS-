@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
-import { rankOmrEntries, compareOmrRank } from '../services/omrRanking.js';
+import { rankOmrEntries, compareOmrRank, rankOmrScopes } from '../services/omrRanking.js';
 import { gradeOmrAnswers, subjectsForAssessment } from '../services/omrService.js';
 const require = createRequire(import.meta.url);
 const ts = require('../../mobile/node_modules/typescript');
@@ -39,13 +39,13 @@ const sheets = [
   {_id:'3',assessmentId:'exam',schoolAdminId:'s',rollNumber:'3',classNumber:'8',section:'A',answers:{3:['A'],4:['A']}},
 ];
 let operations;
-const context = { rankOmrEntries, gradeOmrAnswers, subjectsForAssessment, round1:n=>Math.round(n*10)/10,
+const context = { rankOmrEntries, rankOmrScopes, gradeOmrAnswers, subjectsForAssessment, round1:n=>Math.round(n*10)/10,
   OmrAssessment:{findById:()=>({lean:async()=>assessment})},
   OmrSheetResult:{find:()=>({select:()=>({lean:async()=>sheets})}),bulkWrite:async ops=>{operations=ops;}},
 };
 vm.createContext(context); vm.runInContext(functions, context);
 const report = context.buildTestReportRows([assessment], sheets);
-assert.equal(JSON.stringify(report.map(r=>[r.rollNumber,r.rankState,r.rankSchool])), JSON.stringify([['1',1,1],['2',1,1],['3',3,3]]));
+assert.equal(JSON.stringify(report.map(r=>[r.rollNumber,r.rankNational,r.rankState,r.rankSchool])), JSON.stringify([['1',1,null,1],['2',1,null,1],['3',3,null,3]]));
 const leaderboard = context.computeOmrLeaderboard(sheets, assessment);
 assert.equal(JSON.stringify(leaderboard.overall.entries.map(r=>r.rank)), '[1,1,3]');
 await context.recomputeRanks('exam');

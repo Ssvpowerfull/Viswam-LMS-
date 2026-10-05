@@ -152,6 +152,8 @@ export type OmrAssessment = {
 };
 
 export type OmrSheetResult = {
+  rankNational?: number | null;
+  state?: string | null;
   id: string;
   assessmentId: string;
   rollNumber?: string;
@@ -186,7 +188,7 @@ export type OmrSheetResult = {
   rankClass?: number;
   rankSection?: number;
   rankSchool?: number;
-  /** Rank across every school that sat this paper (super admin views only). */
+  /** Rank among participants in the same state. Missing state leaves this unavailable. */
   rankState?: number | null;
   batchId?: string;
   createdAt?: string;
@@ -194,6 +196,9 @@ export type OmrSheetResult = {
   subjectMarks?: Record<string, { obtained: number; total: number; correct?: number; wrong?: number; skipped?: number }>;
   assessment?: {
     name?: string;
+    testName?: string;
+    program?: string;
+    stream?: string;
     productCode?: string;
     classNumber?: string;
     subject?: string;
@@ -319,6 +324,9 @@ export type OmrLiveDetectionResult = {
 };
 
 export type OmrLeaderboardEntry = {
+  rankNational?: number | null;
+  state?: string | null;
+  rankState?: number | null;
   sheetId: string;
   studentId: string | null;
   studentName: string | null;
@@ -342,6 +350,7 @@ export type OmrLeaderboardSection = {
 export type OmrSubjectLeaderboard = OmrLeaderboardSection & { subject: string };
 
 export type OmrLeaderboard = {
+  schools?: OmrSchoolRank[];
   assessment: OmrAssessment;
   schoolName?: string | null;
   overall: OmrLeaderboardSection;
@@ -386,6 +395,8 @@ export type OmrTestReportGroup = {
 };
 
 export type OmrTestReportRow = {
+  rankNational?: number | null;
+  state?: string | null;
   schoolAdminId?: string | null;
   schoolName?: string | null;
   schoolCode?: string | null;
@@ -400,9 +411,8 @@ export type OmrTestReportRow = {
   rank: number;
   /** Rank within the student's own school. */
   rankSchool?: number;
-  /** Rank across every school in the report (identical to rankSchool on a
-   * single-school report). */
-  rankState?: number;
+  /** Rank among participants in the same state. */
+  rankState?: number | null;
 };
 
 /** One school present in a cross-school (super admin) test report. */
@@ -421,6 +431,9 @@ export type OmrTestReport = OmrTestReportGroup & {
 /** Cross-school ranking for one assessment — how every school that scanned
  * sheets for this paper compares against the others. Super admin only. */
 export type OmrSchoolLeaderboardEntry = {
+  rankState?: number | null;
+  rankNational?: number | null;
+  state?: string | null;
   schoolAdminId: string;
   schoolName: string;
   sheetsCount: number;
@@ -1209,4 +1222,36 @@ export function listOmrJobs(sessionId: string, ids?: string[]): Promise<OmrJob[]
 }
 export function retryOmrJob(id: string): Promise<OmrJob> {
   return omrJobRequest(`/${encodeURIComponent(id)}/retry`, { method: 'POST' });
+}
+
+export type OmrRosterStudent = { rollNumber: string; studentName: string; classNumber: string; section: string; programme: string };
+export async function teacherGetOmrRoster(): Promise<OmrRosterData> {
+  const result = await apiFetch('/api/teacher/omr/roster');
+  if (!result.ok) throw new Error(result.message || 'Could not load student list');
+  const data = unwrapApiData<OmrRosterData>(result.data);
+  if (!data) throw new Error('Student list response is missing');
+  return data;
+}
+export async function teacherImportOmrRoster(file: { uri: string; name: string; mimeType?: string }, preview: boolean, state: string): Promise<OmrRosterData> {
+  const token = await getToken();
+  const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+  let result: { status: number; json: MultipartJson };
+  if (Platform.OS === 'web') {
+    const body = new FormData();
+    body.append('file', await (await fetch(file.uri)).blob(), file.name);
+    body.append('preview', String(preview)); body.append('state', state);
+    const response = await fetchWithTimeout(`${API_BASE_URL}/api/teacher/omr/roster`, { method: 'POST', headers, body });
+    result = { status: response.status, json: await response.json() };
+  } else result = await postMultipartFile({ url: `${API_BASE_URL}/api/teacher/omr/roster`, fileUri: file.uri,
+    fieldName: 'file', fileName: file.name, mimeType: file.mimeType || 'application/octet-stream',
+    headers, parameters: { preview: String(preview), state } });
+  if (result.status < 200 || result.status >= 300) throw new Error(result.json.message || 'Could not import student list');
+  return result.json.data as OmrRosterData;
+}
+export type OmrRosterData = { schoolName: string; linkedSchoolName?: string; state: string; students: OmrRosterStudent[];
+  count?: number; totalStudents?: number; updatedResults?: number };
+export type OmrSchoolRank = { schoolAdminId: string; schoolName: string; state?: string | null;
+  rankNational: number; rankState: number | null; averagePercentage: number; sheetsCount: number };
+export function omrStudentLabel(student: { studentName?: string | null; rollNumber?: string | null }): string {
+  return [student.rollNumber ? `Roll ${student.rollNumber}` : null, student.studentName || 'Name not matched'].filter(Boolean).join(' — ');
 }

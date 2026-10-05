@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { TeacherOmrRosterUpload } from '@/components/omr/TeacherOmrRosterUpload';
 import { useLocation, useSearch } from "wouter";
 import { FileSpreadsheet } from "lucide-react";
 import { DesktopAppPageShell } from "@/components/desktop/DesktopAppTabBar";
@@ -51,6 +52,7 @@ export default function TeacherOmrScannerPage() {
           subtitle="Published papers for your school. Scan answer sheets in the Teacher mobile app."
           size="md"
         />
+        <TeacherOmrRosterUpload />
         {loading ? (
           <VdLoading />
         ) : error ? (

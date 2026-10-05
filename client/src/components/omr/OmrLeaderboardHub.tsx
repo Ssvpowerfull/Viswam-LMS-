@@ -1,3 +1,5 @@
+import { omrStudentLabel } from '@/lib/omr-api';
+import { OmrSchoolRanks } from './OmrSchoolRanks';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, FileSpreadsheet, Folder, Trophy } from "lucide-react";
 import {
@@ -64,7 +66,7 @@ function medalFor(rank: number): string | null {
 }
 
 function nameOf(entry: Pick<OmrLeaderboardEntry, "studentName" | "rollNumber">): string {
-  return entry.studentName || (entry.rollNumber ? `Roll ${entry.rollNumber}` : "Student");
+  return omrStudentLabel(entry);
 }
 
 function schoolOf(entry: Pick<OmrLeaderboardEntry, "schoolName">, fallback?: string | null) {
@@ -126,7 +128,8 @@ function LeaderboardRows({
           schoolOf(entry, schoolFallback),
           entry.classNumber ? `Class ${entry.classNumber}` : null,
           entry.section ? `Sec ${entry.section}` : null,
-          entry.rollNumber ? `Roll ${entry.rollNumber}` : null,
+          `State #${entry.rankState ?? '—'} (${entry.state || 'State not set'})`,
+          `National #${entry.rankNational ?? '—'}`,
         ]
           .filter(Boolean)
           .join(" · ");
@@ -171,6 +174,7 @@ function LeaderboardBody({ leaderboard }: { leaderboard: OmrLeaderboard }) {
         />
       ) : null}
       <LeaderboardRows section={section} schoolFallback={leaderboard.schoolName} />
+      <OmrSchoolRanks schools={leaderboard.schools} />
     </div>
   );
 }

@@ -985,7 +985,7 @@ export function SuperAdminOmrManager() {
                   </Text>
                   {s.topper ? (
                     <Text style={styles.meta}>
-                      Topper: {s.topper.studentName || (s.topper.rollNumber ? `Roll ${s.topper.rollNumber}` : 'Student')}
+                      State #{s.rankState ?? '—'} ({s.state || 'Not set'}) · National #{s.rankNational ?? s.rank}{'\n'}Topper: {s.topper.studentName || (s.topper.rollNumber ? `Roll ${s.topper.rollNumber}` : 'Student')}
                       {s.topper.classNumber ? ` · Class ${s.topper.classNumber}` : ''}
                       {s.topper.section ? `-${s.topper.section}` : ''}
                       {s.topper.rollNumber ? ` · Roll ${s.topper.rollNumber}` : ''} ·{' '}
@@ -1053,7 +1053,7 @@ export function SuperAdminOmrManager() {
                 ) : null}
                 <Text style={styles.meta}>
                   Rank sec {r.rankSection ?? '-'} · class {r.rankClass ?? '-'} · school{' '}
-                  {r.rankSchool ?? '-'} · {r.status}
+                  {r.rankSchool ?? '—'} · State #{r.rankState ?? '—'} · National #{r.rankNational ?? '—'} · {r.status}
                 </Text>
                 {r.programMismatch || r.testNameMismatch ? (
                   <Text style={[styles.meta, { color: colors.danger }]}>⚠ Program/Test name mismatch</Text>
@@ -1192,8 +1192,7 @@ export function SuperAdminOmrManager() {
                       .join(' · ')}
                   </Text>
                   <Text style={styles.meta}>
-                    {row.percentage}% · School rank {row.rankSchool ?? row.rank} · National rank{' '}
-                    {row.rankState ?? row.rank}
+                    {row.percentage}% · School rank {row.rankSchool ?? '—'} · State rank {row.rankState ?? '—'} · National rank {row.rankNational ?? '—'}
                   </Text>
                 </View>
               ))}

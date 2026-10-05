@@ -20,6 +20,7 @@ export function withEditedRoll<T extends Pick<
   | 'rollNumberDigits'
   | 'alreadyScanned'
   | 'studentFound'
+  | 'studentName'
   | 'rollNeedsReview'
 >>(scan: T, roll: string): T {
   const trimmed = String(roll || '').trim();
@@ -30,6 +31,7 @@ export function withEditedRoll<T extends Pick<
     rollNumberDigits: overlayEditedRoll(trimmed, scan.rollNumberDigits),
     alreadyScanned: false,
     studentFound: null,
+    studentName: trimmed === scan.rollNumber ? scan.studentName : null,
     rollNeedsReview: !trimmed,
   };
 }

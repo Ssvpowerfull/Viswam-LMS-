@@ -66,6 +66,8 @@ export function buildOmrResultsCsv(
       'Rank Section',
       'Rank Class',
       'School Rank',
+      'State',
+      'State Rank',
       'National Rank',
       'Status',
     ]),
@@ -89,9 +91,10 @@ export function buildOmrResultsCsv(
         row.rankSection ?? '',
         row.rankClass ?? '',
         row.rankSchool ?? '',
-        // Super-admin results are returned in national score order. Older
-        // backend responses may omit rankState, so derive it from that order.
-        row.rankState ?? idx + 1,
+        // Ranks come from the full population, never from a filtered row index.
+        row.state || '',
+        row.rankState ?? '',
+        row.rankNational ?? '',
         row.status || '',
       ]),
     );
@@ -154,6 +157,9 @@ export function buildOmrLeaderboardCsv(leaderboard: OmrLeaderboard): string {
       'Section',
       'Marks',
       'Percentage',
+      'State',
+      'State Rank',
+      'National Rank',
     ]),
   ];
 
@@ -172,6 +178,9 @@ export function buildOmrLeaderboardCsv(leaderboard: OmrLeaderboard): string {
           entry.section || '',
           excelSafeScoreFraction(entry.marksObtained ?? 0, entry.totalMarks ?? 0),
           entry.percentage ?? '',
+          entry.state || '',
+          entry.rankState ?? '',
+          entry.rankNational ?? '',
         ]),
       );
     }

@@ -1,3 +1,4 @@
+import { omrStudentLabel } from '@/src/lib/omr-api';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -12,6 +13,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { PinchGestureHandler, State, type PinchGestureHandlerStateChangeEvent } from 'react-native-gesture-handler';
@@ -198,7 +200,7 @@ export function OmrSheetDetailModal({
             <Ionicons name="close" size={22} color={colors.text} />
           </Pressable>
           <View style={styles.headerText}>
-            <Text style={styles.title}>{sheet.studentName || sheet.rollNumber || 'Sheet detail'}</Text>
+            <Text style={styles.title}>{omrStudentLabel(sheet)}</Text>
             <Text style={styles.subtitle}>
               {[
                 sheet.schoolName || null,
@@ -308,6 +310,7 @@ function rankLine(r: OmrSheetResult) {
   if (r.rankSection != null) parts.push(`Sec #${r.rankSection}`);
   if (r.rankClass != null) parts.push(`Class #${r.rankClass}`);
   if (r.rankSchool != null) parts.push(`School #${r.rankSchool}`);
+  parts.push(`State #${r.rankState ?? "—"}`, `National #${r.rankNational ?? "—"}`);
   return parts.join(' · ') || null;
 }
 
@@ -412,6 +415,7 @@ export function ScreenChrome({
       </View>
       <ScrollView
         contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           onRefresh ? (
             <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.accent} />
@@ -436,11 +440,7 @@ function ResultCard({
   selected?: boolean;
 }) {
   const { colors, styles } = useOmrStyles();
-  const name =
-    row.studentName ||
-    (row.rollNumber ? `Roll ${row.rollNumber}` : null) ||
-    row.assessment?.name ||
-    'OMR result';
+  const name = omrStudentLabel(row);
   const ranks = rankLine(row);
   return (
     <Pressable
@@ -785,10 +785,57 @@ const reportTableStyles = StyleSheet.create({
   schoolCell: { width: 140 },
 });
 
+function RollNumberSearch({
+  value,
+  onChange,
+  matched,
+  total,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  matched: number;
+  total: number;
+}) {
+  const { colors, styles } = useOmrStyles();
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={[styles.card, { flexDirection: 'row', alignItems: 'center', paddingVertical: 0 }]}>
+        <Ionicons name="search-outline" size={20} color={colors.textMuted} />
+        <TextInput
+          accessibilityLabel="Search by roll number"
+          placeholder="Search by roll number"
+          placeholderTextColor={colors.textMuted}
+          value={value}
+          onChangeText={onChange}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          style={{ flex: 1, minWidth: 0, minHeight: 48, color: colors.text, fontSize: 15 }}
+        />
+        {value ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Clear roll number search"
+            onPress={() => onChange('')}
+            style={{ width: 44, height: 48, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Ionicons name="close-circle" size={22} color={colors.textMuted} />
+          </Pressable>
+        ) : null}
+      </View>
+      <Text accessibilityLiveRegion="polite" style={styles.cardMeta}>
+        {matched === 0
+          ? 'No matching roll number. Try another roll number or clear the search.'
+          : `Showing ${matched} of ${total} results`}
+      </Text>
+    </View>
+  );
+}
+
 /** Combined subject-by-subject table for one Test Name + Program, matching
  * the paper test-tracking sheet — Roll No, one column per subject, Total,
  * %, Rank — plus a CSV export of the same layout. */
-function TestReportTable({ report }: { report: OmrTestReport }) {
+function TestReportTable({ report, rows }: { report: OmrTestReport; rows: OmrTestReport['rows'] }) {
   const { colors, styles } = useOmrStyles();
   const [downloading, setDownloading] = useState(false);
 
@@ -831,14 +878,14 @@ function TestReportTable({ report }: { report: OmrTestReport }) {
           <Text style={styles.emptyTitle}>No results yet</Text>
           <Text style={styles.emptySub}>No scanned sheets found for this test.</Text>
         </View>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator>
+      ) : rows.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator keyboardShouldPersistTaps="handled">
           <View>
             <View style={[reportTableStyles.row, reportTableStyles.headerRow, { borderColor: colors.border }]}>
               <Text
                 style={[reportTableStyles.cell, reportTableStyles.rollCell, reportTableStyles.headerText, { color: colors.text }]}
               >
-                Roll No
+                Roll No / Student
               </Text>
               <Text
                 style={[reportTableStyles.cell, reportTableStyles.schoolCell, reportTableStyles.headerText, { color: colors.text }]}
@@ -855,9 +902,9 @@ function TestReportTable({ report }: { report: OmrTestReport }) {
               ))}
               <Text style={[reportTableStyles.cell, reportTableStyles.headerText, { color: colors.text }]}>Total</Text>
               <Text style={[reportTableStyles.cell, reportTableStyles.headerText, { color: colors.text }]}>%</Text>
-              <Text style={[reportTableStyles.cell, reportTableStyles.headerText, { color: colors.text }]}>Rank</Text>
+              <Text style={[reportTableStyles.cell, reportTableStyles.headerText, { color: colors.text }]}>School / State / National</Text>
             </View>
-            {report.rows.map((row, idx) => (
+            {rows.map((row, idx) => (
               <View
                 key={`${row.schoolName || ''}-${row.rollNumber || idx}`}
                 style={[
@@ -887,12 +934,12 @@ function TestReportTable({ report }: { report: OmrTestReport }) {
                 ))}
                 <Text style={[reportTableStyles.cell, { color: colors.text, fontWeight: '700' }]}>{row.total}</Text>
                 <Text style={[reportTableStyles.cell, { color: colors.textMuted }]}>{formatPct(row.percentage)}</Text>
-                <Text style={[reportTableStyles.cell, { color: colors.accent, fontWeight: '700' }]}>#{row.rank}</Text>
+                <Text style={[reportTableStyles.cell, { color: colors.accent, fontWeight: '700' }]}>{row.rankSchool ?? "—"} / {row.rankState ?? "—"} / {row.rankNational ?? "—"}</Text>
               </View>
             ))}
           </View>
         </ScrollView>
-      )}
+      ) : null}
     </View>
   );
 }
@@ -913,7 +960,7 @@ function AssessmentResultsHub({
   accountHref: string;
   loadTestReportGroups: () => Promise<OmrTestReportGroup[]>;
   loadTestReport: (
-    group: Pick<OmrTestReportGroup, 'testName' | 'program' | 'classNumber'>,
+    group: Pick<OmrTestReportGroup, 'key' | 'testName' | 'program' | 'classNumber' | 'stream'>,
   ) => Promise<OmrTestReport>;
   resultsSubtitle?: string;
   reportSubtitle?: string;
@@ -937,6 +984,19 @@ function AssessmentResultsHub({
   const [reportLoading, setReportLoading] = useState(false);
   const [subjectBrowse, setSubjectBrowse] = useState<OmrBrowseLevel>({ level: 'tests' });
   const [reportBrowse, setReportBrowse] = useState<OmrBrowseLevel>({ level: 'tests' });
+  const [rollSearch, setRollSearch] = useState('');
+  const rollQuery = rollSearch.trim().toLowerCase();
+  const filteredResults = useMemo(
+    () => rollQuery ? results.filter((row) => (row.rollNumber ?? '').toLowerCase().includes(rollQuery)) : results,
+    [results, rollQuery],
+  );
+  const filteredReportRows = useMemo(
+    () => {
+      const rows = report?.rows ?? [];
+      return rollQuery ? rows.filter((row) => (row.rollNumber ?? '').toLowerCase().includes(rollQuery)) : rows;
+    },
+    [report, rollQuery],
+  );
 
   const subjectTestFolders = useMemo(
     () => listOmrTestFoldersFromAssessments(assessments),
@@ -1017,6 +1077,7 @@ function AssessmentResultsHub({
   }, [mode, selectedGroup, loadReportGroups]);
 
   const openResults = async (row: OmrAssessment) => {
+    if (row.id !== selected?.id) setRollSearch('');
     setSelected(row);
     setResultsLoading(true);
     try {
@@ -1033,6 +1094,7 @@ function AssessmentResultsHub({
   };
 
   const openReport = async (group: OmrTestReportGroup) => {
+    if (group.key !== selectedGroup?.key) setRollSearch('');
     setSelectedGroup(group);
     setReportLoading(true);
     try {
@@ -1063,7 +1125,12 @@ function AssessmentResultsHub({
         {reportLoading ? (
           <ActivityIndicator />
         ) : report ? (
-          <TestReportTable report={report} />
+          <>
+            {report.rows.length > 0 && (
+              <RollNumberSearch value={rollSearch} onChange={setRollSearch} matched={filteredReportRows.length} total={report.rows.length} />
+            )}
+            <TestReportTable report={report} rows={filteredReportRows} />
+          </>
         ) : (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>Couldn't load report</Text>
@@ -1126,7 +1193,8 @@ function AssessmentResultsHub({
                 {resultsDownloading ? 'Saving…' : 'Download CSV (subject-wise)'}
               </Text>
             </Pressable>
-            {results.map((r) => (
+            <RollNumberSearch value={rollSearch} onChange={setRollSearch} matched={filteredResults.length} total={results.length} />
+            {filteredResults.map((r) => (
               <ResultCard
                 key={r.id}
                 row={r}

@@ -1248,7 +1248,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                   <th className="px-3 py-2">Total</th>
                   <th className="px-3 py-2">%</th>
                   <th className="px-3 py-2">School Rank</th>
-                  <th className="px-3 py-2">National Rank</th>
+                  <th className="px-3 py-2">State Rank</th><th className="px-3 py-2">National Rank</th>
                 </tr>
               </thead>
               <tbody>
@@ -1272,7 +1272,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                     </td>
                     <td className="px-3 py-2">{row.percentage}%</td>
                     <td className="px-3 py-2">{row.rankSchool ?? row.rank}</td>
-                    <td className="px-3 py-2">{row.rankState ?? row.rank}</td>
+                    <td className="px-3 py-2">{row.rankState ?? "—"}</td><td className="px-3 py-2">{row.rankNational ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>

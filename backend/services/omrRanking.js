@@ -28,3 +28,48 @@ export function rankOmrEntries(entries) {
     return { ...row, rank };
   });
 }
+
+export function normalizeOmrState(state) {
+  const normalized = String(state || '').trim().toUpperCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ');
+  const aliases = { TS: 'TELANGANA', TG: 'TELANGANA', AP: 'ANDHRA PRADESH',
+    KA: 'KARNATAKA', TN: 'TAMIL NADU', MH: 'MAHARASHTRA', UP: 'UTTAR PRADESH',
+    'ORISSA': 'ODISHA', 'UTTARANCHAL': 'UTTARAKHAND' };
+  return aliases[normalized] || normalized;
+}
+
+/** Rank the full eligible population before filtering which rows a viewer can see. */
+export function rankOmrScopes(entries) {
+  const national = rankOmrEntries(entries.map((row, index) => ({ ...row, _scopeKey: index,
+    state: normalizeOmrState(row.state) || null })));
+  const ranks = { rankSchool: new Map(), rankState: new Map() };
+  for (const [field, keyOf] of [
+    ['rankSchool', row => String(row.schoolAdminId || '')], ['rankState', row => row.state],
+  ]) {
+    const groups = new Map();
+    for (const row of national) {
+      const key = keyOf(row);
+      if (!key) continue;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+    for (const group of groups.values()) for (const row of rankOmrEntries(group)) ranks[field].set(row._scopeKey, row.rank);
+  }
+  return national.map(({ _scopeKey, ...row }) => ({ ...row, rankNational: row.rank,
+    rankSchool: ranks.rankSchool.get(_scopeKey) ?? null, rankState: ranks.rankState.get(_scopeKey) ?? null }));
+}
+
+export function rankOmrSchools(entries) {
+  const groups = new Map();
+  for (const row of entries) {
+    const id = String(row.schoolAdminId || '');
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(row);
+  }
+  const schools = [...groups.entries()].map(([schoolAdminId, rows]) => {
+    const averagePercentage = Math.round(rows.reduce((sum, row) => sum + Number(row.percentage || 0), 0) / rows.length * 100) / 100;
+    return { schoolAdminId, schoolName: rows[0].schoolName || 'School', state: rows[0].state,
+      sheetsCount: rows.length, averagePercentage, marksObtained: averagePercentage,
+      topper: rankOmrEntries(rows)[0] || null };
+  });
+  return rankOmrScopes(schools).map(({ marksObtained, rankSchool, ...row }) => row);
+}

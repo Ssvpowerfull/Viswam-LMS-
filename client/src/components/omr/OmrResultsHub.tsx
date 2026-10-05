@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, FileSpreadsheet, Folder } from "lucide-react";
+import { Download, FileSpreadsheet, Folder, Search, X } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import {
   adminGetOmrTestReport,
   adminListOmrAssessments,
@@ -62,7 +63,53 @@ function formatPct(n?: number) {
   return `${Math.round(n * 10) / 10}%`;
 }
 
-function ResultsTable({ results }: { results: OmrSheetResult[] }) {
+function RollNumberSearch({
+  value,
+  onChange,
+  matched,
+  total,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  matched: number;
+  total: number;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="relative">
+        <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 h-4 w-4" style={{ color: "var(--m-text-muted)" }} />
+        <Input
+          aria-label="Search by roll number"
+          placeholder="Search by roll number"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          className="pl-10 pr-12"
+          style={{ background: "var(--m-surface)", color: "var(--m-text)", borderColor: "var(--m-border)" }}
+        />
+        {value && (
+          <button
+            type="button"
+            aria-label="Clear roll number search"
+            onClick={() => onChange("")}
+            className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--m-accent)]"
+            style={{ color: "var(--m-text-muted)" }}
+          >
+            <X aria-hidden="true" className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      <p role="status" className="text-sm" style={{ color: "var(--m-text-muted)" }}>
+        {matched === 0
+          ? "No matching roll number. Try another roll number or clear the search."
+          : `Showing ${matched} of ${total} results`}
+      </p>
+    </div>
+  );
+}
+
+function ResultsTable({ results, rows }: { results: OmrSheetResult[]; rows: OmrSheetResult[] }) {
   const subjects = useMemo(() => subjectsFromOmrResults(results), [results]);
   return (
     <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--m-border)" }}>
@@ -84,7 +131,7 @@ function ResultsTable({ results }: { results: OmrSheetResult[] }) {
           </tr>
         </thead>
         <tbody>
-          {results.map((r) => (
+          {rows.map((r) => (
             <tr key={r.id} className="border-t" style={{ borderColor: "var(--m-border)" }}>
               <td className="px-3 py-2" style={{ color: "var(--m-text)" }}>
                 {r.studentName || r.rollNumber || "Sheet"}
@@ -110,7 +157,7 @@ function ResultsTable({ results }: { results: OmrSheetResult[] }) {
                 {formatPct(r.percentage)}
               </td>
               <td className="px-3 py-2" style={{ color: "var(--m-text-muted)" }}>
-                sec {r.rankSection ?? "-"} · class {r.rankClass ?? "-"} · school {r.rankSchool ?? "-"}
+                sec {r.rankSection ?? "-"} · class {r.rankClass ?? "-"} · school {r.rankSchool ?? "-"} · state {r.rankState ?? "—"} · national {r.rankNational ?? "—"}
               </td>
               <td className="px-3 py-2" style={{ color: "var(--m-text-muted)" }}>
                 {r.status}
@@ -123,7 +170,7 @@ function ResultsTable({ results }: { results: OmrSheetResult[] }) {
   );
 }
 
-function TestReportTable({ report }: { report: OmrTestReport }) {
+function TestReportTable({ report, rows }: { report: OmrTestReport; rows: OmrTestReport["rows"] }) {
   return (
     <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--m-border)" }}>
       <table className="min-w-full text-sm">
@@ -139,11 +186,11 @@ function TestReportTable({ report }: { report: OmrTestReport }) {
             ))}
             <th className="px-3 py-2">Total</th>
             <th className="px-3 py-2">%</th>
-            <th className="px-3 py-2">Rank</th>
+            <th className="px-3 py-2">School rank</th><th className="px-3 py-2">State rank</th><th className="px-3 py-2">National rank</th>
           </tr>
         </thead>
         <tbody>
-          {report.rows.map((row, idx) => (
+          {rows.map((row, idx) => (
             <tr key={`${row.schoolName || ""}-${row.rollNumber || idx}`} className="border-t" style={{ borderColor: "var(--m-border)" }}>
               <td className="px-3 py-2" style={{ color: "var(--m-text)" }}>
                 {row.rollNumber || "—"}
@@ -166,8 +213,10 @@ function TestReportTable({ report }: { report: OmrTestReport }) {
                 {formatPct(row.percentage)}
               </td>
               <td className="px-3 py-2 font-bold" style={{ color: "var(--m-accent)" }}>
-                #{row.rank}
+                #{row.rankSchool ?? "—"}
               </td>
+              <td className="px-3 py-2">{row.rankState ?? "—"} ({row.state || "State not set"})</td>
+              <td className="px-3 py-2">{row.rankNational ?? "—"}</td>
             </tr>
           ))}
         </tbody>
@@ -208,6 +257,19 @@ export function OmrResultsHub({
   const [reportDownloading, setReportDownloading] = useState(false);
   const [subjectBrowse, setSubjectBrowse] = useState<OmrBrowseLevel>({ level: "tests" });
   const [reportBrowse, setReportBrowse] = useState<OmrBrowseLevel>({ level: "tests" });
+  const [rollSearch, setRollSearch] = useState("");
+  const rollQuery = rollSearch.trim().toLowerCase();
+  const filteredResults = useMemo(
+    () => rollQuery ? results.filter((row) => (row.rollNumber ?? "").toLowerCase().includes(rollQuery)) : results,
+    [results, rollQuery],
+  );
+  const filteredReportRows = useMemo(
+    () => {
+      const rows = report?.rows ?? [];
+      return rollQuery ? rows.filter((row) => (row.rollNumber ?? "").toLowerCase().includes(rollQuery)) : rows;
+    },
+    [report, rollQuery],
+  );
 
   const subjectTestFolders = useMemo(
     () => listOmrTestFoldersFromAssessments(assessments),
@@ -287,6 +349,7 @@ export function OmrResultsHub({
   }, [mode, selectedGroup, groups.length, loadGroups]);
 
   const openResults = async (row: OmrAssessment) => {
+    setRollSearch("");
     setSelected(row);
     setResultsLoading(true);
     try {
@@ -304,6 +367,7 @@ export function OmrResultsHub({
   };
 
   const openReport = async (group: OmrTestReportGroup) => {
+    setRollSearch("");
     setSelectedGroup(group);
     setReportLoading(true);
     try {
@@ -383,7 +447,8 @@ export function OmrResultsHub({
               onClick={() => void downloadResultsCsv()}
               loading={resultsDownloading}
             />
-            <ResultsTable results={results} />
+            <RollNumberSearch value={rollSearch} onChange={setRollSearch} matched={filteredResults.length} total={results.length} />
+            {filteredResults.length > 0 && <ResultsTable results={results} rows={filteredResults} />}
           </div>
         )}
       </VdPage>
@@ -420,7 +485,8 @@ export function OmrResultsHub({
               onClick={() => void downloadReportCsv()}
               loading={reportDownloading}
             />
-            <TestReportTable report={report} />
+            <RollNumberSearch value={rollSearch} onChange={setRollSearch} matched={filteredReportRows.length} total={report.rows.length} />
+            {filteredReportRows.length > 0 && <TestReportTable report={report} rows={filteredReportRows} />}
           </div>
         ) : (
           <VdEmptyState icon={FileSpreadsheet} message="No scanned sheets found for this test." />

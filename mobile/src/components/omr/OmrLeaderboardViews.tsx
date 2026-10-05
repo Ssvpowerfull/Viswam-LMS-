@@ -1,3 +1,5 @@
+import { omrStudentLabel } from '@/src/lib/omr-api';
+import { OmrSchoolRanks } from './OmrSchoolRanks';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -41,7 +43,7 @@ function medalFor(rank: number): string | null {
 }
 
 function nameOf(entry: Pick<OmrLeaderboardEntry, 'studentName' | 'rollNumber'>): string {
-  return entry.studentName || (entry.rollNumber ? `Roll ${entry.rollNumber}` : 'Student');
+  return omrStudentLabel(entry);
 }
 
 function schoolOf(entry: Pick<OmrLeaderboardEntry, 'schoolName'>, fallback?: string | null) {
@@ -141,7 +143,8 @@ function LeaderboardRow({
             schoolOf(entry, schoolFallback),
             entry.classNumber ? `Class ${entry.classNumber}` : null,
             entry.section ? `Sec ${entry.section}` : null,
-            entry.rollNumber ? `Roll ${entry.rollNumber}` : null,
+            `State #${entry.rankState ?? '—'} (${entry.state || 'State not set'})`,
+            `National #${entry.rankNational ?? '—'}`,
           ]
             .filter(Boolean)
             .join(' · ')}
@@ -228,6 +231,7 @@ function LeaderboardBody({ leaderboard }: { leaderboard: OmrLeaderboard }) {
     <View style={{ gap: 12 }}>
       {tabs.length > 1 ? <SubjectTabs tabs={tabs} active={tab} onChange={setTab} /> : null}
       <LeaderboardSectionBody section={section} schoolFallback={leaderboard.schoolName} />
+      <OmrSchoolRanks schools={leaderboard.schools} />
     </View>
   );
 }

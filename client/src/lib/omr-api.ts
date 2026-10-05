@@ -48,6 +48,8 @@ export type OmrAssessment = {
 };
 
 export type OmrSheetResult = {
+  rankNational?: number | null;
+  state?: string | null;
   id: string;
   assessmentId: string;
   schoolAdminId?: string | null;
@@ -77,7 +79,7 @@ export type OmrSheetResult = {
   createdAt?: string;
   schoolName?: string | null;
   schoolCode?: string | null;
-  /** Rank across every school that sat this paper (super admin views only). */
+  /** Rank among participants in the same state. Missing state leaves this unavailable. */
   rankState?: number | null;
   /** Marks split by question subject (or the paper subject when questions have none). */
   subjectMarks?: Record<string, { obtained: number; total: number; correct?: number; wrong?: number; skipped?: number }>;
@@ -101,6 +103,8 @@ export type OmrTestReportGroup = {
 };
 
 export type OmrTestReportRow = {
+  rankNational?: number | null;
+  state?: string | null;
   schoolAdminId?: string | null;
   schoolName?: string | null;
   schoolCode?: string | null;
@@ -115,9 +119,8 @@ export type OmrTestReportRow = {
   rank: number;
   /** Rank within the student's own school. */
   rankSchool?: number;
-  /** Rank across every school in the report (identical to rankSchool on a
-   * single-school report). */
-  rankState?: number;
+  /** Rank among participants in the same state. */
+  rankState?: number | null;
 };
 
 /** One school present in a cross-school (super admin) test report. */
@@ -134,6 +137,9 @@ export type OmrTestReport = OmrTestReportGroup & {
 };
 
 export type OmrLeaderboardEntry = {
+  rankNational?: number | null;
+  state?: string | null;
+  rankState?: number | null;
   sheetId: string;
   studentId: string | null;
   studentName: string | null;
@@ -156,6 +162,7 @@ export type OmrLeaderboardSection = {
 export type OmrSubjectLeaderboard = OmrLeaderboardSection & { subject: string };
 
 export type OmrLeaderboard = {
+  schools?: OmrSchoolRank[];
   assessment: OmrAssessment;
   schoolName?: string | null;
   overall: OmrLeaderboardSection;
@@ -655,7 +662,9 @@ export function omrResultsToCsv(
     'Rank Section',
     'Rank Class',
     'School Rank',
-    'National Rank',
+    'State',
+      'State Rank',
+      'National Rank',
     'Status',
   ];
   const rows = results.map((row, idx) => [
@@ -680,7 +689,9 @@ export function omrResultsToCsv(
     // Super-admin results are returned in national score order. Older backend
     // responses did not include rankState, so keep the CSV useful by deriving
     // the same sequential rank from that order.
-    row.rankState ?? idx + 1,
+    row.state || '',
+        row.rankState ?? '',
+        row.rankNational ?? '',
     row.status || '',
   ]);
   return [header, ...rows].map((line) => line.map(csvEscape).join(',')).join('\n') + '\n';
@@ -707,6 +718,9 @@ export function omrLeaderboardToCsv(leaderboard: OmrLeaderboard): string {
     'Section',
     'Marks',
     'Percentage',
+    'State',
+    'State Rank',
+    'National Rank',
   ];
   const body: (string | number)[][] = [];
   let n = 1;
@@ -723,6 +737,9 @@ export function omrLeaderboardToCsv(leaderboard: OmrLeaderboard): string {
         entry.section || '',
         excelSafeScoreFraction(entry.marksObtained ?? 0, entry.totalMarks ?? 0),
         entry.percentage ?? '',
+          entry.state || '',
+          entry.rankState ?? '',
+          entry.rankNational ?? '',
       ]);
     }
   }
@@ -734,4 +751,23 @@ export function omrLeaderboardToCsv(leaderboard: OmrLeaderboard): string {
 export function omrLeaderboardCsvFilename(leaderboard: OmrLeaderboard): string {
   const base = leaderboard.assessment?.name || 'leaderboard';
   return `${base.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-leaderboard.csv`;
+}
+
+export type OmrRosterStudent = { rollNumber: string; studentName: string; classNumber: string; section: string; programme: string };
+export async function teacherGetOmrRoster(): Promise<OmrRosterData> {
+  return parseJson<OmrRosterData>(await apiFetch('/api/teacher/omr/roster'));
+}
+export async function teacherImportOmrRoster(file: File, preview: boolean, state: string): Promise<OmrRosterData> {
+  const body = new FormData();
+  body.append('file', file); body.append('preview', String(preview)); body.append('state', state);
+  return parseJson<OmrRosterData>(await fetch(`${API_BASE_URL}/api/teacher/omr/roster`, {
+    method: 'POST', body, headers: authHeaders(false),
+  }));
+}
+export type OmrRosterData = { schoolName: string; linkedSchoolName?: string; state: string; students: OmrRosterStudent[];
+  count?: number; totalStudents?: number; updatedResults?: number };
+export type OmrSchoolRank = { schoolAdminId: string; schoolName: string; state?: string | null;
+  rankNational: number; rankState: number | null; averagePercentage: number; sheetsCount: number };
+export function omrStudentLabel(student: { studentName?: string | null; rollNumber?: string | null }): string {
+  return [student.rollNumber ? `Roll ${student.rollNumber}` : null, student.studentName || 'Name not matched'].filter(Boolean).join(' — ');
 }

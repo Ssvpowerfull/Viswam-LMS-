@@ -179,7 +179,7 @@ export function AccountScreenMobile({
             </div>
             <div className="flex-1">
               <div className="text-sm font-bold" style={{ color: "var(--m-text)" }}>
-                OMR Scanner
+                OMR & Student List
               </div>
               <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
                 Published papers for your school — scan sheets on the Teacher mobile app

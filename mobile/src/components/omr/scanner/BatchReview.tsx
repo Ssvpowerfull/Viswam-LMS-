@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import type { OmrScanResult } from '@/src/lib/omr-api';
+import { omrStudentLabel } from '@/src/lib/omr-api';
 import { resolveMediaUrl } from '@/src/lib/media-url';
 import { withEditedRoll } from './rollNumberEdit';
 import type { BatchSession, CapturedJob } from './BatchSession';
@@ -39,6 +40,7 @@ export function BatchReview({ batch, onClose, onCommit, onRetake, rolls }: {
       {selected ? <>
         <Action title="All sheets" onPress={() => select(null)} />
         <Text style={ink}>{selected.state} · {selected.progress}% · {selected.stage}</Text>
+        <Text style={ink}>{omrStudentLabel({ rollNumber: roll, studentName: roll === selected.result?.rollNumber ? selected.result?.studentName : null })}</Text>
         <Text style={{ color: '#FBBF24' }}>{selected.error || selected.result?.message || ''}</Text>
         <Image source={{ uri: resolveMediaUrl(selected.result?.correctedImageUrl || '') || selected.uri }} style={{ height: 260, width: '100%' }} resizeMode="contain" />
         <Text style={ink}>Confidence: {selected.result?.scanConfidence == null ? 'Unavailable' : `${Math.round(selected.result.scanConfidence * 100)}%`}</Text>
@@ -57,7 +59,7 @@ export function BatchReview({ batch, onClose, onCommit, onRetake, rolls }: {
         <Action title="Retake · Remove this paper, then place it again" onPress={onRetake} />
         {selected.delivered ? <Text style={ink}>Added to the batch. Use the existing batch editor to change answers before Submit & grade.</Text> : null}
       </> : batch.jobs.map((job, i) => <Action key={job.captureId}
-        title={`Sheet ${String(i + 1).padStart(3, '0')} · ${job.state.replace(/_/g, ' ')} · ${job.progress}%${job.delivered ? ' · Added' : ''}\n${job.stage}${job.error ? `\n${job.error}` : ''}`}
+        title={`Sheet ${String(i + 1).padStart(3, '0')} · ${job.state.replace(/_/g, ' ')} · ${job.progress}%${job.delivered ? ' · Added' : ''}\n${omrStudentLabel(job.result || {})}\n${job.stage}${job.error ? `\n${job.error}` : ''}`}
         onPress={() => open(job)} />)}
     </ScrollView>
   </View>;

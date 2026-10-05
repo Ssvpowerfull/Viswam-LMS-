@@ -45,6 +45,8 @@ export function buildOmrTestReportCsv(report: OmrTestReport): string {
       'Total Marks',
       '%',
       'School Rank',
+      'State',
+      'State Rank',
       'National Rank',
     ]),
   ];
@@ -67,7 +69,9 @@ export function buildOmrTestReportCsv(report: OmrTestReport): string {
           : row.total,
         row.percentage,
         row.rankSchool ?? row.rank,
-        row.rankState ?? row.rank,
+        row.state || '',
+        row.rankState ?? '',
+        row.rankNational ?? '',
       ]),
     );
   });

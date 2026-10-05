@@ -51,6 +51,8 @@ import {
   getTeacherOmrLeaderboard,
   listTeacherOmrTestReports,
   getTeacherOmrTestReport,
+  getTeacherOmrRoster,
+  importTeacherOmrRoster,
 } from '../controllers/omrController.js';
 import Video from '../models/Video.js';
 import Assessment from '../models/Assessment.js';
@@ -2140,6 +2142,14 @@ const omrSheetUploadTeacher = multer({
 });
 
 router.get('/omr/assessments', listTeacherOmrAssessments);
+const omrRosterUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => cb(/\.(xlsx|xls|csv)$/i.test(file.originalname) ? null : new Error('Choose an Excel or CSV file'), /\.(xlsx|xls|csv)$/i.test(file.originalname)),
+}).single('file');
+router.get('/omr/roster', noStoreJson, getTeacherOmrRoster);
+router.post('/omr/roster', (req, res, next) => omrRosterUpload(req, res, error => {
+  if (error) return res.status(400).json({ message: error.code === 'LIMIT_FILE_SIZE' ? 'File must be smaller than 5 MB' : error.message });
+  next();
+}), importTeacherOmrRoster);
 router.get('/omr/assessments/:id/results', noStoreJson, listTeacherOmrResults);
 router.get('/omr/assessments/:id/leaderboard', getTeacherOmrLeaderboard);
 router.get('/omr/test-reports', listTeacherOmrTestReports);

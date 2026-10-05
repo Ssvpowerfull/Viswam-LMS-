@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { TeacherOmrRosterUpload } from './TeacherOmrRosterUpload';
+import { omrStudentLabel, type OmrRosterData } from '@/src/lib/omr-api';
 import {
   ActivityIndicator,
   Alert,
@@ -273,6 +275,7 @@ export function TeacherOmrScannerScreen() {
   const { colors, isDark } = useAppAppearance();
 
   const [loading, setLoading] = useState(true);
+  const [roster, setRoster] = useState<OmrRosterData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [omrCatalog, setOmrCatalog] = useState<OmrAssessment[]>([]);
   const [step, setStep] = useState<Step>('program');
@@ -1538,6 +1541,7 @@ export function TeacherOmrScannerScreen() {
 
           {step === 'program' ? (
             <>
+              <TeacherOmrRosterUpload onLoad={setRoster} />
               <Text style={styles.sectionLabel}>Assigned OMR programs</Text>
               {loadError ? (
                 <View style={styles.empty}>
@@ -1843,6 +1847,9 @@ export function TeacherOmrScannerScreen() {
                           <Image source={{ uri: item.uri }} style={styles.thumb} />
                           <View style={styles.sheetMeta}>
                             <Text style={styles.sheetTitle}>Sheet {row.sheetNumber}</Text>
+                            <Text style={styles.sheetSub}>{omrStudentLabel({ rollNumber: item.rollNumber,
+                              studentName: roster?.students.find(s => s.rollNumber === item.rollNumber.trim().toUpperCase()
+                                && s.classNumber === selectedAssessment?.classNumber)?.studentName || item.scanResult.studentName })}</Text>
                             <Text
                               style={[styles.sheetSub, showGapWarning && { color: colors.danger }]}
                             >
@@ -1858,12 +1865,7 @@ export function TeacherOmrScannerScreen() {
                                 onChange={(next) =>
                                   updateSheet(item.id, {
                                     rollNumber: next,
-                                    scanResult: {
-                                      ...item.scanResult,
-                                      rollNumber: next,
-                                      rollNumberComplete: Boolean(next.trim()),
-                                      rollNeedsReview: !next.trim(),
-                                    },
+                                    scanResult: withEditedRoll(item.scanResult, next),
                                   })
                                 }
                                 colors={colors}

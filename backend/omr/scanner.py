@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 
 from . import _engine as eng
+from .boundary_marks import reconcile_boundary_marks
 from .aruco import detect_aruco_corners
 from .bubble_shape import (
     annotate_answer_shapes,
@@ -2204,6 +2205,10 @@ def scan(
         except Exception:
             # Same contract as the shape gate: never abort the scan.
             pass
+        decision = reconcile_boundary_marks(gray, question_centers.get(qnum) or [], radius_px, decision)
+        decisions[qnum] = decision
+        if any(b.get('boundaryMark') == 'review' for b in decision['bubbles'].values()):
+            warnings.append(f'q{qnum}-outside-bubble-mark-review')
         status = decision['status']
         # Keep every clearly marked option. Grading awards marks only when the
         # student's set exactly matches Super Admin correctAnswers (1 or many).

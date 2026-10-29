@@ -98,18 +98,27 @@ function delay(ms: number): Promise<void> {
 }
 
 /**
- * Prefer sensor landscape so each panel's natural "up" wins.
- * Fixed LANDSCAPE_RIGHT on Android 13+ inverted or sideways-rotated some boxes.
+ * Phones only. TVs and classroom panels must not use this — a fixed left/right
+ * lock is 180° from how those boards are mounted.
  */
 export function landscapeLockForDevice(): ScreenOrientation.OrientationLock {
-  // Phones: fixed LEFT avoids sensor flipping the first frame upside-down.
-  // TV / IFP: sensor landscape so the panel’s natural “up” wins.
-  if (Platform.isTV || isLandscapePrimaryDevice()) {
-    return OrientationLock.LANDSCAPE;
-  }
   return Platform.OS === 'android'
     ? OrientationLock.LANDSCAPE_LEFT
     : OrientationLock.LANDSCAPE;
+}
+
+/**
+ * Wall-mounted TVs and classroom panels are already landscape and upright.
+ * Forcing LANDSCAPE_LEFT, LANDSCAPE_RIGHT, or sensor landscape overrides the
+ * manufacturer rotation and draws the UI upside down. Leave that rotation
+ * alone. Native code requests USER_LANDSCAPE for a portrait framebuffer.
+ */
+async function keepPanelUprightLandscape(): Promise<boolean> {
+  const { width, height } = Dimensions.get('window');
+  if (width > height) return true;
+  await delay(300);
+  const next = Dimensions.get('window');
+  return next.width > next.height;
 }
 
 /**
@@ -157,10 +166,13 @@ export async function lockAppPortrait(): Promise<void> {
 }
 
 /**
- * Lock landscape and verify the window is actually landscape. Tries LEFT/RIGHT
- * if sensor landscape leaves the UI sideways on a given box.
+ * Phones: lock landscape and accept the first direction that makes the window
+ * wider than tall. Panels: do not pick a direction — see keepPanelUprightLandscape.
  */
 async function lockLandscapeVerified(): Promise<boolean> {
+  if (shouldStayLandscape()) {
+    return keepPanelUprightLandscape();
+  }
   try {
     await ScreenOrientation.unlockAsync();
   } catch {
@@ -246,6 +258,10 @@ export async function forceLandscapeOrientation(): Promise<boolean> {
 export async function beginLandscapePlayback(): Promise<void> {
   markPlaybackOrientationDesired(true);
   if (!canProgrammaticallyRotate()) return;
+  if (shouldStayLandscape()) {
+    await keepPanelUprightLandscape();
+    return;
+  }
   try {
     await ScreenOrientation.unlockAsync();
   } catch {
@@ -265,6 +281,9 @@ export async function lockLandscapePlayback(): Promise<boolean> {
 
   playbackLockCount += 1;
   markPlaybackOrientationDesired(true);
+  if (shouldStayLandscape()) {
+    return keepPanelUprightLandscape();
+  }
   try {
     await ScreenOrientation.unlockAsync();
   } catch {

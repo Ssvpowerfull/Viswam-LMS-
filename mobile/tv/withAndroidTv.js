@@ -270,11 +270,7 @@ function withAndroidTvRemoteKeys(config) {
     }
 
     const orientationSetup = `    // @generated begin AndroidTvLandscape
-    val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-    if (uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
-      // Sensor landscape: fixed reverseLandscape sideways-rotated some boxes/IFPs.
-      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-    }
+    applyClassroomPanelOrientation()
     // @generated end AndroidTvLandscape`;
     const blockRe =
       /\/\/ @generated begin AndroidTvLandscape[\s\S]*?\/\/ @generated end AndroidTvLandscape/;
@@ -284,6 +280,41 @@ function withAndroidTvRemoteKeys(config) {
       const onCreateAnchor = '  override fun onCreate(savedInstanceState: Bundle?) {';
       if (source.includes(onCreateAnchor)) {
         source = source.replace(onCreateAnchor, `${onCreateAnchor}\n${orientationSetup}`);
+      }
+    }
+
+    if (!source.includes('fun applyClassroomPanelOrientation')) {
+      const methodAnchor = '  override fun getMainComponentName()';
+      const panelOrientation = `  // @generated begin AndroidTvPanelOrientation
+  override fun onResume() {
+    super.onResume()
+    applyClassroomPanelOrientation()
+  }
+
+  /**
+   * Wall-mounted Android TV and classroom panels are already rotated upright
+   * by the manufacturer. Sensor landscape and a fixed left/right lock ignore
+   * that and draw the UI 180° upside down. USER_LANDSCAPE stays landscape and
+   * keeps the panel's own rotation.
+   */
+  private fun applyClassroomPanelOrientation() {
+    val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
+    val television = uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+    val cfg = resources.configuration
+    val shortDp = minOf(cfg.screenWidthDp, cfg.screenHeightDp)
+    val longDp = maxOf(cfg.screenWidthDp, cfg.screenHeightDp)
+    val aspect = if (shortDp > 0) longDp.toFloat() / shortDp else 0f
+    val classroomPanel = shortDp >= 600 && aspect >= 1.7f
+    if (!television && !classroomPanel) return
+    if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE) {
+      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
+    }
+  }
+  // @generated end AndroidTvPanelOrientation
+
+`;
+      if (source.includes(methodAnchor)) {
+        source = source.replace(methodAnchor, `${panelOrientation}${methodAnchor}`);
       }
     }
 
@@ -359,8 +390,9 @@ function withAndroidTv(config) {
     );
 
     if (process.env.EXPO_ANDROID_TV === '1') {
-      // Sensor landscape so each TV's natural "up" wins (fixed locks sideways some panels).
-      mainActivity.$['android:screenOrientation'] = 'sensorLandscape';
+      // Follow the panel's own upright rotation. sensorLandscape paints these
+      // wall boards 180° upside down.
+      mainActivity.$['android:screenOrientation'] = 'userLandscape';
     }
 
     return cfg;

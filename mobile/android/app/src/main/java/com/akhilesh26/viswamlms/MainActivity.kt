@@ -20,11 +20,7 @@ import expo.modules.ReactActivityDelegateWrapper
 class MainActivity : ReactActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     // @generated begin AndroidTvLandscape
-    val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-    if (uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
-      // Sensor landscape: fixed reverseLandscape sideways-rotated some boxes/IFPs.
-      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-    }
+    applyClassroomPanelOrientation()
     // @generated end AndroidTvLandscape
     // Do not use SplashScreenManager.registerOnActivity: its OnPreDrawListener
     // returns false until CONTENT_APPEARED, which never fires on this RN 0.86
@@ -110,6 +106,33 @@ class MainActivity : ReactActivity() {
       ?.emit("AndroidTvFocus", payload)
   }
   // @generated end tv-focus-tracking
+
+  // @generated begin AndroidTvPanelOrientation
+  override fun onResume() {
+    super.onResume()
+    applyClassroomPanelOrientation()
+  }
+
+  /**
+   * Wall-mounted Android TV and classroom panels are already rotated upright
+   * by the manufacturer. Sensor landscape and a fixed left/right lock ignore
+   * that and draw the UI 180° upside down. USER_LANDSCAPE stays landscape and
+   * keeps the panel's own rotation.
+   */
+  private fun applyClassroomPanelOrientation() {
+    val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
+    val television = uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+    val cfg = resources.configuration
+    val shortDp = minOf(cfg.screenWidthDp, cfg.screenHeightDp)
+    val longDp = maxOf(cfg.screenWidthDp, cfg.screenHeightDp)
+    val aspect = if (shortDp > 0) longDp.toFloat() / shortDp else 0f
+    val classroomPanel = shortDp >= 600 && aspect >= 1.7f
+    if (!television && !classroomPanel) return
+    if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE) {
+      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
+    }
+  }
+  // @generated end AndroidTvPanelOrientation
 
   override fun getMainComponentName(): String = "main"
 

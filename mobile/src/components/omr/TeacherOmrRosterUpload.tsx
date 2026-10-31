@@ -52,7 +52,7 @@ export function TeacherOmrRosterUpload({ onLoad }: { onLoad?: (data: OmrRosterDa
       <Text style={{ color: colors.text }}>School state</Text>
       <TextInput accessibilityLabel="School state" value={state} onChangeText={setState} editable={!busy} placeholder="e.g. Telangana" placeholderTextColor={colors.textMuted}
         style={{ color: colors.text, borderColor: colors.border, borderWidth: 1, borderRadius: 8, padding: 10 }} />
-      {preview.students.map(s => <Text key={`${s.classNumber}:${s.rollNumber}`} style={{ color: colors.text }}>{s.rollNumber} — {s.studentName} · Class {s.classNumber}</Text>)}
+      {preview.students.map(s => <Text key={`${s.classNumber}:${s.section || ''}:${s.rollNumber}`} style={{ color: colors.text }}>{s.rollNumber} — {s.studentName} · Class {s.classNumber}{s.section ? ` ${s.section}` : ''}</Text>)}
       <Text style={{ color: colors.textMuted }}>Showing up to 20 students. All {preview.count} will be imported.</Text>
       {button('Save student list', () => void save(), !state.trim())}
       {button('Cancel', () => { setPreview(null); setFile(null); })}

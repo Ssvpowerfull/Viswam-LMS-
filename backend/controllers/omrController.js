@@ -1,6 +1,6 @@
 import { rankOmrEntries, rankOmrScopes, rankOmrSchools, normalizeOmrState } from '../services/omrRanking.js';
 import OmrRoster from '../models/OmrRoster.js';
-import { parseOmrRoster, findOmrStudent, hydrateOmrStudentNames, matchRosterStudent, rosterClass } from '../services/omrRoster.js';
+import { parseOmrRoster, findOmrStudent, hydrateOmrStudentNames, matchRosterStudent, rosterStudentKey } from '../services/omrRoster.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -1300,8 +1300,8 @@ export async function importTeacherOmrRoster(req, res) {
     if (req.body?.preview === 'true') return res.json({ data: preview });
     if (!state || state.length > 80) return res.status(400).json({ message: 'Enter the school state for state rankings' });
     // Correct or add listed students without deleting students from other classes.
-    const merged = new Map((existing?.students || []).map(s => [`${rosterClass(s.classNumber)}:${s.rollNumber}`, s.toObject()]));
-    for (const row of parsed.students) merged.set(`${row.classNumber}:${row.rollNumber}`, row);
+    const merged = new Map((existing?.students || []).map(s => [rosterStudentKey(s.classNumber, s.rollNumber, s.section), s.toObject()]));
+    for (const row of parsed.students) merged.set(rosterStudentKey(row.classNumber, row.rollNumber, row.section), row);
     if (merged.size > 10000) return res.status(400).json({ message: 'A roster can contain at most 10,000 students' });
     const roster = existing || new OmrRoster({ schoolAdminId });
     roster.schoolName = schoolName;
@@ -1310,9 +1310,9 @@ export async function importTeacherOmrRoster(req, res) {
     roster.updatedBy = req.user.id || req.user._id || req.user.userId;
     await roster.save();
     const sheets = await OmrSheetResult.find({ schoolAdminId, rollNumber: { $in: parsed.students.map(s => s.rollNumber) } })
-      .select('_id rollNumber classNumber').lean();
+      .select('_id rollNumber classNumber section').lean();
     const ops = sheets.flatMap(sheet => {
-      const match = matchRosterStudent(parsed.students, sheet.rollNumber, sheet.classNumber);
+      const match = matchRosterStudent(parsed.students, sheet.rollNumber, sheet.classNumber, sheet.section);
       return match ? [{ updateOne: { filter: { _id: sheet._id, schoolAdminId },
         update: { $set: { studentName: match.studentName, studentFound: true } } } }] : [];
     });
@@ -2091,7 +2091,7 @@ export async function submitTeacherOmrSheets(req, res) {
 
       // Try match student by roll number within school
       if (sheet.rollNumber) {
-        const student = await findStudentByRollNumber(schoolAdminId, sheet.rollNumber, sheet.classNumber);
+        const student = await findStudentByRollNumber(schoolAdminId, sheet.rollNumber, sheet.classNumber, sheet.section);
         sheet.studentFound = Boolean(student);
         if (student) {
           sheet.studentId = student._id;
@@ -2277,7 +2277,12 @@ export async function processTeacherOmrSheet(req, res) {
         );
       }
       if (!alreadyScanned) {
-        const student = await findStudentByRollNumber(schoolAdminId, scan.rollNumber, assessmentForScan?.classNumber);
+        const student = await findStudentByRollNumber(
+          schoolAdminId,
+          scan.rollNumber,
+          assessmentForScan?.classNumber,
+          req.body?.section,
+        );
         studentFound = Boolean(student);
         studentName = student?.fullName || null;
       }
@@ -2388,7 +2393,7 @@ export async function updateOmrSheetResult(req, res) {
       sheet.status = 'manual';
     }
 
-    const student = await findStudentByRollNumber(sheet.schoolAdminId, sheet.rollNumber, sheet.classNumber);
+    const student = await findStudentByRollNumber(sheet.schoolAdminId, sheet.rollNumber, sheet.classNumber, sheet.section);
     sheet.studentFound = Boolean(student);
     sheet.studentId = student?._id || undefined;
     sheet.studentName = student?.fullName || (body.studentName != null ? String(body.studentName).trim() :

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import XLSX from 'xlsx';
-import { parseOmrRoster, matchRosterStudent, findOmrStudent } from '../services/omrRoster.js';
+import { parseOmrRoster, matchRosterStudent, findOmrStudent, rosterStudentKey } from '../services/omrRoster.js';
 import { rankOmrScopes, rankOmrSchools } from '../services/omrRanking.js';
 import OmrRoster from '../models/OmrRoster.js';
 import User from '../models/User.js';
@@ -23,16 +23,25 @@ assert.equal(roster.students[0].classNumber, '6');
 assert.equal(roster.state, 'Telangana');
 assert.equal(parseOmrRoster(Buffer.from('Roll Number,Student Name,Class\n0001,Example Student,6')).students[0].rollNumber, '0001');
 assert.throws(() => parseOmrRoster(Buffer.from('Roll,Name,Class\n001,A,6\n001,B,6')), /duplicate roll/);
+assert.throws(() => parseOmrRoster(Buffer.from('Roll,Name,Class,Section\n001,A,6,A\n001,B,6,A')), /duplicate roll/);
+const sharedRoll = parseOmrRoster(Buffer.from('Roll,Name,Class,Section\n001,Section A Student,6,A\n001,Section B Student,6,B'));
+assert.equal(sharedRoll.students.length, 2);
+assert.equal(sharedRoll.students[0].section, 'A');
+assert.equal(sharedRoll.students[1].section, 'B');
 assert.throws(() => parseOmrRoster(Buffer.from('Roll,Name,Class\n001,,6')), /required/);
 assert.throws(() => parseOmrRoster(Buffer.from('unrelated,data')), /Could not find/);
 assert.equal(matchRosterStudent(roster.students, '0000123456', 'Class 6').studentName, 'Example Student');
+assert.equal(matchRosterStudent(roster.students, '0000123456', 'Class 6', 'A').studentName, 'Example Student');
 assert.equal(matchRosterStudent(roster.students, '0000123456', '7'), null);
 assert.equal(matchRosterStudent([...roster.students, { ...roster.students[0], classNumber: '7' }], '0000123456'), null);
+assert.equal(matchRosterStudent(sharedRoll.students, '001', '6', 'B').studentName, 'Section B Student');
+assert.equal(matchRosterStudent(sharedRoll.students, '001', '6', 'A').studentName, 'Section A Student');
+assert.equal(matchRosterStudent(sharedRoll.students, '001', '6'), null);
 
 // Imported names take precedence; identities cannot leak from a different school/class.
 const oldRosterFind = OmrRoster.findOne, oldUserFind = User.find;
 OmrRoster.findOne = filter => ({ lean: async () => filter.schoolAdminId === 'school-a' ? roster : null });
-User.find = filter => { assert.ok(filter.assignedAdmin); return { select: () => ({ lean: async () => [] }) }; };
+User.find = filter => { assert.ok(filter.assignedAdmin); return { select: () => ({ populate: () => ({ lean: async () => [] }) }) }; };
 assert.equal((await findOmrStudent('school-a', '0000123456', '6')).fullName, 'Example Student');
 assert.equal((await findOmrStudent('school-a', '0000123456', '6'))._id, undefined);
 assert.equal(await findOmrStudent('school-b', '0000123456', '6'), null);
@@ -68,7 +77,7 @@ class MockRoster {
   static async findOne(filter) { assert.equal(filter.schoolAdminId, 'school-a'); return null; }
   async save() { writes++; }
 }
-const context = { parseOmrRoster, matchRosterStudent, rosterClass: v => String(v), normalizeOmrState: v => String(v).toUpperCase(),
+const context = { parseOmrRoster, matchRosterStudent, rosterStudentKey, normalizeOmrState: v => String(v).toUpperCase(),
   OmrRoster: MockRoster, resolveSchoolAdminIdForTeacher: async () => 'school-a',
   resolveSchoolProfiles: async () => new Map([['school-a',{schoolName:'Example school',state:'TELANGANA'}]]),
   OmrSheetResult: { find: filter => { assert.equal(filter.schoolAdminId,'school-a'); return {select:()=>({lean:async()=>[

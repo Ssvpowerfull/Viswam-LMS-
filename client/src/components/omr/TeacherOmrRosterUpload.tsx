@@ -44,9 +44,9 @@ export function TeacherOmrRosterUpload() {
           className="block border rounded p-2 w-full bg-transparent" placeholder="e.g. Telangana" />
       </label>
       <div className="overflow-auto max-h-64"><table className="w-full text-sm"><thead><tr>
-        <th className="text-left p-2">Roll number</th><th className="text-left p-2">Student name</th><th className="text-left p-2">Class</th>
-      </tr></thead><tbody>{preview.students.map(s => <tr key={`${s.classNumber}:${s.rollNumber}`}>
-        <td className="p-2">{s.rollNumber}</td><td className="p-2">{s.studentName}</td><td className="p-2">{s.classNumber}</td>
+        <th className="text-left p-2">Roll number</th><th className="text-left p-2">Student name</th><th className="text-left p-2">Class</th><th className="text-left p-2">Section</th>
+      </tr></thead><tbody>{preview.students.map(s => <tr key={`${s.classNumber}:${s.section || ''}:${s.rollNumber}`}>
+        <td className="p-2">{s.rollNumber}</td><td className="p-2">{s.studentName}</td><td className="p-2">{s.classNumber}</td><td className="p-2">{s.section || '—'}</td>
       </tr>)}</tbody></table></div>
       <p className="text-xs">Preview shows up to 20 students. All {preview.count} will be imported.</p>
       <button className="rounded bg-blue-700 text-white px-4 py-2 disabled:opacity-50" disabled={busy || !state.trim()} onClick={() => void save()}>Save student list</button>

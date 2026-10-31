@@ -114,10 +114,11 @@ class MainActivity : ReactActivity() {
   }
 
   /**
-   * Wall-mounted Android TV and classroom panels are already rotated upright
-   * by the manufacturer. Sensor landscape and a fixed left/right lock ignore
-   * that and draw the UI 180° upside down. USER_LANDSCAPE stays landscape and
-   * keeps the panel's own rotation.
+   * These wall panels are already upright. Their natural "landscape" is
+   * physically upside down; the manufacturer only corrects that when an app
+   * does not request a direction. Sensor, user, and fixed landscape all pick
+   * the inverted one, so the window (and the keyboard) draw 180° off.
+   * Leave orientation unspecified — the same rotation as the Android home screen.
    */
   private fun applyClassroomPanelOrientation() {
     val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
@@ -128,8 +129,8 @@ class MainActivity : ReactActivity() {
     val aspect = if (shortDp > 0) longDp.toFloat() / shortDp else 0f
     val classroomPanel = shortDp >= 600 && aspect >= 1.7f
     if (!television && !classroomPanel) return
-    if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE) {
-      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
+    if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
   }
   // @generated end AndroidTvPanelOrientation

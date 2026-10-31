@@ -109,9 +109,9 @@ export function landscapeLockForDevice(): ScreenOrientation.OrientationLock {
 
 /**
  * Wall-mounted TVs and classroom panels are already landscape and upright.
- * Forcing LANDSCAPE_LEFT, LANDSCAPE_RIGHT, or sensor landscape overrides the
- * manufacturer rotation and draws the UI upside down. Leave that rotation
- * alone. Native code requests USER_LANDSCAPE for a portrait framebuffer.
+ * Any requested landscape direction (left, right, sensor, or user) is the
+ * upside-down one on these boards. Do not lock; native leaves orientation
+ * unspecified so the app matches the Android home screen.
  */
 async function keepPanelUprightLandscape(): Promise<boolean> {
   const { width, height } = Dimensions.get('window');

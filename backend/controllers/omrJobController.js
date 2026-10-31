@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import OmrScanJob from '../models/OmrScanJob.js';
 import { processTeacherOmrSheet } from './omrController.js';
+import { hydrateOmrStudentNames } from '../services/omrRoster.js';
 
 const terminal = ['COMPLETED', 'NEEDS_REVIEW', 'FAILED'];
 const ownerOf = req => String(req.user?._id || req.user?.id || req.user?.userId || req.teacherId || '');
@@ -110,6 +111,7 @@ export async function listOmrJobs(req, res) {
     const jobs = await OmrScanJob.find({ owner: ownerOf(req), sessionId: String(req.query.sessionId || ''),
       ...(req.query.ids ? { _id: { $in: ids } } : {}) })
       .sort({ createdAt: 1 }).limit(1000).lean();
+    await hydrateOmrStudentNames(jobs.map(job => job.result).filter(Boolean));
     res.set('Cache-Control', 'no-store').json({ data: jobs.map(view) });
   } catch (error) { res.status(500).json({ message: error.message }); }
 }
@@ -179,6 +181,8 @@ async function execute(job) {
     update(95, 'Validation complete; storing result');
     await writes;
     const result = response?.data;
+    // Resolve imported names on every job read instead of retaining deleted data.
+    if (result?.studentNameSource === 'roster') result.studentName = undefined;
     const failed = status >= 400 || !result;
     // Phone photos always emit routine alignment/quality warnings
     // (low-res-input, column-offset, blank-rescue, …). Those must not force

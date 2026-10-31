@@ -281,6 +281,7 @@ export type OmrScanResult = {
   /** null = roll number wasn't clear enough to look up; false = looked up, no match. */
   studentFound?: boolean | null;
   studentName?: string | null;
+  studentNameSource?: 'roster' | 'account' | 'manual';
   /** True when this roll already has a submitted sheet for the assessment at this school. */
   alreadyScanned?: boolean;
 };
@@ -1232,7 +1233,7 @@ export async function teacherGetOmrRoster(): Promise<OmrRosterData> {
   if (!data) throw new Error('Student list response is missing');
   return data;
 }
-export async function teacherImportOmrRoster(file: { uri: string; name: string; mimeType?: string }, preview: boolean, state: string): Promise<OmrRosterData> {
+export async function teacherImportOmrRoster(file: { uri: string; name: string; mimeType?: string }, preview: boolean, state: string, version?: number, revision?: string): Promise<OmrRosterData> {
   const token = await getToken();
   const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
   let result: { status: number; json: MultipartJson };
@@ -1240,16 +1241,55 @@ export async function teacherImportOmrRoster(file: { uri: string; name: string; 
     const body = new FormData();
     body.append('file', await (await fetch(file.uri)).blob(), file.name);
     body.append('preview', String(preview)); body.append('state', state);
+    if (version !== undefined) body.append('version', String(version));
+    if (revision !== undefined) body.append('revision', revision);
     const response = await fetchWithTimeout(`${API_BASE_URL}/api/teacher/omr/roster`, { method: 'POST', headers, body });
     result = { status: response.status, json: await response.json() };
   } else result = await postMultipartFile({ url: `${API_BASE_URL}/api/teacher/omr/roster`, fileUri: file.uri,
     fieldName: 'file', fileName: file.name, mimeType: file.mimeType || 'application/octet-stream',
-    headers, parameters: { preview: String(preview), state } });
+    headers, parameters: { preview: String(preview), state, version: version === undefined ? undefined : String(version), revision } });
   if (result.status < 200 || result.status >= 300) throw new Error(result.json.message || 'Could not import student list');
   return result.json.data as OmrRosterData;
 }
 export type OmrRosterData = { schoolName: string; linkedSchoolName?: string; state: string; students: OmrRosterStudent[];
-  count?: number; totalStudents?: number; updatedResults?: number };
+  count?: number; totalStudents?: number; updatedResults?: number; version?: number; revision?: string };
+
+export type OmrRosterSummary = { schoolAdminId: string; schoolName: string; linkedSchoolName: string; schoolCode: string;
+  state: string; sourceFileName: string; uploadedByName: string; updatedByName: string;
+  uploadedAt?: string; updatedAt?: string; version: number; revision: string; count: number };
+export type ManagedOmrRoster = OmrRosterSummary & { students: OmrRosterStudent[] };
+const rosterAdminUrl = (schoolId: string) => `${SA}/omr/rosters/${encodeURIComponent(schoolId)}`;
+async function rosterRequest<T>(path: string, options?: RequestInit): Promise<T> {
+  const result = await saFetch<T>(path, options);
+  if (!result.ok) throw new Error(result.message || 'Could not manage uploaded list');
+  return result.data;
+}
+export const saListOmrRosters = () => rosterRequest<OmrRosterSummary[]>(`${SA}/omr/rosters`);
+export const saGetOmrRoster = (schoolId: string) => rosterRequest<ManagedOmrRoster>(rosterAdminUrl(schoolId));
+export const saUpdateOmrRoster = (roster: ManagedOmrRoster) => rosterRequest<ManagedOmrRoster>(rosterAdminUrl(roster.schoolAdminId), {
+  method: 'PUT', body: JSON.stringify({ version: roster.version, revision: roster.revision, schoolName: roster.schoolName, state: roster.state, students: roster.students }),
+});
+export const saDeleteOmrRoster = (schoolId: string, version: number, revision: string) => rosterRequest(rosterAdminUrl(schoolId), {
+  method: 'DELETE', body: JSON.stringify({ version, revision }),
+});
+export async function saImportOmrRoster(schoolId: string, file: { uri: string; name: string; mimeType?: string }, preview: boolean,
+  state: string, version: number, revision: string): Promise<ManagedOmrRoster> {
+  const token = await getToken();
+  const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+  const url = `${API_BASE_URL}${rosterAdminUrl(schoolId)}/import`;
+  let result: { status: number; json: MultipartJson };
+  if (Platform.OS === 'web') {
+    const body = new FormData();
+    body.append('file', await (await fetch(file.uri)).blob(), file.name);
+    body.append('preview', String(preview)); body.append('state', state); body.append('version', String(version));
+    body.append('revision', revision);
+    const response = await fetchWithTimeout(url, { method: 'POST', headers, body });
+    result = { status: response.status, json: await response.json() };
+  } else result = await postMultipartFile({ url, fileUri: file.uri, fieldName: 'file', fileName: file.name,
+    mimeType: file.mimeType || 'application/octet-stream', headers, parameters: { preview: String(preview), state, version: String(version), revision } });
+  if (result.status < 200 || result.status >= 300) throw new Error(result.json.message || 'Could not import student list');
+  return result.json.data as ManagedOmrRoster;
+}
 export type OmrSchoolRank = { schoolAdminId: string; schoolName: string; state?: string | null;
   rankNational: number; rankState: number | null; averagePercentage: number; sheetsCount: number };
 export function omrStudentLabel(student: { studentName?: string | null; rollNumber?: string | null }): string {

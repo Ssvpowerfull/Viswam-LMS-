@@ -45,6 +45,7 @@ import {
   type OmrTestReportGroup,
 } from '@/src/lib/omr-api';
 import { OmrSheetDetailModal } from '@/src/components/omr/OmrResultsViews';
+import { OmrRosterManagement } from './OmrRosterManagement';
 import { colors, radius, spacing } from '@/src/theme';
 import { saveCsvToDevice } from '@/src/lib/save-csv-download';
 import { downloadOmrResultsCsv, subjectsFromResults } from '@/src/lib/omr-results-csv';
@@ -916,6 +917,7 @@ export function SuperAdminOmrManager() {
           <SaButton label="Create assessment" onPress={openCreate} />
           <View style={{ height: 8 }} />
           <SaButton label="Test reports" variant="outline" onPress={() => void openReports()} />
+          <OmrRosterManagement />
           <View style={{ height: 12 }} />
           {rows.length === 0 ? (
             <Text style={styles.meta}>No OMR assessments yet. Create the first one for a program.</Text>
@@ -1173,7 +1175,7 @@ export function SuperAdminOmrManager() {
               />
               <View style={{ height: 12 }} />
               {report.rows.map((row, idx) => (
-                <View key={`${row.schoolAdminId || ''}-${row.rollNumber || idx}`} style={styles.row}>
+                <View key={`${row.schoolAdminId || ''}-${row.section || ''}-${row.rollNumber || idx}`} style={styles.row}>
                   <Text style={styles.cardTitle}>
                     {row.studentName || (row.rollNumber ? `Roll ${row.rollNumber}` : 'Student')} ·{' '}
                     {row.total}/{row.totalPossible}
@@ -1182,6 +1184,7 @@ export function SuperAdminOmrManager() {
                     {row.schoolCode ? `${row.schoolCode} · ` : ''}
                     {row.schoolName || 'Unknown school'}
                     {row.rollNumber ? ` · Roll ${row.rollNumber}` : ''}
+                    {row.section ? ` · Sec ${row.section}` : ''}
                   </Text>
                   <Text style={styles.meta}>
                     {report.subjects

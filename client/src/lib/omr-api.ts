@@ -755,17 +755,45 @@ export function omrLeaderboardCsvFilename(leaderboard: OmrLeaderboard): string {
 
 export type OmrRosterStudent = { rollNumber: string; studentName: string; classNumber: string; section: string; programme: string };
 export async function teacherGetOmrRoster(): Promise<OmrRosterData> {
-  return parseJson<OmrRosterData>(await apiFetch('/api/teacher/omr/roster'));
+  return parseJson<OmrRosterData>(await apiFetch('/api/teacher/omr/roster', { cache: 'no-store' }));
 }
-export async function teacherImportOmrRoster(file: File, preview: boolean, state: string): Promise<OmrRosterData> {
+export async function teacherImportOmrRoster(file: File, preview: boolean, state: string, version?: number, revision?: string): Promise<OmrRosterData> {
   const body = new FormData();
   body.append('file', file); body.append('preview', String(preview)); body.append('state', state);
+  if (version !== undefined) body.append('version', String(version));
+  if (revision !== undefined) body.append('revision', revision);
   return parseJson<OmrRosterData>(await fetch(`${API_BASE_URL}/api/teacher/omr/roster`, {
     method: 'POST', body, headers: authHeaders(false),
   }));
 }
 export type OmrRosterData = { schoolName: string; linkedSchoolName?: string; state: string; students: OmrRosterStudent[];
-  count?: number; totalStudents?: number; updatedResults?: number };
+  count?: number; totalStudents?: number; updatedResults?: number; version?: number; revision?: string };
+
+export type OmrRosterSummary = { schoolAdminId: string; schoolName: string; linkedSchoolName: string; schoolCode: string;
+  state: string; sourceFileName: string; uploadedByName: string; updatedByName: string;
+  uploadedAt?: string; updatedAt?: string; version: number; revision: string; count: number };
+export type ManagedOmrRoster = OmrRosterSummary & { students: OmrRosterStudent[] };
+const rosterAdminUrl = (schoolId: string) => `/api/super-admin/omr/rosters/${encodeURIComponent(schoolId)}`;
+export async function saListOmrRosters(): Promise<OmrRosterSummary[]> {
+  return parseJson(await apiFetch('/api/super-admin/omr/rosters', { cache: 'no-store' }));
+}
+export async function saGetOmrRoster(schoolId: string): Promise<ManagedOmrRoster> {
+  return parseJson(await apiFetch(rosterAdminUrl(schoolId), { cache: 'no-store' }));
+}
+export async function saUpdateOmrRoster(roster: ManagedOmrRoster): Promise<ManagedOmrRoster> {
+  return parseJson(await apiFetch(rosterAdminUrl(roster.schoolAdminId), { method: 'PUT', body: JSON.stringify({
+    version: roster.version, revision: roster.revision, schoolName: roster.schoolName, state: roster.state, students: roster.students,
+  }) }));
+}
+export async function saDeleteOmrRoster(schoolId: string, version: number, revision: string): Promise<void> {
+  await parseJson(await apiFetch(rosterAdminUrl(schoolId), { method: 'DELETE', body: JSON.stringify({ version, revision }) }));
+}
+export async function saImportOmrRoster(schoolId: string, file: File, preview: boolean, state: string, version: number, revision: string): Promise<ManagedOmrRoster> {
+  const body = new FormData();
+  body.append('file', file); body.append('preview', String(preview)); body.append('state', state); body.append('version', String(version));
+  body.append('revision', revision);
+  return parseJson(await fetch(`${API_BASE_URL}${rosterAdminUrl(schoolId)}/import`, { method: 'POST', headers: authHeaders(false), body }));
+}
 export type OmrSchoolRank = { schoolAdminId: string; schoolName: string; state?: string | null;
   rankNational: number; rankState: number | null; averagePercentage: number; sheetsCount: number };
 export function omrStudentLabel(student: { studentName?: string | null; rollNumber?: string | null }): string {

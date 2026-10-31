@@ -8,7 +8,20 @@ export function TeacherOmrRosterUpload() {
   const [state, setState] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  useEffect(() => { void teacherGetOmrRoster().then(setRoster).catch(e => setMessage(e.message)); }, []);
+  useEffect(() => {
+    if (busy) return;
+    let active = true;
+    const refresh = () => {
+      if (document.hidden) return;
+      void teacherGetOmrRoster().then(data => { if (active) setRoster(data); })
+        .catch(error => { if (active) setMessage(error.message); });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
+  }, [busy]);
   async function choose(next: File | undefined) {
     setPreview(null); setFile(null); setMessage('');
     if (!next) return;
@@ -22,15 +35,18 @@ export function TeacherOmrRosterUpload() {
     if (!file || !state.trim()) return;
     setBusy(true); setMessage('');
     try {
-      const result = await teacherImportOmrRoster(file, false, state);
-      setRoster(await teacherGetOmrRoster()); setPreview(null); setFile(null);
-      setMessage(`Saved ${result.count} students. Updated names on ${result.updatedResults} OMR results.`);
+      const result = await teacherImportOmrRoster(file, false, state, preview?.version, preview?.revision);
+      setRoster(result); setPreview(null); setFile(null);
+      const resultMessage = result.updatedResults === undefined
+        ? 'Names on OMR results will refresh when viewed.'
+        : `Updated names on ${result.updatedResults} OMR results.`;
+      setMessage(`Student list replaced with ${result.totalStudents} students from this file. ${resultMessage}`);
     } catch (e) { setMessage(e instanceof Error ? e.message : 'Could not save roster'); }
     finally { setBusy(false); }
   }
   return <section className="rounded-xl border p-4 mb-4 space-y-3" aria-label="OMR student list">
     <h2 className="font-semibold">Upload student names</h2>
-    <p className="text-sm">Upload your school’s Excel or CSV list with roll numbers, student names and classes. Re-upload corrected rows to update names. Other students are kept.</p>
+    <p className="text-sm">Upload your school’s complete Excel or CSV list with roll numbers, student names and classes. Saving a new file replaces the previous student list for your school. Include every student you want to keep.</p>
     {roster && <p className="text-sm">{roster.schoolName} · {roster.students.length} students · {roster.state || 'State not set'}</p>}
     <input aria-label="School student list Excel or CSV" type="file" accept=".xlsx,.xls,.csv" disabled={busy}
       onChange={e => { void choose(e.target.files?.[0]); e.target.value = ''; }} />
@@ -48,7 +64,7 @@ export function TeacherOmrRosterUpload() {
       </tr></thead><tbody>{preview.students.map(s => <tr key={`${s.classNumber}:${s.section || ''}:${s.rollNumber}`}>
         <td className="p-2">{s.rollNumber}</td><td className="p-2">{s.studentName}</td><td className="p-2">{s.classNumber}</td><td className="p-2">{s.section || '—'}</td>
       </tr>)}</tbody></table></div>
-      <p className="text-xs">Preview shows up to 20 students. All {preview.count} will be imported.</p>
+      <p className="text-xs">Preview shows up to 20 students. All {preview.count} students from this file will replace the previous list.</p>
       <button className="rounded bg-blue-700 text-white px-4 py-2 disabled:opacity-50" disabled={busy || !state.trim()} onClick={() => void save()}>Save student list</button>
       <button className="px-4 py-2" disabled={busy} onClick={() => { setPreview(null); setFile(null); }}>Cancel</button>
     </>}

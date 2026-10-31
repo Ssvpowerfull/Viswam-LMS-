@@ -14,6 +14,9 @@ const schema = new mongoose.Schema({
   schoolName: { type: String, default: '' },
   state: { type: String, default: '' },
   students: { type: [student], default: [] },
+  sourceFileName: { type: String, default: '' },
+  uploadedBy: { type: mongoose.Schema.Types.ObjectId },
+  uploadedAt: { type: Date },
   updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true, optimisticConcurrency: true });
 

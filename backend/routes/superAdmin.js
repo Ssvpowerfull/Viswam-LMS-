@@ -166,6 +166,8 @@ import {
   purgeOmrSubmittedPhotos,
 } from '../controllers/omrController.js';
 import { getCalendarEvents, createCalendarEvent } from '../controllers/calendarController.js';
+import { listSuperAdminOmrRosters, getSuperAdminOmrRoster, updateSuperAdminOmrRoster,
+  importSuperAdminOmrRoster, deleteSuperAdminOmrRoster } from '../controllers/omrRosterAdminController.js';
 import { VALID_SCHOOL_BOARDS } from '../constants/boards.js';
 import { canAccessAdminData } from '../middleware/auth.js';
 import superAdminSchoolRouter from './superAdminSchool.js';
@@ -1666,6 +1668,17 @@ console.log('✅ Super Admin exam routes registered:', {
 });
 
 router.post('/omr/assessments', createOmrAssessment);
+const omrRosterUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => cb(/\.(xlsx|xls|csv)$/i.test(file.originalname) ? null : new Error('Choose an Excel or CSV file'), /\.(xlsx|xls|csv)$/i.test(file.originalname)),
+}).single('file');
+router.get('/omr/rosters', noStoreJson, listSuperAdminOmrRosters);
+router.get('/omr/rosters/:schoolAdminId', noStoreJson, getSuperAdminOmrRoster);
+router.put('/omr/rosters/:schoolAdminId', updateSuperAdminOmrRoster);
+router.delete('/omr/rosters/:schoolAdminId', deleteSuperAdminOmrRoster);
+router.post('/omr/rosters/:schoolAdminId/import', (req, res, next) => omrRosterUpload(req, res, error => {
+  if (error) return res.status(400).json({ message: error.code === 'LIMIT_FILE_SIZE' ? 'File must be smaller than 5 MB' : error.message });
+  next();
+}), importSuperAdminOmrRoster);
 router.get('/omr/assessments', listOmrAssessments);
 router.get('/omr/assessments/:id', getOmrAssessment);
 router.put('/omr/assessments/:id', updateOmrAssessment);

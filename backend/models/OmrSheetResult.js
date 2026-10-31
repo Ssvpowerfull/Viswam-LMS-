@@ -27,6 +27,7 @@ const omrSheetResultSchema = new mongoose.Schema(
     },
     rollNumber: { type: String, trim: true, index: true },
     studentName: { type: String, trim: true },
+    studentNameSource: { type: String, enum: ['roster', 'account', 'manual'] },
     /** False when no student matched this roll number within the school — surfaced to the teacher. */
     studentFound: { type: Boolean },
     classNumber: { type: String, trim: true },

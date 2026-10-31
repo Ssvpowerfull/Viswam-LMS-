@@ -40,6 +40,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
+import { OmrRosterManagement } from './OmrRosterManagement';
 import {
   fetchProducts,
   getProductCatalogTags,
@@ -1239,6 +1240,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                   <th className="px-3 py-2">School Code</th>
                   <th className="px-3 py-2">School Name</th>
                   <th className="px-3 py-2">Roll No</th>
+                  <th className="px-3 py-2">Section</th>
                   <th className="px-3 py-2">Student</th>
                   {report.subjects.map((subject) => (
                     <th key={subject} className="px-3 py-2">
@@ -1253,11 +1255,12 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
               </thead>
               <tbody>
                 {report.rows.map((row, idx) => (
-                  <tr key={`${row.schoolAdminId || ''}-${row.rollNumber || idx}`} className="border-t">
+                  <tr key={`${row.schoolAdminId || ''}-${row.section || ''}-${row.rollNumber || idx}`} className="border-t">
                     <td className="px-3 py-2 text-slate-500">{idx + 1}</td>
                     <td className="px-3 py-2">{row.schoolCode || '—'}</td>
                     <td className="px-3 py-2">{row.schoolName || '—'}</td>
                     <td className="px-3 py-2">{row.rollNumber || '—'}</td>
+                    <td className="px-3 py-2">{row.section || '—'}</td>
                     <td className="px-3 py-2">{row.studentName || '—'}</td>
                     {report.subjects.map((subject) => {
                       const marks = row.marks[subject];
@@ -1749,6 +1752,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
         </div>
       </div>
 
+      <OmrRosterManagement />
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed p-8 text-center text-sm text-slate-500">
           No OMR assessments yet. Create the first one for a program.

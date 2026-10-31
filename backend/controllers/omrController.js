@@ -1,6 +1,7 @@
 import { rankOmrEntries, rankOmrScopes, rankOmrSchools, normalizeOmrState } from '../services/omrRanking.js';
 import OmrRoster from '../models/OmrRoster.js';
-import { parseOmrRoster, findOmrStudent, hydrateOmrStudentNames, matchRosterStudent, rosterStudentKey } from '../services/omrRoster.js';
+import { parseOmrRoster, findOmrStudent, hydrateOmrStudentNames, matchRosterStudent } from '../services/omrRoster.js';
+import { assertRosterVersion, assertRosterRevision, rosterRevision, clearOmrRosterNameCopies } from '../services/omrRosterManagement.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -1280,7 +1281,8 @@ export async function getTeacherOmrRoster(req, res) {
     const roster = await OmrRoster.findOne({ schoolAdminId }).lean();
     const profile = (await resolveSchoolProfiles([String(schoolAdminId)])).get(String(schoolAdminId));
     return res.json({ data: { schoolName: roster?.schoolName || profile?.schoolName || '',
-      state: roster?.state || profile?.state || '', students: roster?.students || [], updatedAt: roster?.updatedAt } });
+      state: roster?.state || profile?.state || '', students: roster?.students || [], updatedAt: roster?.updatedAt,
+      version: roster?.__v ?? -1, revision: rosterRevision(roster) } });
   } catch (error) { return res.status(500).json({ message: 'Could not load the student list' }); }
 }
 
@@ -1296,28 +1298,45 @@ export async function importTeacherOmrRoster(req, res) {
     const state = normalizeOmrState(req.body?.state || parsed.state || existing?.state || profile?.state);
     const schoolName = parsed.schoolName || existing?.schoolName || profile?.schoolName || '';
     const preview = { schoolName, linkedSchoolName: profile?.schoolName || '', state,
-      count: parsed.students.length, students: parsed.students.slice(0, 20) };
+      count: parsed.students.length, students: parsed.students.slice(0, 20), version: existing?.__v ?? -1, revision: rosterRevision(existing) };
     if (req.body?.preview === 'true') return res.json({ data: preview });
     if (!state || state.length > 80) return res.status(400).json({ message: 'Enter the school state for state rankings' });
-    // Correct or add listed students without deleting students from other classes.
-    const merged = new Map((existing?.students || []).map(s => [rosterStudentKey(s.classNumber, s.rollNumber, s.section), s.toObject()]));
-    for (const row of parsed.students) merged.set(rosterStudentKey(row.classNumber, row.rollNumber, row.section), row);
-    if (merged.size > 10000) return res.status(400).json({ message: 'A roster can contain at most 10,000 students' });
+    if (req.body?.revision !== undefined) assertRosterRevision(existing, req.body.revision);
+    if (req.body?.version !== undefined) {
+      if (!existing || Number(req.body.version) === -1) {
+        if (Number(req.body.version) !== (existing?.__v ?? -1)) return res.status(409).json({ message: 'The list changed in another login. Preview the file again.' });
+      } else assertRosterVersion(existing, req.body.version);
+    }
+    // The validated file is the complete school roster. Replace the array in one
+    // atomic document save so failed uploads leave the previous roster intact.
+    if (existing) await clearOmrRosterNameCopies(schoolAdminId, existing.students);
     const roster = existing || new OmrRoster({ schoolAdminId });
     roster.schoolName = schoolName;
     roster.state = state;
-    roster.students = [...merged.values()];
+    roster.students = parsed.students;
     roster.updatedBy = req.user.id || req.user._id || req.user.userId;
+    roster.uploadedBy = roster.updatedBy;
+    roster.uploadedAt = new Date();
+    roster.sourceFileName = String(req.file.originalname || '').slice(0, 255);
     await roster.save();
-    const sheets = await OmrSheetResult.find({ schoolAdminId, rollNumber: { $in: parsed.students.map(s => s.rollNumber) } })
-      .select('_id rollNumber classNumber section').lean();
-    const ops = sheets.flatMap(sheet => {
-      const match = matchRosterStudent(parsed.students, sheet.rollNumber, sheet.classNumber, sheet.section);
-      return match ? [{ updateOne: { filter: { _id: sheet._id, schoolAdminId },
-        update: { $set: { studentName: match.studentName, studentFound: true } } } }] : [];
-    });
-    if (ops.length) await OmrSheetResult.bulkWrite(ops);
-    return res.json({ data: { ...preview, totalStudents: merged.size, updatedResults: ops.length } });
+    let updatedResults;
+    try {
+      const sheets = await OmrSheetResult.find({ schoolAdminId, rollNumber: { $in: parsed.students.map(s => s.rollNumber) } })
+        .select('_id rollNumber classNumber section').lean();
+      const ops = sheets.flatMap(sheet => {
+        const match = matchRosterStudent(parsed.students, sheet.rollNumber, sheet.classNumber, sheet.section);
+        return match ? [{ updateOne: { filter: { _id: sheet._id, schoolAdminId },
+          update: { $unset: { studentName: 1 }, $set: { studentNameSource: 'roster', studentFound: true } } } }] : [];
+      });
+      if (ops.length) await OmrSheetResult.bulkWrite(ops);
+      updatedResults = ops.length;
+    } catch (error) {
+      // The roster is already saved, and result reads hydrate names from it.
+      // A secondary refresh failure must not report the upload itself as failed.
+      console.warn('OMR roster saved; result-name refresh failed:', error);
+    }
+    return res.json({ data: { ...preview, students: parsed.students,
+      totalStudents: parsed.students.length, version: roster.__v || 0, revision: rosterRevision(roster), updatedResults } });
   } catch (error) {
     const conflict = error.name === 'VersionError' || error.code === 11000;
     return res.status(conflict ? 409 : error.status || 500).json({ message: conflict
@@ -1412,14 +1431,14 @@ function findTestReportGroup(groups, query = {}) {
 
 /**
  * Merges per-subject OmrSheetResult rows (one assessment per subject) into
- * one combined row per student, keyed by school + roll number — mirroring the
- * paper test-tracking sheet (School Code, School Name, Roll Number, one column
- * per subject, Total, School Rank, State Rank). A student missing a sheet for
- * one subject still gets a row, scored 0 for that subject, rather than being
- * dropped from the report. Keying on school as well as roll keeps two schools
- * that both use roll "101" from collapsing into one row on the cross-school
- * (super admin) report; on a single-school report the school half is constant,
- * so grouping is unchanged.
+ * one combined row per student, keyed by school + section + roll number —
+ * mirroring the paper test-tracking sheet (School Code, School Name, Roll
+ * Number, Section, one column per subject, Total, School Rank, State Rank).
+ * Subject papers for the same student still combine. The same roll in another
+ * section stays a separate student. A student missing a sheet for one subject
+ * still gets a row, scored 0 for that subject, rather than being dropped.
+ * Keying on school as well as roll keeps two schools that both use roll "101"
+ * from collapsing into one row on the cross-school (super admin) report.
  */
 function buildTestReportRows(assessments, sheets, schoolProfiles = new Map()) {
   const totalPossible = assessments.reduce((s, a) => s + (Number(a.totalMarks) || 0), 0);
@@ -1430,9 +1449,10 @@ function buildTestReportRows(assessments, sheets, schoolProfiles = new Map()) {
     const assessment = assessmentById.get(String(sheet.assessmentId));
     if (!assessment) continue;
     const schoolAdminId = String(sheet.schoolAdminId || '');
+    const sectionKey = String(sheet.section || '').trim().toUpperCase();
     const studentKey =
       String(sheet.rollNumber || '').trim() || (sheet.studentId ? String(sheet.studentId) : String(sheet._id));
-    const key = `${schoolAdminId}::${studentKey}`;
+    const key = `${schoolAdminId}::${sectionKey}::${studentKey}`;
     if (!byStudent.has(key)) {
       const profile = schoolProfiles.get(schoolAdminId) || null;
       byStudent.set(key, {
@@ -1443,14 +1463,13 @@ function buildTestReportRows(assessments, sheets, schoolProfiles = new Map()) {
         rollNumber: sheet.rollNumber || null,
         studentName: sheet.studentName || null,
         classNumber: sheet.classNumber || null,
-        section: sheet.section || null,
+        section: sectionKey || null,
         marks: {},
         totalObtained: 0,
       });
     }
     const row = byStudent.get(key);
     if (!row.studentName && sheet.studentName) row.studentName = sheet.studentName;
-    if (!row.section && sheet.section) row.section = sheet.section;
 
     const answers =
       sheet.answers instanceof Map
@@ -2095,7 +2114,8 @@ export async function submitTeacherOmrSheets(req, res) {
         sheet.studentFound = Boolean(student);
         if (student) {
           sheet.studentId = student._id;
-          sheet.studentName = student.fullName;
+          sheet.studentNameSource = student.nameSource;
+          sheet.studentName = student.nameSource === 'roster' ? undefined : student.fullName;
         }
       }
 
@@ -2104,6 +2124,7 @@ export async function submitTeacherOmrSheets(req, res) {
     }
 
     await recomputeRanks(assessment._id);
+    await hydrateOmrStudentNames(created);
     return res.status(201).json({
       data: {
         batchId,
@@ -2265,9 +2286,10 @@ export async function processTeacherOmrSheet(req, res) {
 
     let studentFound = null;
     let studentName = null;
+    let studentNameSource;
+    const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
     let alreadyScanned = false;
     if (scan.rollNumberComplete && scan.rollNumber) {
-      const schoolAdminId = await resolveSchoolAdminIdForTeacher(req.user);
       if (schoolAdminId && assessmentId) {
         alreadyScanned = await isRollAlreadyScanned(
           assessmentId,
@@ -2285,6 +2307,7 @@ export async function processTeacherOmrSheet(req, res) {
         );
         studentFound = Boolean(student);
         studentName = student?.fullName || null;
+        studentNameSource = student?.nameSource;
       }
     }
 
@@ -2303,6 +2326,10 @@ export async function processTeacherOmrSheet(req, res) {
         correctedImageUrl,
         studentFound,
         studentName,
+        studentNameSource,
+        schoolAdminId: schoolAdminId ? String(schoolAdminId) : undefined,
+        classNumber: assessmentForScan?.classNumber,
+        section: req.body?.section || '',
         alreadyScanned,
       },
     });
@@ -2398,9 +2425,12 @@ export async function updateOmrSheetResult(req, res) {
     sheet.studentId = student?._id || undefined;
     sheet.studentName = student?.fullName || (body.studentName != null ? String(body.studentName).trim() :
       body.rollNumber != null ? undefined : sheet.studentName);
+    sheet.studentNameSource = student?.nameSource || (body.studentName != null ? 'manual' : sheet.studentNameSource);
+    if (sheet.studentNameSource === 'roster') sheet.studentName = undefined;
 
     await sheet.save();
     await recomputeRanks(sheet.assessmentId);
+    await hydrateOmrStudentNames([sheet]);
     return res.json({ data: serializeSheet(sheet, req, assessment) });
   } catch (err) {
     console.error('updateOmrSheetResult', err);

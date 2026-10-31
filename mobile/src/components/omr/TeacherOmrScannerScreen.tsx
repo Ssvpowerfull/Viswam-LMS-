@@ -1841,15 +1841,19 @@ export function TeacherOmrScannerScreen() {
                       item.scanResult,
                       selectedAssessment?.testName,
                     );
+                    const rosterMatches = (roster?.students || []).filter(student => student.rollNumber === item.rollNumber.trim().toUpperCase()
+                      && student.classNumber === selectedAssessment?.classNumber);
+                    const sectionMatches = section ? rosterMatches.filter(student => student.section === section.toUpperCase()) : rosterMatches;
+                    const nameMatches = sectionMatches.length ? sectionMatches : rosterMatches.filter(student => !student.section);
+                    const studentName = nameMatches.length === 1 ? nameMatches[0].studentName
+                      : item.scanResult.studentNameSource === 'account' ? item.scanResult.studentName : undefined;
                     return (
                       <View style={styles.sheetBlock}>
                         <View style={styles.sheetRow}>
                           <Image source={{ uri: item.uri }} style={styles.thumb} />
                           <View style={styles.sheetMeta}>
                             <Text style={styles.sheetTitle}>Sheet {row.sheetNumber}</Text>
-                            <Text style={styles.sheetSub}>{omrStudentLabel({ rollNumber: item.rollNumber,
-                              studentName: roster?.students.find(s => s.rollNumber === item.rollNumber.trim().toUpperCase()
-                                && s.classNumber === selectedAssessment?.classNumber)?.studentName || item.scanResult.studentName })}</Text>
+                            <Text style={styles.sheetSub}>{omrStudentLabel({ rollNumber: item.rollNumber, studentName })}</Text>
                             <Text
                               style={[styles.sheetSub, showGapWarning && { color: colors.danger }]}
                             >

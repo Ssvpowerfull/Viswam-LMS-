@@ -122,13 +122,13 @@ export async function findOmrStudent(schoolAdminId, rollNumber, classNumber, sec
     .populate('assignedClass', 'classNumber section')
     .lean();
   const account = pickAccount(accounts, classNumber, section);
-  if (entry) return { _id: account?._id, fullName: entry.studentName };
+  if (entry) return { _id: account?._id, fullName: entry.studentName, nameSource: 'roster' };
   // An ambiguous imported roll must not silently fall through to an account.
   const rosterHits = (roster?.students || []).filter(student => normalizeRosterRoll(student.rollNumber) === roll
     && (!classNumber || rosterClass(student.classNumber) === rosterClass(classNumber))
     && (!sectionNorm || !rosterSection(student.section) || rosterSection(student.section) === sectionNorm));
   if (rosterHits.length) return null;
-  return account;
+  return account ? { ...account, nameSource: 'account' } : null;
 }
 
 /** Resolve names at read time too, so older results and later roster corrections agree. */
@@ -148,6 +148,8 @@ export async function hydrateOmrStudentNames(rows) {
     return [String(r.schoolAdminId), { index, byClassRoll }];
   }));
   for (const row of rows) {
+    // Imported names must never survive removal of their shared roster entry.
+    if (row.studentNameSource === 'roster') { row.studentName = undefined; row.studentFound = false; }
     const school = bySchool.get(String(row.schoolAdminId));
     if (!school) continue;
     const section = rosterSection(row.section);
@@ -157,7 +159,7 @@ export async function hydrateOmrStudentNames(rows) {
     if (section && school.index.has(specificKey)) match = school.index.get(specificKey);
     else if (!section) match = broad || null;
     else if (broad && !rosterSection(broad.section)) match = broad;
-    if (match) { row.studentName = match.studentName; row.studentFound = true; }
+    if (match) { row.studentName = match.studentName; row.studentFound = true; row.studentNameSource = 'roster'; }
   }
   return rows;
 }

@@ -177,6 +177,7 @@ function TestReportTable({ report, rows }: { report: OmrTestReport; rows: OmrTes
         <thead style={{ background: "var(--m-surface)", color: "var(--m-text-muted)" }}>
           <tr className="text-left">
             <th className="px-3 py-2">Roll No</th>
+            <th className="px-3 py-2">Section</th>
             <th className="px-3 py-2">Student</th>
             <th className="px-3 py-2">School</th>
             {report.subjects.map((subject) => (
@@ -191,9 +192,12 @@ function TestReportTable({ report, rows }: { report: OmrTestReport; rows: OmrTes
         </thead>
         <tbody>
           {rows.map((row, idx) => (
-            <tr key={`${row.schoolName || ""}-${row.rollNumber || idx}`} className="border-t" style={{ borderColor: "var(--m-border)" }}>
+            <tr key={`${row.schoolName || ""}-${row.section || ""}-${row.rollNumber || idx}`} className="border-t" style={{ borderColor: "var(--m-border)" }}>
               <td className="px-3 py-2" style={{ color: "var(--m-text)" }}>
                 {row.rollNumber || "—"}
+              </td>
+              <td className="px-3 py-2" style={{ color: "var(--m-text-muted)" }}>
+                {row.section || "—"}
               </td>
               <td className="px-3 py-2" style={{ color: "var(--m-text-muted)" }}>
                 {row.studentName || "—"}

@@ -46,6 +46,25 @@ const context = { rankOmrEntries, rankOmrScopes, gradeOmrAnswers, subjectsForAss
 vm.createContext(context); vm.runInContext(functions, context);
 const report = context.buildTestReportRows([assessment], sheets);
 assert.equal(JSON.stringify(report.map(r=>[r.rollNumber,r.rankNational,r.rankState,r.rankSchool])), JSON.stringify([['1',1,null,1],['2',1,null,1],['3',3,null,3]]));
+const mathsPaper = { ...assessment, _id:'maths', totalMarks:1, questions:[{number:1,subject:'Mathematics',marks:1,correctAnswers:['A']}] };
+const physicsPaper = { ...assessment, _id:'physics', totalMarks:1, questions:[{number:1,subject:'Physics',marks:1,correctAnswers:['A']}] };
+const sameRoll = context.buildTestReportRows([mathsPaper, physicsPaper], [
+  {_id:'a',assessmentId:'maths',schoolAdminId:'s',rollNumber:'14',section:'A',studentName:'Section A',answers:{1:['A']}},
+  {_id:'p',assessmentId:'physics',schoolAdminId:'s',rollNumber:'14',section:'A',studentName:'Section A',answers:{1:['A']}},
+  {_id:'b',assessmentId:'maths',schoolAdminId:'s',rollNumber:'14',section:'b',studentName:'Section B',answers:{1:['A']}},
+]);
+assert.equal(sameRoll.length, 2);
+const sectionA = sameRoll.find(r => r.section === 'A');
+const sectionB = sameRoll.find(r => r.section === 'B');
+assert.equal(sectionA.studentName, 'Section A');
+assert.equal(sectionA.marks.Mathematics.obtained, 1);
+assert.equal(sectionA.marks.Mathematics.total, 1);
+assert.equal(sectionA.marks.Physics.obtained, 1);
+assert.equal(sectionA.total, 2);
+assert.equal(sectionA.totalPossible, 2);
+assert.equal(sectionB.studentName, 'Section B');
+assert.equal(sectionB.marks.Mathematics.total, 1);
+assert.equal(sectionB.total, 1);
 const leaderboard = context.computeOmrLeaderboard(sheets, assessment);
 assert.equal(JSON.stringify(leaderboard.overall.entries.map(r=>r.rank)), '[1,1,3]');
 await context.recomputeRanks('exam');

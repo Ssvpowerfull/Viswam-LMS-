@@ -781,6 +781,7 @@ const reportTableStyles = StyleSheet.create({
   headerRow: { borderBottomWidth: 1 },
   cell: { width: 90, paddingHorizontal: 6, fontSize: 12 },
   rollCell: { width: 120 },
+  sectionCell: { width: 64 },
   headerText: { fontWeight: '800' },
   schoolCell: { width: 140 },
 });
@@ -888,6 +889,11 @@ function TestReportTable({ report, rows }: { report: OmrTestReport; rows: OmrTes
                 Roll No / Student
               </Text>
               <Text
+                style={[reportTableStyles.cell, reportTableStyles.sectionCell, reportTableStyles.headerText, { color: colors.text }]}
+              >
+                Section
+              </Text>
+              <Text
                 style={[reportTableStyles.cell, reportTableStyles.schoolCell, reportTableStyles.headerText, { color: colors.text }]}
               >
                 School
@@ -906,7 +912,7 @@ function TestReportTable({ report, rows }: { report: OmrTestReport; rows: OmrTes
             </View>
             {rows.map((row, idx) => (
               <View
-                key={`${row.schoolName || ''}-${row.rollNumber || idx}`}
+                key={`${row.schoolName || ''}-${row.section || ''}-${row.rollNumber || idx}`}
                 style={[
                   reportTableStyles.row,
                   { borderColor: colors.border, backgroundColor: idx % 2 ? colors.surface : 'transparent' },
@@ -918,6 +924,11 @@ function TestReportTable({ report, rows }: { report: OmrTestReport; rows: OmrTes
                 >
                   {row.rollNumber || '—'}
                   {row.studentName ? `\n${row.studentName}` : ''}
+                </Text>
+                <Text
+                  style={[reportTableStyles.cell, reportTableStyles.sectionCell, { color: colors.textMuted }]}
+                >
+                  {row.section || '—'}
                 </Text>
                 <Text
                   style={[reportTableStyles.cell, reportTableStyles.schoolCell, { color: colors.textMuted }]}

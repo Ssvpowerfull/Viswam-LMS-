@@ -40,6 +40,7 @@ export function buildOmrTestReportCsv(report: OmrTestReport): string {
       'School Code',
       'School Name',
       'Roll Number',
+      'Section',
       'Student',
       ...subjectTotals,
       'Total Marks',
@@ -58,6 +59,7 @@ export function buildOmrTestReportCsv(report: OmrTestReport): string {
         row.schoolCode || '',
         row.schoolName || '',
         row.rollNumber || '',
+        row.section || '',
         row.studentName || '',
         ...report.subjects.map((subject) => {
           const marks = row.marks[subject];

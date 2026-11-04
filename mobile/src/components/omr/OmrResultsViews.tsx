@@ -310,7 +310,10 @@ function rankLine(r: OmrSheetResult) {
   if (r.rankSection != null) parts.push(`Sec #${r.rankSection}`);
   if (r.rankClass != null) parts.push(`Class #${r.rankClass}`);
   if (r.rankSchool != null) parts.push(`School #${r.rankSchool}`);
-  parts.push(`State #${r.rankState ?? "—"}`, `National #${r.rankNational ?? "—"}`);
+  parts.push(
+    r.stateRankReleased === false && r.rankState == null ? 'State not released' : `State #${r.rankState ?? "—"}`,
+    r.nationalRankReleased === false && r.rankNational == null ? 'National not released' : `National #${r.rankNational ?? "—"}`,
+  );
   return parts.join(' · ') || null;
 }
 
@@ -945,7 +948,9 @@ function TestReportTable({ report, rows }: { report: OmrTestReport; rows: OmrTes
                 ))}
                 <Text style={[reportTableStyles.cell, { color: colors.text, fontWeight: '700' }]}>{row.total}</Text>
                 <Text style={[reportTableStyles.cell, { color: colors.textMuted }]}>{formatPct(row.percentage)}</Text>
-                <Text style={[reportTableStyles.cell, { color: colors.accent, fontWeight: '700' }]}>{row.rankSchool ?? "—"} / {row.rankState ?? "—"} / {row.rankNational ?? "—"}</Text>
+                <Text style={[reportTableStyles.cell, { color: colors.accent, fontWeight: '700' }]}>
+                  {row.rankSchool ?? "—"} / {row.stateRankReleased === false && row.rankState == null ? "Not released" : (row.rankState ?? "—")} / {row.nationalRankReleased === false && row.rankNational == null ? "Not released" : (row.rankNational ?? "—")}
+                </Text>
               </View>
             ))}
           </View>

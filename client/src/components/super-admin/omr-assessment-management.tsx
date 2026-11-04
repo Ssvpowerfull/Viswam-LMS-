@@ -57,9 +57,11 @@ import {
   saCreateOmrAssessment,
   saDeleteOmrAssessment,
   saDeleteOmrSheet,
+  saDeleteOmrSheets,
   saGetOmrStorageStats,
   saImportOmrAnswerKeyFile,
   saGetOmrTestReport,
+  saSetOmrRankRelease,
   saListOmrAssessments,
   saListOmrResults,
   saListOmrTestReports,
@@ -197,10 +199,13 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
   const [viewingSheetUrl, setViewingSheetUrl] = useState('');
   const [sheetZoom, setSheetZoom] = useState(100);
   const [deletingSheetId, setDeletingSheetId] = useState('');
+  const [selectedSheetIds, setSelectedSheetIds] = useState<string[]>([]);
+  const [deletingSheets, setDeletingSheets] = useState(false);
   const [reportGroups, setReportGroups] = useState<OmrTestReportGroup[]>([]);
   const [reportGroup, setReportGroup] = useState<OmrTestReportGroup | null>(null);
   const [report, setReport] = useState<OmrTestReport | null>(null);
   const [reportSchool, setReportSchool] = useState<string>(ALL_SCHOOLS);
+  const [releasingRank, setReleasingRank] = useState<'' | 'state' | 'national'>('');
   const [form, setForm] = useState<FormState>(() => emptyForm());
   const [editQ, setEditQ] = useState<OmrQuestion | null>(null);
   const [editDraft, setEditDraft] = useState({
@@ -464,6 +469,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     setSelected(row);
     setBusy(true);
     try {
+      setSelectedSheetIds([]);
       setResults(await saListOmrResults(row.id));
       setMode('results');
     } catch (e) {
@@ -502,6 +508,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     try {
       await saDeleteOmrSheet(sheet.id);
       setResults((current) => current.filter((row) => row.id !== sheet.id));
+      setSelectedSheetIds((current) => current.filter((id) => id !== sheet.id));
       if (viewingSheet?.id === sheet.id) closeSheetViewer();
       toast({ title: 'Scanned sheet deleted' });
     } catch (error) {
@@ -512,6 +519,54 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       });
     } finally {
       setDeletingSheetId('');
+    }
+  };
+
+  const toggleSheetSelected = (sheetId: string) => {
+    setSelectedSheetIds((current) =>
+      current.includes(sheetId) ? current.filter((id) => id !== sheetId) : [...current, sheetId],
+    );
+  };
+
+  const toggleSheetsSelected = (sheetIds: string[], selected: boolean) => {
+    setSelectedSheetIds((current) => {
+      const next = new Set(current);
+      for (const id of sheetIds) {
+        if (selected) next.add(id);
+        else next.delete(id);
+      }
+      return [...next];
+    });
+  };
+
+  const deleteSelectedSheets = async () => {
+    const ids = selectedSheetIds.filter((id) => results.some((row) => row.id === id));
+    if (!ids.length || deletingSheets) return;
+    if (
+      !window.confirm(
+        `Delete ${ids.length} scanned sheet${ids.length === 1 ? '' : 's'}? This permanently removes them from Teacher, Student and Admin dashboards.`,
+      )
+    ) {
+      return;
+    }
+    setDeletingSheets(true);
+    try {
+      const deletedIds = await saDeleteOmrSheets(ids);
+      const gone = new Set(deletedIds);
+      setResults((current) => current.filter((row) => !gone.has(row.id)));
+      setSelectedSheetIds([]);
+      if (viewingSheet && gone.has(viewingSheet.id)) closeSheetViewer();
+      toast({
+        title: `${deletedIds.length} scanned sheet${deletedIds.length === 1 ? '' : 's'} deleted`,
+      });
+    } catch (error) {
+      toast({
+        title: 'Delete failed',
+        description: error instanceof Error ? error.message : 'Could not delete scanned sheets',
+        variant: 'destructive',
+      });
+    } finally {
+      setDeletingSheets(false);
     }
   };
 
@@ -576,6 +631,31 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       failToast('Test report failed', e, 'Could not load the test report');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const releaseRank = async (scope: 'state' | 'national', released: boolean) => {
+    if (!report?.key || releasingRank) return;
+    const label = scope === 'state' ? 'State' : 'National';
+    const action = released ? 'Release' : 'Hold';
+    if (
+      !window.confirm(
+        `${action} ${label} Rank for ${report.name || report.testName}? Schools ${released ? 'will see' : 'will stop seeing'} this rank. School rank stays visible.`,
+      )
+    ) {
+      return;
+    }
+    setReleasingRank(scope);
+    try {
+      const next = await saSetOmrRankRelease({ key: report.key, scope, released });
+      setReport((current) => (current ? { ...current, ...next } : current));
+      setReportGroup((current) => (current ? { ...current, ...next } : current));
+      setReportGroups((groups) => groups.map((group) => (group.key === report.key ? { ...group, ...next } : group)));
+      toast({ title: `${label} rank ${released ? 'released' : 'held'}` });
+    } catch (e) {
+      failToast('Rank release failed', e, `Could not ${action.toLowerCase()} ${label} rank`);
+    } finally {
+      setReleasingRank('');
     }
   };
 
@@ -842,6 +922,31 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
+              onClick={() => {
+                const ids = results.map((row) => row.id);
+                const allSelected = ids.length > 0 && ids.every((id) => selectedSheetIds.includes(id));
+                setSelectedSheetIds(allSelected ? [] : ids);
+              }}
+              disabled={!results.length || deletingSheets}
+            >
+              {results.length > 0 && results.every((row) => selectedSheetIds.includes(row.id))
+                ? 'Clear selection'
+                : 'Select all'}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => void deleteSelectedSheets()}
+              disabled={!selectedSheetIds.length || deletingSheets}
+            >
+              {deletingSheets ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Trash2 className="mr-2 h-4 w-4" />
+              )}
+              Delete selected{selectedSheetIds.length ? ` (${selectedSheetIds.length})` : ''}
+            </Button>
+            <Button
+              variant="outline"
               onClick={() => void downloadResultsCsv()}
               disabled={!results.length}
             >
@@ -896,6 +1001,23 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                               <table className="min-w-full text-sm">
                                 <thead className="bg-slate-50 text-left text-slate-600">
                                   <tr>
+                                    <th className="w-10 px-3 py-2">
+                                      <input
+                                        type="checkbox"
+                                        aria-label={`Select all sheets in section ${sectionGroup.section}`}
+                                        checked={
+                                          sectionGroup.sheets.length > 0 &&
+                                          sectionGroup.sheets.every((sheet) => selectedSheetIds.includes(sheet.id))
+                                        }
+                                        disabled={deletingSheets}
+                                        onChange={(event) =>
+                                          toggleSheetsSelected(
+                                            sectionGroup.sheets.map((sheet) => sheet.id),
+                                            event.target.checked,
+                                          )
+                                        }
+                                      />
+                                    </th>
                                     <th className="px-3 py-2">Roll</th>
                                     <th className="px-3 py-2">Student</th>
                                     <th className="px-3 py-2">Scanned Sheet</th>
@@ -910,6 +1032,15 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                                 <tbody>
                                   {sectionGroup.sheets.map((sheet) => (
                                     <tr key={sheet.id} className="border-t">
+                                      <td className="px-3 py-2">
+                                        <input
+                                          type="checkbox"
+                                          aria-label={`Select roll ${sheet.rollNumber || sheet.id}`}
+                                          checked={selectedSheetIds.includes(sheet.id)}
+                                          disabled={deletingSheets}
+                                          onChange={() => toggleSheetSelected(sheet.id)}
+                                        />
+                                      </td>
                                       <td className="px-3 py-2">{sheet.rollNumber || '—'}</td>
                                       <td className="px-3 py-2">
                                         {sheet.studentName || sheet.rollNumber || 'Sheet'}
@@ -942,7 +1073,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                                           type="button"
                                           size="sm"
                                           variant="destructive"
-                                          disabled={deletingSheetId === sheet.id}
+                                          disabled={deletingSheets || deletingSheetId === sheet.id}
                                           onClick={() => void deleteScannedSheet(sheet)}
                                         >
                                           {deletingSheetId === sheet.id ? (
@@ -1151,6 +1282,11 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                                             ? ` · ${group.subjects.join(' · ')}`
                                             : ''}
                                         </p>
+                                        <p className="mt-1 text-xs text-slate-600">
+                                          State rank: {group.stateRankReleased ? 'released' : 'held'}
+                                          {' · '}
+                                          National rank: {group.nationalRankReleased ? 'released' : 'held'}
+                                        </p>
                                         <div className="mt-2">
                                           <Button size="sm" onClick={() => void openReport(group)}>
                                             <FileSpreadsheet className="mr-2 h-4 w-4" />
@@ -1188,7 +1324,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
               {report?.testName}
               {report?.program ? ` · ${report.program}` : ''} · Class {report?.classNumber}
               {report?.stream ? ` · ${academicStreamLabel(report.stream)}` : ''} — subject-wise
-              marks with school and national ranks
+              marks with school and national ranks. Schools see State and National rank only after you release them.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1211,6 +1347,24 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                 ))}
               </SelectContent>
             </Select>
+            <Button
+              type="button"
+              variant={report?.stateRankReleased ? 'outline' : 'default'}
+              disabled={Boolean(releasingRank)}
+              onClick={() => void releaseRank('state', !report?.stateRankReleased)}
+            >
+              {releasingRank === 'state' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {report?.stateRankReleased ? 'Hold State Rank' : 'Release State Rank'}
+            </Button>
+            <Button
+              type="button"
+              variant={report?.nationalRankReleased ? 'outline' : 'default'}
+              disabled={Boolean(releasingRank)}
+              onClick={() => void releaseRank('national', !report?.nationalRankReleased)}
+            >
+              {releasingRank === 'national' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {report?.nationalRankReleased ? 'Hold National Rank' : 'Release National Rank'}
+            </Button>
             <Button
               variant="outline"
               onClick={() => void downloadReportCsv()}

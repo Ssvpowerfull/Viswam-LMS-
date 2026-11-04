@@ -30,6 +30,9 @@ class TestPlayer {
   }
   off(event: string, handler: (value?: any) => void) { this.handlers.get(event)?.delete(handler); }
   emit(event: string, value?: any) { this.handlers.get(event)?.forEach((handler) => handler(value)); }
+  getDuration(reply: (value: number) => void) { reply(1500); }
+  getCurrentTime(reply: (value: number) => void) { reply(0); }
+  getPaused(reply: (value: boolean) => void) { reply(true); }
 }
 playerjs.Player = TestPlayer as any;
 

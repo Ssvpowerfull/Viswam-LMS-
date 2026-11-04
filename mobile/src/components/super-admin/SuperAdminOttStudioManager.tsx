@@ -49,6 +49,7 @@ import {
   type Product,
 } from '@/src/lib/super-admin/products';
 import { buildSubjectSlots, dedupeChipItems } from '@/src/lib/super-admin/subject-slots';
+import { abacusVideoSlotLabel, groupAbacusVideos, resolveAbacusVideoSlot } from '@/src/lib/abacus-video-groups';
 import {
   abacusOttSelectionLabel,
   buildAbacusCategoryChips,
@@ -171,7 +172,7 @@ export function SuperAdminOttStudioManager() {
   const resolvedAbacusSubjectId = useMemo(
     () =>
       isAbacusProduct && abacusLevel
-        ? resolveAbacusOttSubjectId(subjects, abacusLevel)
+        ? resolveAbacusOttSubjectId(subjects, abacusLevel, ABACUS_OTT_CURRICULUM_CLASS, abacusCategory)
         : '',
     [isAbacusProduct, subjects, abacusLevel],
   );
@@ -275,13 +276,14 @@ export function SuperAdminOttStudioManager() {
   }, [syncCurriculum]);
 
   useEffect(() => {
-    if (!isAbacusProduct || !abacusLevel || !productCode) return;
+    if (!isAbacusProduct || !abacusCategory || !abacusLevel || !productCode) return;
     let cancelled = false;
     void (async () => {
       const linked = await ensureAbacusOttSubjectId(
         productCode,
         abacusLevel,
         ABACUS_OTT_CURRICULUM_CLASS,
+        abacusCategory,
       );
       if (cancelled) return;
       if (linked.ok && linked.subjectId) {
@@ -293,7 +295,7 @@ export function SuperAdminOttStudioManager() {
     return () => {
       cancelled = true;
     };
-  }, [isAbacusProduct, abacusLevel, productCode]);
+  }, [isAbacusProduct, abacusCategory, abacusLevel, productCode]);
 
   useEffect(() => {
     if (isAbacusProduct) return;
@@ -378,11 +380,11 @@ export function SuperAdminOttStudioManager() {
   const catalogRowSubtitle = useCallback(
     (v: ChannelContent) => {
       const subjectLabel = isAbacusProduct
-        ? formatAbacusOttCatalogLabel(resolveCatalogSubjectName(v), abacusCatalog)
+        ? abacusVideoSlotLabel(v, abacusCatalog)
         : extractPlainSubjectName(resolveCatalogSubjectName(v)) || '-';
       const quality = (v as { maxStreamQuality?: string }).maxStreamQuality;
       const slot =
-        v.classNumber != null && v.classNumber !== ''
+        !isAbacusProduct && v.classNumber != null && v.classNumber !== ''
           ? formatSlotLabel(String(v.classNumber))
           : '';
       const parts = [slot, subjectLabel, v.productCode, quality].filter(Boolean);
@@ -426,7 +428,11 @@ export function SuperAdminOttStudioManager() {
       }
       return true;
     });
-    return sortByCatalogOrder(rows);
+    const ordered = sortByCatalogOrder(rows);
+    if (!isAbacusProduct) return ordered;
+    return groupAbacusVideos(ordered, abacusCatalog).flatMap((group) =>
+      group.levels.flatMap((level) => level.items),
+    );
   }, [
     videos,
     productCode,
@@ -633,7 +639,12 @@ export function SuperAdminOttStudioManager() {
       if (!saveSubjectId) {
         setSaving(true);
         setMsg(`Linking ${abacusOttSelectionLabel(abacusCategory, abacusLevel)}…`);
-        const linked = await ensureAbacusOttSubjectId(productCode, abacusLevel, saveClassNum);
+        const linked = await ensureAbacusOttSubjectId(
+          productCode,
+          abacusLevel,
+          saveClassNum,
+          abacusCategory,
+        );
         if (!linked.ok || !linked.subjectId) {
           setSaving(false);
           setMsg(
@@ -663,6 +674,8 @@ export function SuperAdminOttStudioManager() {
       productCode,
       subjectId: saveSubjectId,
       classNumber: saveClassNum,
+      abacusCategory: isAbacusProduct ? abacusCategory : '',
+      abacusLevel: isAbacusProduct ? abacusLevel : '',
       chapter: chapter.trim(),
       title: title.trim(),
       fileUrl,
@@ -873,8 +886,18 @@ export function SuperAdminOttStudioManager() {
           onChange={setCatalogSubjectFilter}
         />
       ) : null}
-      {filtered.map((v) =>
-        editingVideoId === v._id ? (
+      {filtered.map((v, index) => {
+        const section = isAbacusProduct ? resolveAbacusVideoSlot(v, abacusCatalog) : null;
+        const previous =
+          index > 0 && isAbacusProduct
+            ? resolveAbacusVideoSlot(filtered[index - 1], abacusCatalog)
+            : null;
+        const showCategory = Boolean(section && (!previous || previous.category !== section.category));
+        const showLevel = Boolean(
+          section &&
+            (!previous || previous.category !== section.category || previous.level !== section.level),
+        );
+        return editingVideoId === v._id ? (
           <View key={v._id} style={styles.editBlock}>
             <SaField
               label="Chapter name"
@@ -899,6 +922,12 @@ export function SuperAdminOttStudioManager() {
           </View>
         ) : (
           <View key={v._id}>
+            {showCategory && section ? (
+              <Text style={styles.sectionTitle}>{section.category}</Text>
+            ) : null}
+            {showLevel && section ? (
+              <Text style={styles.levelTitle}>{section.level}</Text>
+            ) : null}
             {v.chapter?.trim() ? (
               <Text style={styles.chapterLabel} numberOfLines={1}>
                 {v.chapter.trim()}
@@ -920,8 +949,8 @@ export function SuperAdminOttStudioManager() {
             ]}
           />
           </View>
-        ),
-      )}
+        );
+      })}
       {!filtered.length ? (
         <Text style={styles.empty}>
           {catalogSearch || catalogClassFilter !== 'all' || catalogSubjectFilter !== 'all'
@@ -947,6 +976,8 @@ export function SuperAdminOttStudioManager() {
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
   miniLabel: { fontSize: 11, fontWeight: '700', color: colors.textMuted, marginTop: 8 },
+  sectionTitle: { fontSize: 13, fontWeight: '800', marginTop: 16, marginBottom: 4, letterSpacing: 0.4 },
+  levelTitle: { fontSize: 14, fontWeight: '700', marginTop: 8, marginBottom: 4 },
   warnText: { fontSize: 12, color: '#B7791F', marginTop: 6, marginBottom: 4 },
   chapterLabel: {
     fontSize: 12,

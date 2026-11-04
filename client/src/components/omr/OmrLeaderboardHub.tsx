@@ -128,8 +128,12 @@ function LeaderboardRows({
           schoolOf(entry, schoolFallback),
           entry.classNumber ? `Class ${entry.classNumber}` : null,
           entry.section ? `Sec ${entry.section}` : null,
-          `State #${entry.rankState ?? '—'} (${entry.state || 'State not set'})`,
-          `National #${entry.rankNational ?? '—'}`,
+          entry.stateRankReleased === false && entry.rankState == null
+            ? 'State rank not released'
+            : `State #${entry.rankState ?? '—'} (${entry.state || 'State not set'})`,
+          entry.nationalRankReleased === false && entry.rankNational == null
+            ? 'National rank not released'
+            : `National #${entry.rankNational ?? '—'}`,
         ]
           .filter(Boolean)
           .join(" · ");

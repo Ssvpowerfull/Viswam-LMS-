@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="UTF-8" /><title>Local Player.js provider</title></head>
+  <body style="margin:0;background:#17322c;color:white;display:grid;place-items:center;height:100vh">
+    <button id="toggle">Play / pause simulated stream</button>
+    <output id="state"></output>
+    <script type="module">
+      import playerjs from 'player.js';
+      // Exercise the real iframe message protocol without credentials or cloud video traffic.
+      const receiver = new playerjs.Receiver();
+      let seconds = 40;
+      let paused = true;
+      const duration = 120;
+      const render = () => {
+        document.querySelector('output').textContent = `${seconds} / ${duration}`;
+        document.querySelector('output').dataset.seconds = seconds;
+        receiver.emit('timeupdate', { seconds, duration });
+      };
+      const toggle = () => {
+        paused = !paused;
+        receiver.emit(paused ? 'pause' : 'play');
+        render();
+      };
+      receiver.on('play', () => { if (paused) toggle(); });
+      receiver.on('pause', () => { if (!paused) toggle(); });
+      receiver.on('getPaused', (reply) => reply(paused));
+      receiver.on('getDuration', (reply) => reply(duration));
+      receiver.on('getCurrentTime', (reply) => reply(seconds));
+      receiver.on('setCurrentTime', (value) => { seconds = value; render(); });
+      document.querySelector('button').onclick = toggle;
+      render();
+      receiver.ready();
+    </script>
+  </body>
+</html>

@@ -74,6 +74,7 @@ import {
   getOmrSchoolLeaderboard,
   updateOmrSheetResult,
   deleteOmrSheetResult,
+  deleteOmrSheetResults,
   getOmrStorageStats,
   purgeOmrSubmittedPhotos,
   purgeOmrPhotosOlderThanWeek,
@@ -1187,6 +1188,7 @@ app.get('/api/super-admin/omr/assessments/:id/results', verifyToken, verifySuper
 app.get('/api/super-admin/omr/assessments/:id/analytics', verifyToken, verifySuperAdmin, getOmrAnalytics);
 app.get('/api/super-admin/omr/assessments/:id/school-leaderboard', verifyToken, verifySuperAdmin, getOmrSchoolLeaderboard);
 app.put('/api/super-admin/omr/sheets/:sheetId', verifyToken, verifySuperAdmin, updateOmrSheetResult);
+app.post('/api/super-admin/omr/sheets/bulk-delete', verifyToken, verifySuperAdmin, deleteOmrSheetResults);
 app.delete('/api/super-admin/omr/sheets/:sheetId', verifyToken, verifySuperAdmin, deleteOmrSheetResult);
 app.get('/api/super-admin/omr/storage', verifyToken, verifySuperAdmin, getOmrStorageStats);
 app.post(

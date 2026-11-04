@@ -157,7 +157,7 @@ function ResultsTable({ results, rows }: { results: OmrSheetResult[]; rows: OmrS
                 {formatPct(r.percentage)}
               </td>
               <td className="px-3 py-2" style={{ color: "var(--m-text-muted)" }}>
-                sec {r.rankSection ?? "-"} · class {r.rankClass ?? "-"} · school {r.rankSchool ?? "-"} · state {r.rankState ?? "—"} · national {r.rankNational ?? "—"}
+                sec {r.rankSection ?? "-"} · class {r.rankClass ?? "-"} · school {r.rankSchool ?? "-"} · state {r.stateRankReleased === false && r.rankState == null ? "Not released" : (r.rankState ?? "—")} · national {r.nationalRankReleased === false && r.rankNational == null ? "Not released" : (r.rankNational ?? "—")}
               </td>
               <td className="px-3 py-2" style={{ color: "var(--m-text-muted)" }}>
                 {r.status}
@@ -219,8 +219,14 @@ function TestReportTable({ report, rows }: { report: OmrTestReport; rows: OmrTes
               <td className="px-3 py-2 font-bold" style={{ color: "var(--m-accent)" }}>
                 #{row.rankSchool ?? "—"}
               </td>
-              <td className="px-3 py-2">{row.rankState ?? "—"} ({row.state || "State not set"})</td>
-              <td className="px-3 py-2">{row.rankNational ?? "—"}</td>
+              <td className="px-3 py-2">
+                {row.stateRankReleased === false && row.rankState == null
+                  ? "Not released"
+                  : `${row.rankState ?? "—"} (${row.state || "State not set"})`}
+              </td>
+              <td className="px-3 py-2">
+                {row.nationalRankReleased === false && row.rankNational == null ? "Not released" : (row.rankNational ?? "—")}
+              </td>
             </tr>
           ))}
         </tbody>

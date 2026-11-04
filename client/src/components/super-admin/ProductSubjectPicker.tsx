@@ -20,6 +20,7 @@ import {
 import { cn } from "@/lib/utils";
 import {
   fetchProductCurriculum,
+  ensureAbacusOttSubjectId,
   type Product,
   type ProductCurriculum,
   isLevelBasedProduct,
@@ -205,29 +206,50 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
     if (!productCode) return;
     if (isAbacusProduct) {
       if (!abacusCategory || !abacusLevel) return;
-      const subjectId = resolveAbacusOttSubjectId(
-        curriculum?.subjects || [],
-        abacusLevel,
-      );
-      const catalogSubject = `${abacusCategory} · ${abacusLevel}`;
-      const classNumber = ABACUS_OTT_CURRICULUM_CLASS;
-      if (
-        subjectId !== value.subjectId ||
-        catalogSubject !== value.catalogSubject ||
-        classNumber !== value.classNumber ||
-        abacusCategory !== value.abacusCategory ||
-        abacusLevel !== value.abacusLevel
-      ) {
-        onChange({
-          productCode,
-          catalogSubject,
-          classNumber,
-          subjectId,
-          abacusCategory,
+      let cancelled = false;
+      const syncAbacusSlot = async () => {
+        let subjectId = resolveAbacusOttSubjectId(
+          curriculum?.subjects || [],
           abacusLevel,
-        });
-      }
-      return;
+          ABACUS_OTT_CURRICULUM_CLASS,
+          abacusCategory,
+        );
+        if (!subjectId) {
+          const linked = await ensureAbacusOttSubjectId(
+            productCode,
+            abacusLevel,
+            ABACUS_OTT_CURRICULUM_CLASS,
+            abacusCategory,
+          );
+          if (cancelled || !linked.subjectId) return;
+          subjectId = linked.subjectId;
+          const data = await fetchProductCurriculum(productCode);
+          if (!cancelled && data) setCurriculum(data);
+        }
+        if (cancelled) return;
+        const catalogSubject = `${abacusCategory} · ${abacusLevel}`;
+        const classNumber = ABACUS_OTT_CURRICULUM_CLASS;
+        if (
+          subjectId !== value.subjectId ||
+          catalogSubject !== value.catalogSubject ||
+          classNumber !== value.classNumber ||
+          abacusCategory !== value.abacusCategory ||
+          abacusLevel !== value.abacusLevel
+        ) {
+          onChange({
+            productCode,
+            catalogSubject,
+            classNumber,
+            subjectId,
+            abacusCategory,
+            abacusLevel,
+          });
+        }
+      };
+      void syncAbacusSlot();
+      return () => {
+        cancelled = true;
+      };
     }
     if (!catalogSubject || !classNumber) return;
     const subjectId = resolveSubjectIdForCatalog(curriculum, catalogSubject, classNumber);
@@ -315,7 +337,12 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
   };
 
   const pickAbacusLevel = (level: string) => {
-    const subjectId = resolveAbacusOttSubjectId(curriculum?.subjects || [], level);
+    const subjectId = resolveAbacusOttSubjectId(
+      curriculum?.subjects || [],
+      level,
+      ABACUS_OTT_CURRICULUM_CLASS,
+      abacusCategory,
+    );
     onChange({
       productCode,
       catalogSubject: abacusCategory ? `${abacusCategory} · ${level}` : level,

@@ -159,9 +159,11 @@ import {
   listOmrResults,
   listOmrTestReports,
   getOmrTestReport,
+  setOmrRankRelease,
   getOmrAnalytics,
   updateOmrSheetResult,
   deleteOmrSheetResult,
+  deleteOmrSheetResults,
   getOmrStorageStats,
   purgeOmrSubmittedPhotos,
 } from '../controllers/omrController.js';
@@ -1696,8 +1698,10 @@ router.post(
 router.get('/omr/assessments/:id/results', listOmrResults);
 router.get('/omr/test-reports', listOmrTestReports);
 router.get('/omr/test-report', getOmrTestReport);
+router.post('/omr/test-reports/rank-release', setOmrRankRelease);
 router.get('/omr/assessments/:id/analytics', getOmrAnalytics);
 router.put('/omr/sheets/:sheetId', updateOmrSheetResult);
+router.post('/omr/sheets/bulk-delete', deleteOmrSheetResults);
 router.delete('/omr/sheets/:sheetId', deleteOmrSheetResult);
 router.get('/omr/storage', getOmrStorageStats);
 router.post('/omr/storage/purge-submitted-photos', purgeOmrSubmittedPhotos);

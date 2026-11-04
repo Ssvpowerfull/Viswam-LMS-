@@ -25,22 +25,29 @@ export function isAbacusOttProduct(productCode?: string, productName?: string): 
   return /abacus/i.test(`${productCode || ''} ${productName || ''}`);
 }
 
-export function abacusOttSubjectName(level: string, classNum: string): string {
-  return `${String(level).trim()}_${String(classNum).trim()}`;
+export function abacusOttSubjectName(level: string, classNum: string, category = ''): string {
+  const lvl = String(level).trim();
+  const cn = String(classNum).trim();
+  const cat = String(category || '').trim();
+  if (cat) return `${cat} · ${lvl}_${cn}`;
+  return `${lvl}_${cn}`;
 }
 
 export function resolveAbacusOttSubjectId(
   subjects: { _id: string; name: string; classNumber?: string }[],
   level: string,
   classNum: string = ABACUS_OTT_CURRICULUM_CLASS,
+  category = '',
 ): string {
   if (!classNum || !level) return '';
   const cn = String(classNum).trim();
   const lvl = String(level).trim();
-  const stored = abacusOttSubjectName(lvl, cn);
+  const cat = String(category || '').trim();
+  const stored = abacusOttSubjectName(lvl, cn, cat);
   const row = subjects.find((s) => {
     if (normalizeClassNumber(String(s.classNumber ?? '')) !== cn) return false;
     if (s.name === stored) return true;
+    if (cat) return false;
     return abacusLevelFromStoredSubjectName(s.name, cn).toLowerCase() === lvl.toLowerCase();
   });
   return row?._id || '';
@@ -96,22 +103,37 @@ export function formatAbacusOttCatalogLabel(
   subjectName: string,
   catalog: AbacusCategory[],
   classNum: string = ABACUS_OTT_CURRICULUM_CLASS,
+  saved?: { abacusCategory?: string; abacusLevel?: string },
 ): string {
+  const savedCategory = String(saved?.abacusCategory || '').trim();
+  const savedLevel = String(saved?.abacusLevel || '').trim();
+  if (savedCategory && savedLevel) return `${savedCategory} · ${savedLevel}`;
+
   const level = abacusLevelLabelFromSubjectName(subjectName, classNum);
   if (!level) return subjectName;
-  const cat = sanitizeAbacusCatalog(catalog).find((c) =>
+  const embedded = level.lastIndexOf(' · ');
+  if (embedded > 0) return level;
+
+  const matches = sanitizeAbacusCatalog(catalog).filter((c) =>
     (c.levels || []).some((l) => l.toLowerCase() === level.toLowerCase()),
   );
-  return cat ? `${cat.name} · ${level}` : level;
+  if (matches.length === 1) return `${matches[0].name} · ${level}`;
+  return level;
 }
 
 export function catalogItemMatchesAbacusFilter(
-  item: { subjectName?: string; title?: string; subject?: { name?: string } | string | null },
+  item: {
+    subjectName?: string;
+    title?: string;
+    subject?: { name?: string } | string | null;
+    abacusCategory?: string;
+    abacusLevel?: string;
+  },
   subjectFilter: string,
   catalog: AbacusCategory[],
 ): boolean {
   if (subjectFilter === 'all') return true;
-  const label = formatAbacusOttCatalogLabel(resolveCatalogSubjectName(item), catalog);
+  const label = formatAbacusOttCatalogLabel(resolveCatalogSubjectName(item), catalog, ABACUS_OTT_CURRICULUM_CLASS, item);
   return label.toLowerCase() === subjectFilter.toLowerCase();
 }
 

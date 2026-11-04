@@ -76,6 +76,9 @@ export type OmrSheetResult = {
   rankClass?: number;
   rankSection?: number;
   rankSchool?: number;
+  /** False until Super Admin releases this rank to schools. */
+  stateRankReleased?: boolean;
+  nationalRankReleased?: boolean;
   createdAt?: string;
   schoolName?: string | null;
   schoolCode?: string | null;
@@ -100,6 +103,10 @@ export type OmrTestReportGroup = {
   examDate?: string | null;
   subjects: string[];
   assessmentIds: string[];
+  /** Schools see State rank only after Super Admin releases it. */
+  stateRankReleased?: boolean;
+  /** Schools see National rank only after Super Admin releases it. */
+  nationalRankReleased?: boolean;
 };
 
 export type OmrTestReportRow = {
@@ -121,6 +128,8 @@ export type OmrTestReportRow = {
   rankSchool?: number;
   /** Rank among participants in the same state. */
   rankState?: number | null;
+  stateRankReleased?: boolean;
+  nationalRankReleased?: boolean;
 };
 
 /** One school present in a cross-school (super admin) test report. */
@@ -140,6 +149,8 @@ export type OmrLeaderboardEntry = {
   rankNational?: number | null;
   state?: string | null;
   rankState?: number | null;
+  stateRankReleased?: boolean;
+  nationalRankReleased?: boolean;
   sheetId: string;
   studentId: string | null;
   studentName: string | null;
@@ -292,6 +303,15 @@ export async function saDeleteOmrSheet(sheetId: string): Promise<void> {
   await parseJson(res);
 }
 
+export async function saDeleteOmrSheets(sheetIds: string[]): Promise<string[]> {
+  const res = await apiFetch('/api/super-admin/omr/sheets/bulk-delete', {
+    method: 'POST',
+    body: JSON.stringify({ sheetIds }),
+  });
+  const data = await parseJson<{ ids?: string[]; deleted?: number }>(res);
+  return Array.isArray(data?.ids) ? data.ids : sheetIds;
+}
+
 export type OmrStorageStats = {
   sheetsBytes: number;
   sheetsFiles: number;
@@ -354,6 +374,18 @@ export async function saGetOmrTestReport(
     rows: Array.isArray(data?.rows) ? data.rows : [],
     schools: Array.isArray(data?.schools) ? data.schools : [],
   };
+}
+
+export async function saSetOmrRankRelease(input: {
+  key: string;
+  scope: 'state' | 'national';
+  released: boolean;
+}): Promise<{ key: string; stateRankReleased: boolean; nationalRankReleased: boolean }> {
+  const res = await apiFetch('/api/super-admin/omr/test-reports/rank-release', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return parseJson(res);
 }
 
 export async function adminListOmrAssessments(): Promise<OmrAssessment[]> {
@@ -690,8 +722,8 @@ export function omrResultsToCsv(
     // responses did not include rankState, so keep the CSV useful by deriving
     // the same sequential rank from that order.
     row.state || '',
-        row.rankState ?? '',
-        row.rankNational ?? '',
+        row.stateRankReleased === false && row.rankState == null ? 'Not released' : (row.rankState ?? ''),
+        row.nationalRankReleased === false && row.rankNational == null ? 'Not released' : (row.rankNational ?? ''),
     row.status || '',
   ]);
   return [header, ...rows].map((line) => line.map(csvEscape).join(',')).join('\n') + '\n';
@@ -738,8 +770,8 @@ export function omrLeaderboardToCsv(leaderboard: OmrLeaderboard): string {
         excelSafeScoreFraction(entry.marksObtained ?? 0, entry.totalMarks ?? 0),
         entry.percentage ?? '',
           entry.state || '',
-          entry.rankState ?? '',
-          entry.rankNational ?? '',
+          entry.stateRankReleased === false && entry.rankState == null ? 'Not released' : (entry.rankState ?? ''),
+          entry.nationalRankReleased === false && entry.rankNational == null ? 'Not released' : (entry.rankNational ?? ''),
       ]);
     }
   }
@@ -795,7 +827,8 @@ export async function saImportOmrRoster(schoolId: string, file: File, preview: b
   return parseJson(await fetch(`${API_BASE_URL}${rosterAdminUrl(schoolId)}/import`, { method: 'POST', headers: authHeaders(false), body }));
 }
 export type OmrSchoolRank = { schoolAdminId: string; schoolName: string; state?: string | null;
-  rankNational: number; rankState: number | null; averagePercentage: number; sheetsCount: number };
+  rankNational: number | null; rankState: number | null; stateRankReleased?: boolean;
+  nationalRankReleased?: boolean; averagePercentage: number; sheetsCount: number };
 export function omrStudentLabel(student: { studentName?: string | null; rollNumber?: string | null }): string {
   return [student.rollNumber ? `Roll ${student.rollNumber}` : null, student.studentName || 'Name not matched'].filter(Boolean).join(' — ');
 }

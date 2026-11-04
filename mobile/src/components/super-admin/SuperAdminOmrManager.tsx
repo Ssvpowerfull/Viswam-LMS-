@@ -29,6 +29,7 @@ import {
   saGetOmrSchoolLeaderboard,
   saGetOmrStorageStats,
   saGetOmrTestReport,
+  saSetOmrRankRelease,
   saImportOmrAnswerKey,
   saListOmrAssessments,
   saListOmrResults,
@@ -226,6 +227,7 @@ export function SuperAdminOmrManager() {
   const [report, setReport] = useState<OmrTestReport | null>(null);
   const [reportSchool, setReportSchool] = useState<string>(ALL_SCHOOLS);
   const [reportDownloading, setReportDownloading] = useState(false);
+  const [releasingRank, setReleasingRank] = useState<'' | 'state' | 'national'>('');
   const [busy, setBusy] = useState(false);
   const [purgingStorage, setPurgingStorage] = useState(false);
   const [omrStorage, setOmrStorage] = useState<OmrStorageStats | null>(null);
@@ -765,6 +767,37 @@ export function SuperAdminOmrManager() {
     }
   };
 
+  const releaseRank = (scope: 'state' | 'national', released: boolean) => {
+    if (!report?.key || releasingRank) return;
+    const label = scope === 'state' ? 'State' : 'National';
+    const action = released ? 'Release' : 'Hold';
+    Alert.alert(
+      `${action} ${label} Rank`,
+      `${action} ${label} Rank for ${report.name || report.testName}? Schools ${released ? 'will see' : 'will stop seeing'} this rank. School rank stays visible.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: action,
+          onPress: () => {
+            void (async () => {
+              setReleasingRank(scope);
+              try {
+                const next = await saSetOmrRankRelease({ key: report.key, scope, released });
+                setReport((current) => (current ? { ...current, ...next } : current));
+                setReportGroup((current) => (current ? { ...current, ...next } : current));
+                setReportGroups((groups) => groups.map((group) => (group.key === report.key ? { ...group, ...next } : group)));
+              } catch (e) {
+                Alert.alert('Error', e instanceof Error ? e.message : `Could not ${action.toLowerCase()} ${label} rank`);
+              } finally {
+                setReleasingRank('');
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
+
   const downloadReportCsv = async () => {
     if (!report?.rows.length) return;
     setReportDownloading(true);
@@ -1125,6 +1158,10 @@ export function SuperAdminOmrManager() {
                   {group.assessmentIds.length === 1 ? '' : 's'}
                   {group.subjects.length ? ` · ${group.subjects.join(' · ')}` : ''}
                 </Text>
+                <Text style={styles.meta}>
+                  State rank: {group.stateRankReleased ? 'released' : 'held'} · National rank:{' '}
+                  {group.nationalRankReleased ? 'released' : 'held'}
+                </Text>
                 {rows
                   .filter((r) => group.assessmentIds.includes(r.id))
                   .map((r) => (
@@ -1158,6 +1195,25 @@ export function SuperAdminOmrManager() {
                 }}
               />
             ))}
+          </View>
+          <View style={{ height: 12 }} />
+          <Text style={styles.meta}>
+            Schools see State and National rank only after you release them. School rank stays visible.
+          </Text>
+          <View style={{ height: 8 }} />
+          <View style={styles.actions}>
+            <SaButton
+              label={releasingRank === 'state' ? 'Saving…' : report?.stateRankReleased ? 'Hold State Rank' : 'Release State Rank'}
+              variant={report?.stateRankReleased ? 'outline' : 'primary'}
+              disabled={Boolean(releasingRank) || !report}
+              onPress={() => releaseRank('state', !report?.stateRankReleased)}
+            />
+            <SaButton
+              label={releasingRank === 'national' ? 'Saving…' : report?.nationalRankReleased ? 'Hold National Rank' : 'Release National Rank'}
+              variant={report?.nationalRankReleased ? 'outline' : 'primary'}
+              disabled={Boolean(releasingRank) || !report}
+              onPress={() => releaseRank('national', !report?.nationalRankReleased)}
+            />
           </View>
           <View style={{ height: 12 }} />
           {busy ? (

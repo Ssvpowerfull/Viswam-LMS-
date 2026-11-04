@@ -17,9 +17,13 @@ export function sortAbacusOttClassNumbers(classNums: string[]): string[] {
   );
 }
 
-/** Stored subject name for Abacus OTT rows, e.g. SJ1_4. */
-export function abacusOttSubjectName(level: string, classNum: string): string {
-  return `${String(level).trim()}_${String(classNum).trim()}`;
+/** Stored subject name. With a category: `Juniors · SJ1_1`. Legacy rows are `SJ1_1`. */
+export function abacusOttSubjectName(level: string, classNum: string, category = ""): string {
+  const lvl = String(level).trim();
+  const cn = String(classNum).trim();
+  const cat = String(category || "").trim();
+  if (cat) return `${cat} · ${lvl}_${cn}`;
+  return `${lvl}_${cn}`;
 }
 
 /** Level portion of stored Abacus subject name (e.g. SJ1_4 → SJ1). */
@@ -34,14 +38,17 @@ export function resolveAbacusOttSubjectId(
   subjects: { _id: string; name: string; classNumber?: string }[],
   level: string,
   classNum: string = ABACUS_OTT_CURRICULUM_CLASS,
+  category = "",
 ): string {
   if (!classNum || !level) return "";
   const cn = String(classNum).trim();
   const lvl = String(level).trim();
-  const stored = abacusOttSubjectName(lvl, cn);
+  const cat = String(category || "").trim();
+  const stored = abacusOttSubjectName(lvl, cn, cat);
   const row = subjects.find((s) => {
     if (normalizeClassNumber(String(s.classNumber ?? "")) !== cn) return false;
     if (s.name === stored) return true;
+    if (cat) return false;
     return abacusLevelFromStoredSubjectName(s.name, cn).toLowerCase() === lvl.toLowerCase();
   });
   return row?._id || "";

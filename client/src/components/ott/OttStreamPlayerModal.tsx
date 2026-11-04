@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
-import playerjs, { type TimeUpdateData } from "player.js";
+import playerjs, { type Player, type TimeUpdateData } from "player.js";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   isBunnyStreamEmbedPlaybackUrl,
@@ -8,6 +8,7 @@ import {
 } from "@/lib/ott-catalog-playback";
 import { FULLSCREEN_PLAYER_DIALOG } from "@/lib/fullscreen-dialog-class";
 import { PlayerChrome } from "@/components/ott/PlayerChrome";
+import { OttPlaybackControls } from "@/components/ott/OttPlaybackControls";
 import { useOttWatchProgress } from "@/hooks/use-ott-watch-progress";
 import type { OttProgressAudience } from "@/lib/ott/watch-progress-api";
 import { parsePlayerTiming } from "@/lib/ott/player-timing";
@@ -58,6 +59,12 @@ export function OttStreamPlayerModal({
   subjectId,
 }: Props) {
   const startedRef = useRef(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const bunnyPlayerRef = useRef<Player | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [position, setPosition] = useState(0);
+  const [duration, setDuration] = useState(0);
   const onPlaybackStartedRef = useRef(onPlaybackStarted);
   // Always clear — school screen protection must not blank EXE windows.
   useDesktopScreenProtection(false);
@@ -68,6 +75,13 @@ export function OttStreamPlayerModal({
   // Dialog portals mount their children after the parent's first effect. A
   // callback ref makes player setup run when the iframe actually becomes available.
   const [bunnyIframe, setBunnyIframe] = useState<HTMLIFrameElement | null>(null);
+  const bunnyCleanupRef = useRef<(() => void) | null>(null);
+  const attachBunnyIframe = useCallback((iframe: HTMLIFrameElement | null) => {
+    // React detaches refs before removing the iframe. Player.js off() sends
+    // postMessage, so unsubscribe here while contentWindow still exists.
+    if (!iframe) bunnyCleanupRef.current?.();
+    setBunnyIframe(iframe);
+  }, []);
   const [loadError, setLoadError] = useState<string | null>(null);
   const progress = useOttWatchProgress({ audience, contentId, title, subjectId });
   const bunnyPlaybackUrl = useMemo(
@@ -84,44 +98,89 @@ export function OttStreamPlayerModal({
   }, []);
 
   useEffect(() => {
+    startedRef.current = false;
+    setLoadError(null);
+    setPlaying(false);
+    setReady(false);
+    setPosition(0);
+    setDuration(0);
+  }, [open, playbackUrl]);
+
+  useEffect(() => {
     const iframe = bunnyIframe;
-    if (!open || !iframe || !bunnyPlaybackUrl || !isBunnyStreamEmbedPlaybackUrl(bunnyPlaybackUrl)) {
+    if (!open || !iframe?.isConnected || !bunnyPlaybackUrl || !isBunnyStreamEmbedPlaybackUrl(bunnyPlaybackUrl)) {
       return;
     }
 
     const player = new playerjs.Player(iframe);
+    bunnyPlayerRef.current = player;
+    let disposed = false;
+    const handleReady = () => {
+      if (disposed) return;
+      setReady(true);
+      player.getDuration((value) => {
+        if (!disposed && Number.isFinite(Number(value)) && Number(value) > 0) setDuration(Number(value));
+      });
+      player.getCurrentTime((value) => {
+        if (!disposed && Number.isFinite(Number(value)) && Number(value) >= 0) setPosition(Number(value));
+      });
+      player.getPaused((paused) => { if (!disposed) setPlaying(!paused); });
+    };
     const handlePlay = () => {
+      if (disposed) return;
+      setPlaying(true);
+      setReady(true);
       noteModuleUsagePlayback(true);
       notifyStart();
     };
     const handleTimeUpdate = (data: TimeUpdateData) => {
+      if (disposed) return;
       const timing = parsePlayerTiming(data);
-      if (timing) progress.recordTimeUpdate(timing.seconds, timing.duration);
+      if (timing) {
+        setReady(true);
+        setPosition(timing.seconds);
+        if (timing.duration > 0) setDuration(timing.duration);
+        progress.recordTimeUpdate(timing.seconds, timing.duration);
+      }
     };
     const handlePause = () => {
+      if (disposed) return;
+      setPlaying(false);
       noteModuleUsagePlayback(false);
       progress.forceFlush();
     };
     const handleEnded = () => {
+      if (disposed) return;
+      setPlaying(false);
       noteModuleUsagePlayback(false);
       progress.forceFlush();
     };
 
     // Subscribe right away: player.js queues listeners until the embed reports
     // ready, so nothing depends on the `ready` callback itself firing.
+    player.on("ready", handleReady);
     player.on("play", handlePlay);
     player.on("timeupdate", handleTimeUpdate);
     player.on("pause", handlePause);
     player.on("ended", handleEnded);
 
-    return () => {
+    const cleanup = () => {
+      if (disposed) return;
+      disposed = true;
+      if (bunnyCleanupRef.current === cleanup) bunnyCleanupRef.current = null;
+      if (bunnyPlayerRef.current === player) bunnyPlayerRef.current = null;
       noteModuleUsagePlayback(false);
       progress.forceFlush();
-      player.off("play", handlePlay);
-      player.off("timeupdate", handleTimeUpdate);
-      player.off("pause", handlePause);
-      player.off("ended", handleEnded);
+      if (iframe.contentWindow) {
+        player.off("ready", handleReady);
+        player.off("play", handlePlay);
+        player.off("timeupdate", handleTimeUpdate);
+        player.off("pause", handlePause);
+        player.off("ended", handleEnded);
+      }
     };
+    bunnyCleanupRef.current = cleanup;
+    return cleanup;
   }, [
     bunnyIframe,
     bunnyPlaybackUrl,
@@ -140,6 +199,40 @@ export function OttStreamPlayerModal({
     }
   }, [open, progress.forceFlush]);
 
+  const seekTo = (seconds: number) => {
+    if (!ready || duration <= 0 || !Number.isFinite(seconds)) return;
+    const target = Math.max(0, Math.min(duration, seconds));
+    if (videoRef.current) videoRef.current.currentTime = target;
+    else bunnyPlayerRef.current?.setCurrentTime(target);
+    setPosition(target);
+  };
+
+  const skip = (seconds: number) => {
+    if (videoRef.current) seekTo(videoRef.current.currentTime + seconds);
+    else {
+      const player = bunnyPlayerRef.current;
+      player?.getCurrentTime((current) => {
+        if (bunnyPlayerRef.current === player) seekTo(Number(current) + seconds);
+      });
+    }
+  };
+
+  const togglePlayback = () => {
+    const video = videoRef.current;
+    if (video) {
+      if (video.paused) {
+        void video.play().catch(() => setLoadError("Could not play this video. Check your connection and try again."));
+      } else video.pause();
+    } else if (playing) bunnyPlayerRef.current?.pause();
+    else bunnyPlayerRef.current?.play();
+  };
+
+  const updateNativeTiming = (video: HTMLVideoElement) => {
+    setReady(video.readyState >= 1);
+    setPosition(Number.isFinite(video.currentTime) ? video.currentTime : 0);
+    setDuration(Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0);
+  };
+
   return (
     <Dialog
       open={open}
@@ -151,8 +244,13 @@ export function OttStreamPlayerModal({
         }
       }}
     >
-      <DialogContent className={PLAYER_DIALOG_CLASS}>
-        <PlayerChrome title={title} onClose={onClose}>
+      <DialogContent className={PLAYER_DIALOG_CLASS} aria-describedby={undefined}
+        onPointerDownOutside={(event) => event.preventDefault()}>
+        <PlayerChrome title={title} onClose={onClose} controls={playbackUrl && !loadError &&
+          (isBunnyStreamEmbedPlaybackUrl(playbackUrl) || isProgressiveVideoPlaybackUrl(playbackUrl)) ? (
+            <OttPlaybackControls playing={playing} ready={ready} position={position} duration={duration}
+              onToggle={togglePlayback} onSkip={skip} onSeek={seekTo} />
+          ) : undefined}>
           {playbackUrl ? (
             loadError ? (
               <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-white/80">
@@ -165,7 +263,7 @@ export function OttStreamPlayerModal({
             ) : isBunnyStreamEmbedPlaybackUrl(playbackUrl) ? (
               <Stage>
                 <iframe
-                  ref={setBunnyIframe}
+                  ref={attachBunnyIframe}
                   key={bunnyPlaybackUrl}
                   title={title}
                   src={bunnyPlaybackUrl || undefined}
@@ -177,6 +275,7 @@ export function OttStreamPlayerModal({
             ) : isProgressiveVideoPlaybackUrl(playbackUrl) ? (
               <Stage>
                 <video
+                  ref={videoRef}
                   key={contentId || playbackUrl}
                   src={playbackUrl}
                   className="absolute inset-0 h-full w-full bg-black object-contain"
@@ -187,12 +286,18 @@ export function OttStreamPlayerModal({
                   playsInline
                   onContextMenu={(e) => e.preventDefault()}
                   onPlay={() => {
+                    setPlaying(true);
                     noteModuleUsagePlayback(true);
                     notifyStart();
                   }}
-                  onTimeUpdate={progress.onTimeUpdate}
-                  onPause={progress.onPause}
-                  onEnded={progress.onEnded}
+                  onLoadedMetadata={(event) => updateNativeTiming(event.currentTarget)}
+                  onDurationChange={(event) => updateNativeTiming(event.currentTarget)}
+                  onTimeUpdate={(event) => {
+                    updateNativeTiming(event.currentTarget);
+                    progress.onTimeUpdate(event);
+                  }}
+                  onPause={(event) => { setPlaying(false); progress.onPause(event); }}
+                  onEnded={(event) => { setPlaying(false); progress.onEnded(event); }}
                   onError={() =>
                     setLoadError(
                       "Could not play this video. Re-sync the file or check your connection.",

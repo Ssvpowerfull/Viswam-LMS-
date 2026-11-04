@@ -93,6 +93,8 @@ export type TeacherLearningSubject = {
     chapter?: string;
     module?: string;
     topic?: string;
+    abacusCategory?: string;
+    abacusLevel?: string;
     pathTopicFolderId?: string;
     catalogOrder?: number;
     createdAt?: string;
@@ -146,6 +148,8 @@ export function flattenTeacherLearningPathPayload(data: unknown[]): LearningPath
           chapter: r.chapter,
           module: r.module,
           topic: r.topic,
+          abacusCategory: r.abacusCategory,
+          abacusLevel: r.abacusLevel,
           pathTopicFolderId: normalizePathTopicFolderId(r.pathTopicFolderId),
           catalogOrder: r.catalogOrder,
           createdAt: r.createdAt,
@@ -172,6 +176,8 @@ export function flattenTeacherLearningPathPayload(data: unknown[]): LearningPath
         chapter: it.chapter,
         module: it.module,
         topic: it.topic,
+        abacusCategory: it.abacusCategory,
+        abacusLevel: it.abacusLevel,
         pathTopicFolderId: normalizePathTopicFolderId(it.pathTopicFolderId),
         catalogOrder: it.catalogOrder,
         createdAt: it.createdAt,

@@ -8,9 +8,11 @@ import { LearningPathPreviewModal } from '@/src/components/LearningPathPreviewMo
 import { LoadingView } from '@/src/components/LoadingView';
 import { useLearningPathPreview } from '@/src/hooks/useLearningPathPreview';
 import type { AdminLearningPathRow } from '@/src/lib/admin-api';
+import { fetchAbacusCatalog, sanitizeAbacusCatalog } from '@/src/lib/abacus/admin';
+import type { AbacusCategory } from '@/src/lib/abacus/types';
+import { groupAbacusVideos } from '@/src/lib/abacus-video-groups';
 import { lmsAbacusHubPath } from '@/src/lib/abacus-navigation';
-import { sortLearningPathContentRows } from '@/src/lib/catalog-order';
-import { flattenTeacherLearningPathRows } from '@/src/lib/learning-paths-catalog';
+import { fetchAdminLearningPaths } from '@/src/lib/admin-api';
 import {
   isDocumentContent,
   isLearningPathVideoContent,
@@ -19,33 +21,24 @@ import {
   learningPathContentTypeLabel,
   normalizeLearningPathItem,
 } from '@/src/lib/learning-path-content';
-import { normalizePathTopicFolderId } from '@/src/lib/path-folder-id';
-import { fetchLicensedPathTopicFolders, type LicensedPathTopicFolder } from '@/src/lib/path-topic-folders';
-import {
-  isAbacusLearningPathRow,
-  LMS_ABACUS_ASSIGNED_PRODUCT,
-} from '@/src/lib/school-abacus';
-import { fetchAdminLearningPaths } from '@/src/lib/admin-api';
+import { flattenTeacherLearningPathRows } from '@/src/lib/learning-paths-catalog';
+import { isAbacusLearningPathRow } from '@/src/lib/school-abacus';
 import { fetchStudentLearningPathRows } from '@/src/lib/student';
 import { fetchTeacherLearningPaths } from '@/src/lib/teacher-api';
-import {
-  childFolders,
-  folderById,
-  folderParentId,
-  folderSubtitle,
-  foldersForProductExact,
-} from '@/src/lib/super-admin/paths-folder-tree';
 import { radius, spacing } from '@/src/theme';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 type Role = 'student' | 'teacher' | 'admin';
 
-type FolderGroup = {
+type BrowseCard = {
   key: string;
   label: string;
   subtitle: string;
-  folderId: string;
 };
+
+function countLabel(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
 
 function toLearningItem(row: AdminLearningPathRow) {
   return normalizeLearningPathItem({
@@ -63,28 +56,29 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
   const { colors: c } = useAppAppearance();
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<AdminLearningPathRow[]>([]);
-  const [allPathFolders, setAllPathFolders] = useState<LicensedPathTopicFolder[]>([]);
-  const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<AbacusCategory[]>([]);
+  const [categoryKey, setCategoryKey] = useState<string | null>(null);
+  const [levelKey, setLevelKey] = useState<string | null>(null);
 
   const { preview, previewLoading, landscapePending, openLearningPathItem, closePreview } = useLearningPathPreview({
     ottAudience: role === 'admin' ? 'admin' : role,
   });
 
-  const load = useCallback(async (refresh = false) => {
-    if (!refresh) setLoading(true);
-
-    const folderRole = role;
-    const [pathRows, folders] = await Promise.all([
-      role === 'student'
-        ? fetchStudentLearningPathRows().then((r) => r.rows)
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [pathRows, catalogRows] = await Promise.all([
+      (role === 'student'
+        ? fetchStudentLearningPathRows().then((r) => r.rows as AdminLearningPathRow[])
         : role === 'admin'
-          ? fetchAdminLearningPaths({ refresh })
-          : fetchTeacherLearningPaths(undefined, { refresh }).then(flattenTeacherLearningPathRows),
-      fetchLicensedPathTopicFolders(folderRole, LMS_ABACUS_ASSIGNED_PRODUCT.productCode),
+          ? fetchAdminLearningPaths()
+          : fetchTeacherLearningPaths(undefined, { refresh: true }).then(flattenTeacherLearningPathRows)
+      ).catch(() => [] as AdminLearningPathRow[]),
+      fetchAbacusCatalog()
+        .then((items) => sanitizeAbacusCatalog(items))
+        .catch(() => [] as AbacusCategory[]),
     ]);
-
     setRows(pathRows.filter((row) => isAbacusLearningPathRow(row)));
-    setAllPathFolders(folders);
+    setCatalog(catalogRows);
     setLoading(false);
   }, [role]);
 
@@ -92,76 +86,42 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
     void load();
   }, [load]);
 
-  const productFolders = useMemo(
-    () => foldersForProductExact(allPathFolders, LMS_ABACUS_ASSIGNED_PRODUCT.productCode),
-    [allPathFolders],
-  );
-
-  const usesFolders = productFolders.length > 0;
-  const currentPathFolder = useMemo(
-    () => folderById(productFolders, currentFolderId),
-    [productFolders, currentFolderId],
-  );
-
-  const folderChildGroups = useMemo((): FolderGroup[] => {
-    if (!usesFolders) return [];
-    return childFolders(productFolders, currentFolderId).map((folder) => {
-      const videoCount = rows.filter(
-        (row) => normalizePathTopicFolderId(row.pathTopicFolderId) === String(folder._id),
-      ).length;
-      return {
-        key: `folder::${folder._id}`,
-        label: folder.name,
-        subtitle: folderSubtitle(folder._id, productFolders, videoCount),
-        folderId: String(folder._id),
-      };
-    });
-  }, [usesFolders, productFolders, currentFolderId, rows]);
-
-  const folderItems = useMemo(() => {
-    if (!currentFolderId) return [];
-    return sortLearningPathContentRows(
-      rows.filter(
-        (row) => normalizePathTopicFolderId(row.pathTopicFolderId) === currentFolderId,
-      ),
-    );
-  }, [currentFolderId, rows]);
-
-  const folderAssignedCount = useMemo(
-    () => rows.filter((row) => normalizePathTopicFolderId(row.pathTopicFolderId)).length,
-    [rows],
-  );
-
-  const flatItems = useMemo(() => {
-    if (usesFolders) return [];
-    return sortLearningPathContentRows(rows);
-  }, [usesFolders, rows]);
+  const groups = useMemo(() => groupAbacusVideos(rows, catalog), [rows, catalog]);
+  const selectedCategory = groups.find((group) => group.key === categoryKey) ?? null;
+  const selectedLevel = selectedCategory?.levels.find((level) => level.key === levelKey) ?? null;
 
   const goBackToHub = useCallback(() => {
     router.push(lmsAbacusHubPath(role));
   }, [router, role]);
 
-  const goFolderParent = useCallback(() => {
-    if (!currentPathFolder) {
-      setCurrentFolderId(null);
+  const goBack = useCallback(() => {
+    if (levelKey) {
+      setLevelKey(null);
       return;
     }
-    const parentId = folderParentId(currentPathFolder);
-    setCurrentFolderId(parentId);
-  }, [currentPathFolder]);
+    if (categoryKey) {
+      setCategoryKey(null);
+      return;
+    }
+    goBackToHub();
+  }, [categoryKey, levelKey, goBackToHub]);
 
   useFocusEffect(
     useCallback(() => {
       const onBack = () => {
-        if (currentFolderId) {
-          goFolderParent();
+        if (levelKey) {
+          setLevelKey(null);
+          return true;
+        }
+        if (categoryKey) {
+          setCategoryKey(null);
           return true;
         }
         return false;
       };
       const sub = BackHandler.addEventListener('hardwareBackPress', onBack);
       return () => sub.remove();
-    }, [currentFolderId, goFolderParent]),
+    }, [categoryKey, levelKey]),
   );
 
   const renderContentCard = (row: AdminLearningPathRow) => {
@@ -199,11 +159,11 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
     );
   };
 
-  const renderFolderCard = (grp: FolderGroup) => (
+  const renderBrowseCard = (card: BrowseCard, onPress: () => void) => (
     <Pressable
-      key={grp.key}
+      key={card.key}
       style={[styles.folderCard, { backgroundColor: c.surface, borderColor: c.border }]}
-      onPress={() => setCurrentFolderId(grp.folderId)}
+      onPress={onPress}
     >
       <LinearGradient
         colors={['#047857', '#059669']}
@@ -214,16 +174,16 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
         <Ionicons name="folder-open-outline" size={22} color="#fff" />
       </LinearGradient>
       <View style={styles.rowBody}>
-        <Text style={[styles.folderTitle, { color: c.text }]}>{grp.label}</Text>
-        <Text style={[styles.rowSub, { color: c.textMuted }]}>{grp.subtitle}</Text>
+        <Text style={[styles.folderTitle, { color: c.text }]}>{card.label}</Text>
+        <Text style={[styles.rowSub, { color: c.textMuted }]}>{card.subtitle}</Text>
       </View>
       <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
     </Pressable>
   );
 
-  const renderHeader = (backLabel: string, onBack: () => void, title: string, subtitle: string) => (
+  const renderHeader = (backLabel: string, title: string, subtitle: string) => (
     <>
-      <Pressable style={styles.backRow} onPress={onBack} accessibilityRole="button">
+      <Pressable style={styles.backRow} onPress={goBack} accessibilityRole="button">
         <Ionicons name="chevron-back" size={22} color={c.accent} />
         <Text style={[styles.backText, { color: c.accent }]}>{backLabel}</Text>
       </Pressable>
@@ -235,7 +195,16 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
     </>
   );
 
-  if (loading && !rows.length && !productFolders.length) {
+  const previewModal = (
+    <LearningPathPreviewModal
+      preview={preview}
+      loading={previewLoading}
+      landscapePending={landscapePending}
+      onClose={closePreview}
+    />
+  );
+
+  if (loading && !rows.length) {
     return (
       <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
         <LoadingView label="Loading videos…" />
@@ -243,90 +212,87 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
     );
   }
 
-  if (usesFolders && currentFolderId && currentPathFolder) {
-    const backLabel =
-      folderById(productFolders, folderParentId(currentPathFolder))?.name || 'Video Classes';
+  if (selectedCategory && selectedLevel) {
     return (
       <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
         {renderHeader(
-          backLabel,
-          goFolderParent,
-          currentPathFolder.name,
-          `${folderSubtitle(currentPathFolder._id, productFolders, folderItems.length)} · Abacus`,
+          selectedCategory.label,
+          selectedLevel.label,
+          `${countLabel(selectedLevel.items.length, 'video')} · ${selectedCategory.label}`,
         )}
         <FlatList
-          data={folderChildGroups}
-          keyExtractor={(item) => item.key}
+          data={selectedLevel.items}
+          keyExtractor={(item) => String(item._id)}
           contentContainerStyle={styles.list}
-          ListFooterComponent={
-            <>
-              {folderItems.map((item) => renderContentCard(item))}
-              {folderChildGroups.length === 0 && folderItems.length === 0 ? (
-                <Text style={[styles.empty, { color: c.textMuted, borderColor: c.border }]}>No content in this folder yet.</Text>
-              ) : null}
-            </>
+          ListEmptyComponent={
+            <Text style={[styles.empty, { color: c.textMuted, borderColor: c.border }]}>
+              No videos in this level yet.
+            </Text>
           }
-          renderItem={({ item }) => renderFolderCard(item)}
+          renderItem={({ item }) => renderContentCard(item)}
         />
-        <LearningPathPreviewModal
-          preview={preview}
-          loading={previewLoading}
-          landscapePending={landscapePending}
-          onClose={closePreview}
-        />
+        {previewModal}
       </SafeAreaView>
     );
   }
 
-  if (usesFolders) {
+  if (selectedCategory) {
+    const cards: BrowseCard[] = selectedCategory.levels.map((level) => ({
+      key: level.key,
+      label: level.label,
+      subtitle: countLabel(level.items.length, 'video'),
+    }));
     return (
       <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
         {renderHeader(
-          'Back to Abacus',
-          goBackToHub,
-          'Video Classes',
-          `${folderChildGroups.length} folder${folderChildGroups.length === 1 ? '' : 's'} · ${folderAssignedCount} item${folderAssignedCount === 1 ? '' : 's'}`,
+          'Categories',
+          selectedCategory.label,
+          `${countLabel(selectedCategory.levels.length, 'level')} · ${countLabel(selectedCategory.videoCount, 'video')}`,
         )}
         <FlatList
-          data={folderChildGroups}
+          data={cards}
           keyExtractor={(item) => item.key}
           contentContainerStyle={styles.list}
-          ListEmptyComponent={
-            <Text style={[styles.empty, { color: c.textMuted, borderColor: c.border }]}>No topic folders for Abacus yet.</Text>
-          }
-          renderItem={({ item }) => renderFolderCard(item)}
+          renderItem={({ item }) => renderBrowseCard(item, () => setLevelKey(item.key))}
         />
-        <LearningPathPreviewModal
-          preview={preview}
-          loading={previewLoading}
-          landscapePending={landscapePending}
-          onClose={closePreview}
-        />
+        {previewModal}
       </SafeAreaView>
     );
   }
+
+  const categoryCards: BrowseCard[] = groups.map((group) => ({
+    key: group.key,
+    label: group.label,
+    subtitle: `${countLabel(group.levels.length, 'level')} · ${countLabel(group.videoCount, 'video')}`,
+  }));
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
       {renderHeader(
         'Back to Abacus',
-        goBackToHub,
         'Video Classes',
-        'Lesson videos and learning materials for your level.',
+        groups.length
+          ? `${countLabel(groups.length, 'category')} · ${countLabel(rows.length, 'video')}`
+          : 'Practice category, then level.',
       )}
-      {loading ? (
-        <LoadingView label="Loading videos…" />
-      ) : !flatItems.length ? (
-        <Text style={[styles.empty, { color: c.textMuted, borderColor: c.border }]}>No videos or lessons for Abacus yet.</Text>
+      {categoryCards.length === 0 ? (
+        <Text style={[styles.empty, { color: c.textMuted, borderColor: c.border }]}>
+          No videos for Abacus yet.
+        </Text>
       ) : (
         <FlatList
-          data={flatItems}
-          keyExtractor={(item) => String(item._id)}
+          data={categoryCards}
+          keyExtractor={(item) => item.key}
           contentContainerStyle={styles.list}
-          renderItem={({ item }) => renderContentCard(item)}
+          renderItem={({ item }) =>
+            renderBrowseCard(item, () => {
+              setCategoryKey(item.key);
+              setLevelKey(null);
+            })
+          }
         />
       )}
-      <LearningPathPreviewModal preview={preview} loading={previewLoading} landscapePending={landscapePending} onClose={closePreview} />
+      {previewModal}
     </SafeAreaView>
   );
 }
@@ -363,6 +329,7 @@ const styles = StyleSheet.create({
   lead: { fontSize: 14, marginTop: 8, lineHeight: 20 },
   empty: {
     marginTop: spacing.md,
+    marginHorizontal: spacing.md,
     padding: spacing.lg,
     borderRadius: radius.lg,
     borderWidth: 1,
@@ -406,10 +373,4 @@ const styles = StyleSheet.create({
   rowBody: { flex: 1, minWidth: 0 },
   rowTitle: { fontSize: 16, fontWeight: '700' },
   rowSub: { fontSize: 12, marginTop: 4 },
-  unassignedBlock: { marginTop: spacing.lg },
-  unassignedTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    marginBottom: spacing.sm,
-  },
 });

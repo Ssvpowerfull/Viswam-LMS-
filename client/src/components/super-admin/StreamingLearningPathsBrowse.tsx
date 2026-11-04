@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   BookOpen,
   ChevronLeft,
@@ -63,7 +63,7 @@ import {
 /** Centered loader for My Programs / product browse screens. */
 export function ProgramsBrowseLoading({ label = "Loading…" }: { label?: string }) {
   return (
-    <div className="flex min-h-[min(70dvh,520px)] flex-1 flex-col items-center justify-center gap-3 py-16">
+    <div className="streaming-browse-loading flex min-h-[min(70dvh,520px)] flex-1 flex-col items-center justify-center gap-3 py-16">
       <Loader2
         className="h-9 w-9 animate-spin"
         style={{ color: "var(--m-accent)" }}
@@ -292,6 +292,44 @@ function ProductBrowseCard({
         <ChevronRight className="h-5 w-5" />
       </span>
     </button>
+  );
+}
+
+/** Classes stay in the left pane and videos stay in the right pane on the desktop app. */
+function ClassVideoLayout({
+  sideBySide,
+  classLabel,
+  classes,
+  videos,
+  empty,
+}: {
+  sideBySide: boolean;
+  classLabel: string;
+  classes: ReactNode;
+  videos: ReactNode | null;
+  empty?: ReactNode;
+}) {
+  if (sideBySide && videos) {
+    return (
+      <div className="streaming-browse-split">
+        <section className="streaming-browse-pane">
+          <p className="streaming-pane-label">{classLabel}</p>
+          {classes}
+        </section>
+        <section className="streaming-browse-pane">
+          <p className="streaming-pane-label">Videos</p>
+          {videos}
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {classes}
+      {videos ? <div className={classes ? "mt-4" : undefined}>{videos}</div> : null}
+      {!classes && !videos ? empty : null}
+    </>
   );
 }
 
@@ -779,15 +817,28 @@ export function StreamingLearningPathsBrowse({
     const backLabel =
       folderById(productPathFolders, folderParentId(currentPathFolder))?.name ||
       selectedProduct.label;
+    const folderVideos = folderItems.length > 0 ? <ItemList rows={folderItems} onOpen={onOpen} /> : null;
+    const folderClasses =
+      filteredFolderGroups.length > 0 ? (
+        <GroupList
+          groups={filteredFolderGroups}
+          emptyMessage="No subfolders here."
+          onSelect={openPathFolder}
+          icon="folder"
+          mobileLayout={mobileLayout}
+          productCode={selectedProduct.code}
+          productLabel={selectedProduct.label}
+        />
+      ) : null;
     return (
-      <div className={shellClass}>
-        <button type="button" className="streaming-back mb-4" onClick={goFolderParent}>
+      <div className={cn(shellClass, "streaming-detail-screen")}>
+        <button type="button" className="streaming-back mb-4 shrink-0" onClick={goFolderParent}>
           <ChevronLeft className="h-4 w-4" />
           {backLabel}
         </button>
-        <div className="mb-4 space-y-1">
-          <h2 className="streaming-page-title">{currentPathFolder.name}</h2>
-          <p className="streaming-page-sub">
+        <div className="mb-4 shrink-0 space-y-1">
+          <h2 className="streaming-page-title streaming-detail-heading">{currentPathFolder.name}</h2>
+          <p className="streaming-page-sub streaming-detail-heading">
             {folderSubtitle(
               currentPathFolder._id,
               productPathFolders,
@@ -797,41 +848,48 @@ export function StreamingLearningPathsBrowse({
           </p>
         </div>
         {showSearch ? renderSearch("Search folders…") : null}
-        {pathFoldersLoading && filteredFolderGroups.length === 0 && folderItems.length === 0 ? (
-          <ProgramsBrowseLoading label="Loading folders…" />
-        ) : filteredFolderGroups.length > 0 ? (
-          <GroupList
-            groups={filteredFolderGroups}
-            emptyMessage="No subfolders here."
-            onSelect={openPathFolder}
-            icon="folder"
-            mobileLayout={mobileLayout}
-            productCode={selectedProduct.code}
-            productLabel={selectedProduct.label}
-          />
-        ) : null}
-        {folderItems.length > 0 ? (
-          <div className={filteredFolderGroups.length > 0 ? "mt-4" : undefined}>
-            <ItemList rows={folderItems} onOpen={onOpen} />
-          </div>
-        ) : !pathFoldersLoading && filteredFolderGroups.length === 0 ? (
-          <p className="streaming-empty">No content in this folder yet.</p>
-        ) : null}
+        <div className="streaming-browse-body">
+          {pathFoldersLoading && !folderClasses && !folderVideos ? (
+            <ProgramsBrowseLoading label="Loading folders…" />
+          ) : (
+            <ClassVideoLayout
+              sideBySide={Boolean(mobileLayout && folderClasses && folderVideos)}
+              classLabel="Folders"
+              classes={folderClasses}
+              videos={folderVideos}
+              empty={<p className="streaming-empty">No content in this folder yet.</p>}
+            />
+          )}
+        </div>
       </div>
     );
   }
 
   // Path folders: product → root folders
   if (selectedProduct && selectedUsesFolderTree && !currentFolderId) {
+    const rootVideos = pathsOnlyBrowse ? selectedProduct.items : unassignedProductItems;
+    const classList =
+      filteredFolderGroups.length > 0 ? (
+        <GroupList
+          groups={filteredFolderGroups}
+          emptyMessage="No folders for this program yet."
+          onSelect={openPathFolder}
+          icon="class"
+          mobileLayout={mobileLayout}
+          productCode={selectedProduct.code}
+          productLabel={selectedProduct.label}
+        />
+      ) : null;
+    const videoList = rootVideos.length > 0 ? <ItemList rows={rootVideos} onOpen={onOpen} /> : null;
     return (
-      <div className={shellClass}>
-        <button type="button" className="streaming-back mb-4" onClick={goProducts}>
+      <div className={cn(shellClass, "streaming-detail-screen")}>
+        <button type="button" className="streaming-back mb-4 shrink-0" onClick={goProducts}>
           <ChevronLeft className="h-4 w-4" />
           {mobileLayout ? productsPanelTitle : "Programs"}
         </button>
-        <div className="mb-4 space-y-1">
-          <h2 className="streaming-page-title">{selectedProduct.label}</h2>
-          <p className="streaming-page-sub">
+        <div className="mb-4 shrink-0 space-y-1">
+          <h2 className="streaming-page-title streaming-detail-heading">{selectedProduct.label}</h2>
+          <p className="streaming-page-sub streaming-detail-heading">
             {productBrowseStatsSubtitle(
               folderChildGroups.length,
               selectedProduct.itemCount ?? selectedProduct.items.length,
@@ -839,29 +897,23 @@ export function StreamingLearningPathsBrowse({
           </p>
         </div>
         {showSearch ? renderSearch("Search folders…") : null}
-        {pathFoldersLoading && filteredFolderGroups.length === 0 && selectedProduct.items.length === 0 ? (
-          <ProgramsBrowseLoading label="Loading folders…" />
-        ) : filteredFolderGroups.length === 0 ? (
-          <p className="streaming-empty">
-            {q ? "No folders match your search." : "No folders for this program yet."}
-          </p>
-        ) : (
-          <GroupList
-            groups={filteredFolderGroups}
-            emptyMessage="No folders for this program yet."
-            onSelect={openPathFolder}
-            icon="folder"
-            mobileLayout={mobileLayout}
-            productCode={selectedProduct.code}
-            productLabel={selectedProduct.label}
-          />
-        )}
-        {unassignedProductItems.length > 0 && !pathsOnlyBrowse ? (
-          <div className="mt-6 space-y-2">
-            <p className="streaming-page-sub font-semibold">Other content</p>
-            <ItemList rows={unassignedProductItems} onOpen={onOpen} />
-          </div>
-        ) : null}
+        <div className="streaming-browse-body">
+          {pathFoldersLoading && !classList && !videoList ? (
+            <ProgramsBrowseLoading label="Loading folders…" />
+          ) : (
+            <ClassVideoLayout
+              sideBySide={Boolean(mobileLayout && classList && videoList)}
+              classLabel="Classes"
+              classes={classList}
+              videos={videoList}
+              empty={
+                <p className="streaming-empty">
+                  {q ? "No folders match your search." : "No folders for this program yet."}
+                </p>
+              }
+            />
+          )}
+        </div>
       </div>
     );
   }

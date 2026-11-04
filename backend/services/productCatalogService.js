@@ -401,15 +401,26 @@ export async function provisionProductCurriculum(productCode, options = {}) {
   };
 }
 
+/** Subject name for one Abacus category + level. Legacy rows omit category (`SJ1_1`). */
+export function abacusStoredSubjectName(level, classNum, category = '') {
+  const lvl = String(level || '').trim();
+  const cn = normalizeClassSlotKey(classNum);
+  const cat = String(category || '').trim();
+  if (cat) return `${cat} · ${lvl}_${cn}`;
+  return `${lvl}_${cn}`;
+}
+
 /** Resolve (and provision if needed) Abacus OTT level subject id, e.g. SJ1 → SJ1_1. */
 export async function ensureAbacusOttSubjectId(
   productCode,
   level,
   classNum = '1',
+  category = '',
 ) {
   const code = normalizeProductCode(productCode);
   if (!code) throw new Error('Product code is required');
   const lvl = String(level || '').trim();
+  const cat = String(category || '').trim();
   if (!lvl) throw new Error('Abacus level is required');
 
   const product = await Product.findOne({ code, isActive: { $ne: false } });
@@ -419,7 +430,7 @@ export async function ensureAbacusOttSubjectId(
   }
 
   const cn = normalizeClassSlotKey(classNum);
-  const stored = `${lvl}_${cn}`;
+  const stored = abacusStoredSubjectName(lvl, cn, cat);
   const legacyBoard = productCodeToLegacyBoard(code);
 
   const existsClass = await CatalogClass.findOne({ productCode: code, classNumber: cn });
@@ -441,7 +452,9 @@ export async function ensureAbacusOttSubjectId(
     name: stored,
   });
 
-  if (!row) {
+  // A category keeps its own subject. Falling back to the shared level subject
+  // would merge videos from every category that uses the same level name.
+  if (!row && !cat) {
     const candidates = await Subject.find({
       productCode: code,
       classNumber: cn,

@@ -21,6 +21,8 @@ export type LearningPathContentRow = {
   module?: string;
   topic?: string;
   pathTopicFolderId?: string;
+  abacusCategory?: string;
+  abacusLevel?: string;
   subject?: { _id?: string; name?: string; classNumber?: string; productCode?: string } | string;
 };
 

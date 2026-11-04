@@ -419,7 +419,7 @@ export function LearningPathItemActionsDialog({
           className={
             showDocumentPreview
               ? FULLSCREEN_DOCUMENT_DIALOG
-              : "max-w-md gap-0 overflow-hidden p-0"
+              : "media-preview-light max-w-md gap-0 overflow-hidden p-0"
           }
         >
           {showDocumentPreview ? (

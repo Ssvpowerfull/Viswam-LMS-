@@ -93,8 +93,8 @@ export function buildOmrResultsCsv(
         row.rankSchool ?? '',
         // Ranks come from the full population, never from a filtered row index.
         row.state || '',
-        row.rankState ?? '',
-        row.rankNational ?? '',
+        row.stateRankReleased === false && row.rankState == null ? 'Not released' : (row.rankState ?? ''),
+        row.nationalRankReleased === false && row.rankNational == null ? 'Not released' : (row.rankNational ?? ''),
         row.status || '',
       ]),
     );
@@ -179,8 +179,8 @@ export function buildOmrLeaderboardCsv(leaderboard: OmrLeaderboard): string {
           excelSafeScoreFraction(entry.marksObtained ?? 0, entry.totalMarks ?? 0),
           entry.percentage ?? '',
           entry.state || '',
-          entry.rankState ?? '',
-          entry.rankNational ?? '',
+          entry.stateRankReleased === false && entry.rankState == null ? 'Not released' : (entry.rankState ?? ''),
+          entry.nationalRankReleased === false && entry.rankNational == null ? 'Not released' : (entry.rankNational ?? ''),
         ]),
       );
     }

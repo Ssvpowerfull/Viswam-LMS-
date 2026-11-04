@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -48,6 +48,9 @@ import { EduOTTVideoPlayerDialog } from "@/components/eduott/EduOTTVideoPlayerDi
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
 import { useOttCatalogPreview } from "@/hooks/useOttCatalogPreview";
 import { fetchProducts, productLabel, isLevelBasedProduct, productStructureSlotLabel, type Product } from "@/lib/products";
+import { isAbacusProductRef } from "@/lib/abacus-product";
+import { fetchAbacusCatalog, sanitizeAbacusCatalog, type AbacusCategory } from "@/lib/abacus-api";
+import { abacusVideoSlotLabel, groupAbacusVideos, resolveAbacusVideoSlot } from "@/lib/abacus-video-groups";
 import {
   catalogItemMatchesSubjectFilter,
   classFilterValuesMatch,
@@ -111,6 +114,8 @@ type OttRow = {
   createdAt?: string;
   publishSchedule?: OttPublishSchedule;
   publishState?: OttPublishState;
+  abacusCategory?: string;
+  abacusLevel?: string;
 };
 
 type OttRestrictions = OttRestrictionsPayload;
@@ -135,6 +140,9 @@ export default function SuperAdminOttStudio() {
   const [saving, setSaving] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [catalogClassFilter, setCatalogClassFilter] = useState("all");
+  const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
+  const [abacusCategoryFilter, setAbacusCategoryFilter] = useState("all");
+  const [abacusLevelFilter, setAbacusLevelFilter] = useState("all");
   const [catalogProductFilter, setCatalogProductFilter] = useState("all");
   const [catalogSubjectFilter, setCatalogSubjectFilter] = useState("all");
   const [catalogSearch, setCatalogSearch] = useState("");
@@ -328,6 +336,10 @@ export default function SuperAdminOttStudio() {
     setLoading(true);
     const p = await fetchProducts();
     setProducts(p);
+    const catalogRows = await fetchAbacusCatalog()
+      .then((items) => sanitizeAbacusCatalog(items))
+      .catch(() => [] as AbacusCategory[]);
+    setAbacusCatalog(catalogRows);
     await loadVideosAndSchools();
     setLoading(false);
   };
@@ -369,20 +381,40 @@ export default function SuperAdminOttStudio() {
     });
   }, [schoolId]);
 
+  const viewingAbacusCatalog = useMemo(() => {
+    if (catalogProductFilter === "all") return false;
+    const product = products.find((p) => p.code === catalogProductFilter);
+    return isAbacusProductRef(product?.code, product?.name);
+  }, [catalogProductFilter, products]);
+
   const filteredVideos = useMemo(() => {
     const term = catalogSearch.trim().toLowerCase();
     const filtered = videos.filter((v) => {
-      if (
+      if (catalogProductFilter !== "all") {
+        const code = String(v.productCode || "").trim();
+        if (code !== catalogProductFilter) return false;
+      }
+      if (viewingAbacusCatalog) {
+        const slot = resolveAbacusVideoSlot(v, abacusCatalog);
+        if (
+          abacusCategoryFilter !== "all" &&
+          slot.category.toLowerCase() !== abacusCategoryFilter.toLowerCase()
+        ) {
+          return false;
+        }
+        if (
+          abacusLevelFilter !== "all" &&
+          slot.level.toLowerCase() !== abacusLevelFilter.toLowerCase()
+        ) {
+          return false;
+        }
+      } else if (
         catalogClassFilter !== "all" &&
         !classFilterValuesMatch(String(v.classNumber || ""), catalogClassFilter)
       ) {
         return false;
       }
-      if (catalogProductFilter !== "all") {
-        const code = String(v.productCode || "").trim();
-        if (code !== catalogProductFilter) return false;
-      }
-      if (catalogSubjectFilter !== "all") {
+      if (!viewingAbacusCatalog && catalogSubjectFilter !== "all") {
         if (!catalogItemMatchesSubjectFilter(v, catalogSubjectFilter)) {
           return false;
         }
@@ -402,8 +434,22 @@ export default function SuperAdminOttStudio() {
       }
       return true;
     });
-    return sortByCatalogOrder(filtered);
-  }, [videos, catalogClassFilter, catalogProductFilter, catalogSubjectFilter, catalogSearch]);
+    const ordered = sortByCatalogOrder(filtered);
+    if (!viewingAbacusCatalog) return ordered;
+    return groupAbacusVideos(ordered, abacusCatalog).flatMap((group) =>
+      group.levels.flatMap((level) => level.items),
+    );
+  }, [
+    videos,
+    catalogClassFilter,
+    catalogProductFilter,
+    catalogSubjectFilter,
+    catalogSearch,
+    viewingAbacusCatalog,
+    abacusCatalog,
+    abacusCategoryFilter,
+    abacusLevelFilter,
+  ]);
 
   const catalogFilterProduct = useMemo(() => {
     if (catalogProductFilter === "all") return null;
@@ -439,6 +485,37 @@ export default function SuperAdminOttStudio() {
   useEffect(() => {
     setCatalogSubjectFilter("all");
   }, [catalogClassFilter, catalogProductFilter]);
+
+  useEffect(() => {
+    setAbacusCategoryFilter("all");
+    setAbacusLevelFilter("all");
+  }, [catalogProductFilter]);
+
+  useEffect(() => {
+    setAbacusLevelFilter("all");
+  }, [abacusCategoryFilter]);
+
+  const abacusCategoryOptions = useMemo(() => {
+    if (!viewingAbacusCatalog) return [];
+    return groupAbacusVideos(
+      videos.filter((v) => String(v.productCode || "") === catalogProductFilter),
+      abacusCatalog,
+    ).map((group) => group.label);
+  }, [viewingAbacusCatalog, videos, catalogProductFilter, abacusCatalog]);
+
+  const abacusLevelOptions = useMemo(() => {
+    if (!viewingAbacusCatalog) return [];
+    const groups = groupAbacusVideos(
+      videos.filter((v) => String(v.productCode || "") === catalogProductFilter),
+      abacusCatalog,
+    );
+    const source =
+      abacusCategoryFilter === "all"
+        ? groups
+        : groups.filter((group) => group.label.toLowerCase() === abacusCategoryFilter.toLowerCase());
+    const labels = source.flatMap((group) => group.levels.map((level) => level.label));
+    return [...new Set(labels)];
+  }, [viewingAbacusCatalog, videos, catalogProductFilter, abacusCatalog, abacusCategoryFilter]);
 
   const catalogProductOptions = useMemo(() => {
     const codes = new Set<string>();
@@ -611,6 +688,8 @@ export default function SuperAdminOttStudio() {
         productCode: contentTarget.productCode,
         subjectId: contentTarget.subjectId,
         classNumber: contentTarget.classNumber,
+        abacusCategory: contentTarget.abacusCategory || "",
+        abacusLevel: contentTarget.abacusLevel || "",
         chapter: form.chapter.trim(),
         title: form.title,
         fileUrl,
@@ -1246,6 +1325,21 @@ export default function SuperAdminOttStudio() {
                   <LayoutList className="h-4 w-4" />
                 </Button>
               </div>
+              {viewingAbacusCatalog ? (
+                <Select value={abacusCategoryFilter} onValueChange={setAbacusCategoryFilter}>
+                  <SelectTrigger className="w-[160px] h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All categories</SelectItem>
+                    {abacusCategoryOptions.map((name) => (
+                      <SelectItem key={name} value={name}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
               <Select value={catalogClassFilter} onValueChange={setCatalogClassFilter}>
                 <SelectTrigger className="w-[130px] h-9">
                   <SelectValue />
@@ -1261,6 +1355,7 @@ export default function SuperAdminOttStudio() {
                   ))}
                 </SelectContent>
               </Select>
+              )}
               <Select value={catalogProductFilter} onValueChange={setCatalogProductFilter}>
                 <SelectTrigger className="w-[160px] h-9">
                   <SelectValue placeholder="Product" />
@@ -1274,6 +1369,21 @@ export default function SuperAdminOttStudio() {
                   ))}
                 </SelectContent>
               </Select>
+              {viewingAbacusCatalog ? (
+                <Select value={abacusLevelFilter} onValueChange={setAbacusLevelFilter}>
+                  <SelectTrigger className="w-[140px] h-9">
+                    <SelectValue placeholder="Level" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All levels</SelectItem>
+                    {abacusLevelOptions.map((name) => (
+                      <SelectItem key={name} value={name}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
               <Select value={catalogSubjectFilter} onValueChange={setCatalogSubjectFilter}>
                 <SelectTrigger className="w-[140px] h-9">
                   <SelectValue placeholder="Subject" />
@@ -1287,6 +1397,7 @@ export default function SuperAdminOttStudio() {
                   ))}
                 </SelectContent>
               </Select>
+              )}
             </div>
           )}
         </CardHeader>
@@ -1299,11 +1410,37 @@ export default function SuperAdminOttStudio() {
             <p className="text-sm text-slate-500 text-center py-6">No videos match these filters.</p>
           ) : catalogView === "grid" ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {filteredVideos.map((v, index) => (
+              {filteredVideos.map((v, index) => {
+                const section = viewingAbacusCatalog
+                  ? resolveAbacusVideoSlot(v, abacusCatalog)
+                  : null;
+                const previous =
+                  index > 0 && viewingAbacusCatalog
+                    ? resolveAbacusVideoSlot(filteredVideos[index - 1], abacusCatalog)
+                    : null;
+                const showCategory = Boolean(section && (!previous || previous.category !== section.category));
+                const showLevel = Boolean(
+                  section &&
+                    (!previous || previous.category !== section.category || previous.level !== section.level),
+                );
+                return (
+                <Fragment key={v._id}>
+                  {showCategory && section ? (
+                    <h3 className="col-span-full pt-2 text-sm font-bold uppercase tracking-wide text-[var(--brand-navy)]">
+                      {section.category}
+                    </h3>
+                  ) : null}
+                  {showLevel && section ? (
+                    <h4 className="col-span-full text-sm font-semibold text-emerald-800">{section.level}</h4>
+                  ) : null}
                 <OttCatalogCard
-                  key={v._id}
                   row={v}
                   products={products}
+                  placeLabel={
+                    isAbacusProductRef(v.productCode)
+                      ? abacusVideoSlotLabel(v, abacusCatalog)
+                      : undefined
+                  }
                   order={
                     typeof v.catalogOrder === "number" && v.catalogOrder > 0
                       ? v.catalogOrder
@@ -1329,11 +1466,35 @@ export default function SuperAdminOttStudio() {
                     loadVideosAndSchools();
                   }}
                 />
-              ))}
+                </Fragment>
+                );
+              })}
             </div>
           ) : (
             <ul className="space-y-3">
-              {filteredVideos.map((v) => (
+              {filteredVideos.map((v, index) => {
+                const section = viewingAbacusCatalog
+                  ? resolveAbacusVideoSlot(v, abacusCatalog)
+                  : null;
+                const previous =
+                  index > 0 && viewingAbacusCatalog
+                    ? resolveAbacusVideoSlot(filteredVideos[index - 1], abacusCatalog)
+                    : null;
+                const showCategory = Boolean(section && (!previous || previous.category !== section.category));
+                const showLevel = Boolean(
+                  section &&
+                    (!previous || previous.category !== section.category || previous.level !== section.level),
+                );
+                return (
+                <Fragment key={v._id}>
+                  {showCategory && section ? (
+                    <li className="pt-2 text-sm font-bold uppercase tracking-wide text-[var(--brand-navy)] list-none">
+                      {section.category}
+                    </li>
+                  ) : null}
+                  {showLevel && section ? (
+                    <li className="text-sm font-semibold text-emerald-800 list-none">{section.level}</li>
+                  ) : null}
                 <li
                   key={v._id}
                   className={cn(
@@ -1452,19 +1613,23 @@ export default function SuperAdminOttStudio() {
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <Badge className="bg-[var(--brand-navy)] text-white">
-                          {slotLabelForProduct(v.productCode, v.classNumber)}
+                          {isAbacusProductRef(v.productCode)
+                            ? abacusVideoSlotLabel(v, abacusCatalog)
+                            : slotLabelForProduct(v.productCode, v.classNumber)}
                         </Badge>
                         {v.publishSchedule && v.publishSchedule.mode !== "immediate" ? (
                           <Badge variant="outline" className="text-xs max-w-full truncate">
                             {formatWeeklyScheduleSummary(v.publishSchedule)}
                           </Badge>
                         ) : null}
+                        {isAbacusProductRef(v.productCode) ? null : (
                         <Badge
                           variant="outline"
                           className="border-[var(--brand-emerald)] text-[var(--brand-emerald)]"
                         >
                           {extractPlainSubjectName(v.subject?.name || "—")}
                         </Badge>
+                        )}
                         <Badge variant="secondary">{v.maxStreamQuality || "720p"}</Badge>
                         <Badge
                           className={cn(
@@ -1481,7 +1646,9 @@ export default function SuperAdminOttStudio() {
                     </div>
                   </div>
                 </li>
-              ))}
+                </Fragment>
+                );
+              })}
             </ul>
           )}
         </CardContent>
@@ -1594,6 +1761,7 @@ function OttCatalogCard({
   row,
   order,
   products,
+  placeLabel,
   onWatch,
   onEdit,
   onDelete,
@@ -1601,6 +1769,7 @@ function OttCatalogCard({
   row: OttRow;
   order: number;
   products: Product[];
+  placeLabel?: string;
   onWatch: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -1608,10 +1777,12 @@ function OttCatalogCard({
   const bytes = Number(row.size ?? row.fileSizeBytes) || 0;
   const sizeLabel = formatFileSize(bytes);
   const hasSize = bytes > 0;
-  const slotLabel = productStructureSlotLabel(
-    products.find((p) => p.code === row.productCode),
-    row.classNumber,
-  );
+  const slotLabel =
+    placeLabel ||
+    productStructureSlotLabel(
+      products.find((p) => p.code === row.productCode),
+      row.classNumber,
+    );
   return (
     <article className="group overflow-hidden rounded-2xl border border-[var(--ott-cinema-border)] bg-[var(--ott-cinema-surface)] shadow-sm transition-all hover:-translate-y-0.5 hover:border-[var(--brand-gold)]/40 hover:shadow-xl">
       <button
@@ -1680,9 +1851,11 @@ function OttCatalogCard({
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5">
+          {placeLabel ? null : (
           <Badge variant="outline" className="border-emerald-200 text-[var(--brand-emerald)]">
             {extractPlainSubjectName(row.subject?.name || "Product")}
           </Badge>
+          )}
           <Badge variant="secondary">{row.maxStreamQuality || "720p"}</Badge>
         </div>
         <p className="text-[11px] text-slate-500 flex items-center gap-1">

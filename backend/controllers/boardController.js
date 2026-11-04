@@ -1146,6 +1146,10 @@ export const uploadContent = async (req, res) => {
     if (req.body.productCode && String(req.body.productCode).trim()) {
       contentData.productCode = String(req.body.productCode).trim().toUpperCase();
     }
+    const abacusCategory = String(req.body.abacusCategory || '').trim().slice(0, 120);
+    const abacusLevel = String(req.body.abacusLevel || '').trim().slice(0, 80);
+    if (abacusCategory) contentData.abacusCategory = abacusCategory;
+    if (abacusLevel) contentData.abacusLevel = abacusLevel;
 
     const superId = req.user?.userId || req.user?.id;
     if (req.user?.role === 'super-admin' && superId && String(superId) !== 'super-admin-001') {

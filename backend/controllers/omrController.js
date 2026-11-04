@@ -7,6 +7,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
 import OmrAssessment from '../models/OmrAssessment.js';
+import OmrRankRelease from '../models/OmrRankRelease.js';
 import OmrSheetResult from '../models/OmrSheetResult.js';
 import OmrScanJob from '../models/OmrScanJob.js';
 import User from '../models/User.js';
@@ -215,7 +216,7 @@ async function schoolLeaderboardPayload(req, assessment, sheets, schoolAdminId) 
     return { topper: stamp(local.topper), entries: local.entries.map(stamp) };
   };
   const stamped = stampLeaderboardSchoolNames(board, scoped, schoolNames, fallbackName);
-  return {
+  const payload = {
     assessment: serializeAssessment(assessment, req),
     schoolName: fallbackName,
     overall: stampRanks(stamped.overall, nationalBoard.overall),
@@ -223,20 +224,28 @@ async function schoolLeaderboardPayload(req, assessment, sheets, schoolAdminId) 
     schools: rankOmrSchools(nationalBoard.overall.entries.map(e => ({ ...e, ...metadata.get(e.sheetId) })))
       .map(({ topper, ...school }) => school),
   };
+  const release = await OmrRankRelease.findOne({ key: testReportGroupKey(assessment) }).lean();
+  return applyLeaderboardRelease(payload, release);
 }
 
-async function serializeSheetsWithSchool(rows, req, assessment, assessmentsById = null) {
+async function serializeSheetsWithSchool(rows, req, assessment, assessmentsById = null, { forSchools = false } = {}) {
   await hydrateOmrStudentNames(rows);
   const schoolNames = await resolveSchoolNames(rows);
-  const rankings = await assessmentRankMap(assessmentsById || new Map([[String(assessment._id), assessment]]));
+  const catalog = assessmentsById || new Map([[String(assessment._id), assessment]]);
+  const rankings = await assessmentRankMap(catalog);
+  const releases = forSchools
+    ? await releasesForKeys([...catalog.values()].map((row) => testReportGroupKey(row)))
+    : new Map();
   return rows.map((r) => {
     const rowAssessment =
       (assessmentsById && assessmentsById.get(String(r.assessmentId))) || assessment;
-    return {
+    const base = {
       ...serializeSheet(r, req, rowAssessment),
       ...rankings.get(String(r._id)),
       schoolName: schoolNames.get(String(r.schoolAdminId)) || null,
     };
+    if (!forSchools) return base;
+    return applySchoolRankRelease(base, releases.get(testReportGroupKey(rowAssessment)));
   });
 }
 
@@ -1344,6 +1353,72 @@ export async function importTeacherOmrRoster(req, res) {
   }
 }
 
+/** Same identity as a test-report card: Test Name + Program + Class + Stream. */
+function testReportGroupKey(assessment) {
+  const bubbleTestName = String(assessment?.testName || '').trim();
+  if (!bubbleTestName) return `paper::${String(assessment?._id || '')}`;
+  const program = String(assessment.program || '').trim();
+  const classNumber = String(assessment.classNumber || '').trim();
+  const stream = String(assessment.stream || '').trim().toUpperCase();
+  return `${bubbleTestName}::${program}::${classNumber}::${stream}`;
+}
+
+function rankReleaseFlags(release) {
+  return {
+    stateRankReleased: Boolean(release?.stateReleased),
+    nationalRankReleased: Boolean(release?.nationalReleased),
+  };
+}
+
+/** Schools keep school rank. State and national stay blank until released. */
+function applySchoolRankRelease(row, release) {
+  if (!row) return row;
+  const flags = rankReleaseFlags(release);
+  return {
+    ...row,
+    ...flags,
+    rankState: flags.stateRankReleased ? (row.rankState ?? null) : null,
+    rankNational: flags.nationalRankReleased ? (row.rankNational ?? null) : null,
+  };
+}
+
+function applyLeaderboardRelease(payload, release) {
+  const stampBlock = (block) => {
+    if (!block) return block;
+    return {
+      ...block,
+      topper: block.topper ? applySchoolRankRelease(block.topper, release) : null,
+      entries: (block.entries || []).map((entry) => applySchoolRankRelease(entry, release)),
+    };
+  };
+  return {
+    ...payload,
+    ...rankReleaseFlags(release),
+    overall: stampBlock(payload.overall),
+    bySubject: (payload.bySubject || []).map((section) => ({
+      ...stampBlock(section),
+      subject: section.subject,
+    })),
+    schools: (payload.schools || []).map((school) => applySchoolRankRelease(school, release)),
+  };
+}
+
+async function releasesForKeys(keys) {
+  const unique = [...new Set(keys.map((key) => String(key || '').trim()).filter(Boolean))];
+  if (!unique.length) return new Map();
+  const rows = await OmrRankRelease.find({ key: { $in: unique } }).lean();
+  return new Map(rows.map((row) => [row.key, row]));
+}
+
+function withRankRelease(group, release) {
+  return { ...group, ...rankReleaseFlags(release) };
+}
+
+async function serializeReportGroups(groups) {
+  const releases = await releasesForKeys(groups.map((group) => group.key));
+  return groups.map((group) => withRankRelease(serializeTestReportGroup(group), releases.get(group.key)));
+}
+
 /**
  * Groups OmrAssessments that belong to the same physical test
  * (Test Name + Program + Class + Stream) so subject papers for one stream
@@ -1363,7 +1438,7 @@ function groupAssessmentsForTestReport(assessments) {
     let key;
     let testName;
     if (bubbleTestName) {
-      key = `${bubbleTestName}::${program}::${classNumber}::${stream}`;
+      key = testReportGroupKey(a);
       testName = bubbleTestName;
     } else {
       const id = String(a._id);
@@ -1561,7 +1636,7 @@ export async function listTeacherOmrTestReports(req, res) {
   try {
     const { assessments } = await loadTeacherVisibleAssessments(req);
     const groups = groupAssessmentsForTestReport(assessments);
-    return res.json({ data: groups.map(serializeTestReportGroup) });
+    return res.json({ data: await serializeReportGroups(groups) });
   } catch (err) {
     console.error('listTeacherOmrTestReports', err);
     return res.status(500).json({ message: 'Failed to list test reports' });
@@ -1590,10 +1665,14 @@ export async function getTeacherOmrTestReport(req, res) {
 
     await hydrateOmrStudentNames(sheets);
     const schoolProfiles = await resolveSchoolProfiles(sheets);
+    const release = (await releasesForKeys([group.key])).get(group.key);
+    const rows = buildTestReportRows(group.assessments, sheets, schoolProfiles)
+      .filter(row => row.schoolAdminId === String(schoolAdminId))
+      .map((row) => applySchoolRankRelease(row, release));
     return res.json({
       data: {
-        ...serializeTestReportGroup(group),
-        rows: buildTestReportRows(group.assessments, sheets, schoolProfiles).filter(row => row.schoolAdminId === String(schoolAdminId)),
+        ...withRankRelease(serializeTestReportGroup(group), release),
+        rows,
       },
     });
   } catch (err) {
@@ -1606,7 +1685,7 @@ export async function listAdminOmrTestReports(req, res) {
   try {
     const { assessments } = await loadAdminVisibleAssessments(req);
     const groups = groupAssessmentsForTestReport(assessments);
-    return res.json({ data: groups.map(serializeTestReportGroup) });
+    return res.json({ data: await serializeReportGroups(groups) });
   } catch (err) {
     console.error('listAdminOmrTestReports', err);
     return res.status(500).json({ message: 'Failed to list test reports' });
@@ -1634,10 +1713,14 @@ export async function getAdminOmrTestReport(req, res) {
 
     await hydrateOmrStudentNames(sheets);
     const schoolProfiles = await resolveSchoolProfiles(sheets);
+    const release = (await releasesForKeys([group.key])).get(group.key);
+    const rows = buildTestReportRows(group.assessments, sheets, schoolProfiles)
+      .filter(row => row.schoolAdminId === String(schoolAdminId))
+      .map((row) => applySchoolRankRelease(row, release));
     return res.json({
       data: {
-        ...serializeTestReportGroup(group),
-        rows: buildTestReportRows(group.assessments, sheets, schoolProfiles).filter(row => row.schoolAdminId === String(schoolAdminId)),
+        ...withRankRelease(serializeTestReportGroup(group), release),
+        rows,
       },
     });
   } catch (err) {
@@ -1659,7 +1742,7 @@ export async function listOmrTestReports(req, res) {
   try {
     const assessments = await loadSuperAdminVisibleAssessments();
     const groups = groupAssessmentsForTestReport(assessments);
-    return res.json({ data: groups.map(serializeTestReportGroup) });
+    return res.json({ data: await serializeReportGroups(groups) });
   } catch (err) {
     console.error('listOmrTestReports', err);
     return res.status(500).json({ message: 'Failed to list test reports' });
@@ -1734,9 +1817,10 @@ export async function getOmrTestReport(req, res) {
     const schoolFilter = String(req.query.schoolAdminId || '').trim();
     const rows = schoolFilter ? allRows.filter((r) => r.schoolAdminId === schoolFilter) : allRows;
 
+    const release = (await releasesForKeys([groupMeta.key])).get(groupMeta.key);
     return res.json({
       data: {
-        ...serializeTestReportGroup({ ...groupMeta, assessments: papers }),
+        ...withRankRelease(serializeTestReportGroup({ ...groupMeta, assessments: papers }), release),
         schools,
         rows,
       },
@@ -1744,6 +1828,31 @@ export async function getOmrTestReport(req, res) {
   } catch (err) {
     console.error('getOmrTestReport', err);
     return res.status(500).json({ message: 'Failed to load test report' });
+  }
+}
+
+/** Super Admin releases State rank and National rank separately for one test. */
+export async function setOmrRankRelease(req, res) {
+  try {
+    const key = String(req.body?.key || '').trim();
+    const scope = String(req.body?.scope || '').trim();
+    if (!key) return res.status(400).json({ message: 'Test report key required' });
+    if (scope !== 'state' && scope !== 'national') {
+      return res.status(400).json({ message: 'scope must be state or national' });
+    }
+    const released = Boolean(req.body?.released);
+    const patch = scope === 'state'
+      ? { stateReleased: released, stateReleasedAt: released ? new Date() : null }
+      : { nationalReleased: released, nationalReleasedAt: released ? new Date() : null };
+    const doc = await OmrRankRelease.findOneAndUpdate(
+      { key },
+      { $set: { key, ...patch } },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    ).lean();
+    return res.json({ data: { key, ...rankReleaseFlags(doc) } });
+  } catch (err) {
+    console.error('setOmrRankRelease', err);
+    return res.status(500).json({ message: 'Failed to update rank release' });
   }
 }
 
@@ -1845,7 +1954,7 @@ export async function listAdminOmrResults(req, res) {
       section: req.query.section,
     });
     return res.json({
-      data: await serializeSheetsWithSchool(rows, req, assessment, assessmentsById),
+      data: await serializeSheetsWithSchool(rows, req, assessment, assessmentsById, { forSchools: true }),
     });
   } catch (err) {
     console.error('listAdminOmrResults', err);
@@ -2460,6 +2569,38 @@ export async function deleteOmrSheetResult(req, res) {
   }
 }
 
+/** Super Admin: delete many scanned sheets in one request. */
+export async function deleteOmrSheetResults(req, res) {
+  try {
+    const ids = [...new Set(
+      (Array.isArray(req.body?.sheetIds) ? req.body.sheetIds : [])
+        .map((id) => oid(id))
+        .filter(Boolean)
+        .map((id) => String(id)),
+    )];
+    if (!ids.length) return res.status(400).json({ message: 'Select at least one scanned sheet' });
+    if (ids.length > 500) return res.status(400).json({ message: 'Delete at most 500 sheets at a time' });
+
+    const sheets = await OmrSheetResult.find({ _id: { $in: ids } })
+      .select('_id assessmentId imageUrl correctedImageUrl')
+      .lean();
+    if (!sheets.length) return res.status(404).json({ message: 'Scanned sheets not found' });
+
+    await OmrSheetResult.deleteMany({ _id: { $in: sheets.map((sheet) => sheet._id) } });
+    await Promise.all(sheets.map((sheet) => deleteOmrStoredFiles(sheet.imageUrl, sheet.correctedImageUrl)));
+    const assessmentIds = [...new Set(sheets.map((sheet) => String(sheet.assessmentId || '')).filter(Boolean))];
+    for (const assessmentId of assessmentIds) {
+      await recomputeRanks(assessmentId);
+    }
+    return res.json({
+      data: { deleted: sheets.length, ids: sheets.map((sheet) => String(sheet._id)) },
+    });
+  } catch (err) {
+    console.error('deleteOmrSheetResults', err);
+    return res.status(500).json({ message: 'Failed to delete scanned sheets' });
+  }
+}
+
 async function sumDirectoryBytes(dirPath) {
   let total = 0;
   let files = 0;
@@ -2743,20 +2884,21 @@ export async function listStudentOmrResults(req, res) {
 
     const assessmentIds = [...new Set(rows.map((r) => String(r.assessmentId)))];
     const assessments = await OmrAssessment.find({ _id: { $in: assessmentIds } })
-      .select('name productCode classNumber subject examDate totalMarks questions')
+      .select('name productCode classNumber subject examDate totalMarks questions testName program stream')
       .lean();
     const byId = new Map(assessments.map((a) => [String(a._id), a]));
     await hydrateOmrStudentNames(rows);
     const rankings = await assessmentRankMap(byId);
+    const releases = await releasesForKeys(assessments.map((row) => testReportGroupKey(row)));
 
     return res.json({
       data: rows.map((r) => {
         const assessment = byId.get(String(r.assessmentId)) || null;
-        return {
+        return applySchoolRankRelease({
           ...serializeSheet(r, req, assessment),
           ...rankings.get(String(r._id)),
           assessment,
-        };
+        }, assessment ? releases.get(testReportGroupKey(assessment)) : null);
       }),
     });
   } catch (err) {
@@ -2828,7 +2970,7 @@ export async function listTeacherOmrResults(req, res) {
       section: req.query.section,
     });
     return res.json({
-      data: await serializeSheetsWithSchool(rows, req, assessment, assessmentsById),
+      data: await serializeSheetsWithSchool(rows, req, assessment, assessmentsById, { forSchools: true }),
     });
   } catch (err) {
     console.error('listTeacherOmrResults', err);

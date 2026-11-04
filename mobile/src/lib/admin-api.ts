@@ -52,6 +52,8 @@ export type AdminLearningPathRow = {
   chapter?: string;
   module?: string;
   topic?: string;
+  abacusCategory?: string;
+  abacusLevel?: string;
   pathTopicFolderId?: string;
   subject?: { _id?: string; name?: string; classNumber?: string; productCode?: string } | string;
 };

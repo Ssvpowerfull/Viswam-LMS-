@@ -386,8 +386,10 @@ export async function ensureAbacusOttSubjectId(
   code: string,
   level: string,
   classNumber: string = '1',
+  category = '',
 ): Promise<{ ok: boolean; subjectId?: string; message?: string }> {
   const qs = new URLSearchParams({ level, classNumber });
+  if (category.trim()) qs.set('abacusCategory', category.trim());
   let apiMessage = '';
   const getRes = await saFetch<{ subjectId?: string }>(
     `/api/super-admin/products/${encodeURIComponent(code)}/abacus-ott-subject?${qs.toString()}`,
@@ -402,7 +404,11 @@ export async function ensureAbacusOttSubjectId(
     `/api/super-admin/products/${encodeURIComponent(code)}/abacus-ott-subject`,
     {
       method: 'POST',
-      body: JSON.stringify({ level, classNumber }),
+      body: JSON.stringify({
+        level,
+        classNumber,
+        ...(category.trim() ? { abacusCategory: category.trim() } : {}),
+      }),
     },
   );
   apiMessage = String(postRes.message || apiMessage || '').trim();
@@ -416,6 +422,7 @@ export async function ensureAbacusOttSubjectId(
     curriculum.subjects,
     level,
     classNumber || ABACUS_OTT_CURRICULUM_CLASS,
+    category,
   );
   if (subjectId) return { ok: true, subjectId };
 

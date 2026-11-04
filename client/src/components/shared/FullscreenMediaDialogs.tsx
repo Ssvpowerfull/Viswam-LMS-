@@ -94,7 +94,7 @@ export function FullscreenVideoDialog({
       String(playbackUrl || "").replace("/embed/", "/watch?v=");
     return (
       <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-        <DialogContent className="z-[70] max-w-3xl gap-0 overflow-hidden p-0 sm:rounded-xl">
+        <DialogContent className="media-preview-light max-w-3xl gap-0 overflow-hidden p-0 sm:rounded-xl">
           <div className="space-y-3 p-4 sm:p-5">
             <DialogHeader>
               <DialogTitle className="pr-8 text-left text-lg leading-snug">
@@ -120,7 +120,7 @@ export function FullscreenVideoDialog({
                 href={watchHref}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex text-sm font-semibold text-emerald-700 underline-offset-2 hover:underline"
+                className="inline-flex text-sm font-semibold text-[#047857] underline-offset-2 hover:underline"
               >
                 Open on YouTube
               </a>

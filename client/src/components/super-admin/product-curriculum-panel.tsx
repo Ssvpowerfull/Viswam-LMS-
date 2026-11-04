@@ -406,14 +406,24 @@ export default function ProductCurriculumPanel() {
     setAbacusLevel(level);
     if (!productCode) return;
 
-    const existingId = resolveAbacusOttSubjectId(subjects, level, abacusCurriculumClass);
+    const existingId = resolveAbacusOttSubjectId(
+      subjects,
+      level,
+      abacusCurriculumClass,
+      abacusCategory,
+    );
     if (existingId) {
       setSelectedSubjectId(existingId);
       return;
     }
 
     setSettingUpAbacusLevel(level);
-    let linked = await ensureAbacusOttSubjectId(productCode, level, abacusCurriculumClass);
+    let linked = await ensureAbacusOttSubjectId(
+      productCode,
+      level,
+      abacusCurriculumClass,
+      abacusCategory,
+    );
     if (!linked.ok || !linked.subjectId) {
       const result = await provisionProductCurriculum(productCode, {
         classNumbers: [abacusCurriculumClass],
@@ -427,7 +437,12 @@ export default function ProductCurriculumPanel() {
         });
         return;
       }
-      linked = await ensureAbacusOttSubjectId(productCode, level, abacusCurriculumClass);
+      linked = await ensureAbacusOttSubjectId(
+        productCode,
+        level,
+        abacusCurriculumClass,
+        abacusCategory,
+      );
     }
     setSettingUpAbacusLevel(null);
 
@@ -443,7 +458,12 @@ export default function ProductCurriculumPanel() {
     setCatalogClasses(data.classes);
     setSubjects(data.subjects);
     setSelectedClass(abacusCurriculumClass);
-    const subjectId = resolveAbacusOttSubjectId(data.subjects, level, abacusCurriculumClass);
+    const subjectId = resolveAbacusOttSubjectId(
+      data.subjects,
+      level,
+      abacusCurriculumClass,
+      abacusCategory,
+    );
     if (subjectId) {
       setSelectedSubjectId(subjectId);
       toast({
@@ -612,6 +632,9 @@ export default function ProductCurriculumPanel() {
       description: contentForm.description.trim(),
       fileUrl: contentForm.fileUrl,
       classNumber: contentClass,
+      ...(isAbacusProduct
+        ? { abacusCategory, abacusLevel }
+        : {}),
     };
 
     const res = editingContentId
@@ -759,7 +782,12 @@ export default function ProductCurriculumPanel() {
                     <div className="flex flex-wrap gap-2.5">
                       {abacusLevelChips.map((chip) => {
                         const provisioned = Boolean(
-                          resolveAbacusOttSubjectId(subjects, chip.id, abacusCurriculumClass),
+                          resolveAbacusOttSubjectId(
+                            subjects,
+                            chip.id,
+                            abacusCurriculumClass,
+                            abacusCategory,
+                          ),
                         );
                         const isSettingUp = settingUpAbacusLevel === chip.id;
                         const active = abacusLevel === chip.id && provisioned;

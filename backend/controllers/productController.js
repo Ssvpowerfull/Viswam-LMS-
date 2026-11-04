@@ -159,10 +159,18 @@ export async function resolveAbacusOttSubjectHandler(req, res) {
     const { ensureAbacusOttSubjectId } = await import('../services/productCatalogService.js');
     const level = String(req.query.level || req.body?.level || '').trim();
     const classNumber = String(req.query.classNumber || req.body?.classNumber || '1').trim();
+    const category = String(
+      req.query.abacusCategory || req.body?.abacusCategory || '',
+    ).trim();
     if (!level) {
       return res.status(400).json({ success: false, message: 'level is required' });
     }
-    const subjectId = await ensureAbacusOttSubjectId(req.params.code, level, classNumber);
+    const subjectId = await ensureAbacusOttSubjectId(
+      req.params.code,
+      level,
+      classNumber,
+      category,
+    );
     res.json({
       success: true,
       data: { subjectId, level, classNumber: classNumber || '1' },

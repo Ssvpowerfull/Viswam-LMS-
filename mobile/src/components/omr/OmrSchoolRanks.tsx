@@ -19,7 +19,9 @@ export function OmrSchoolRanks({ schools = [] }: { schools?: OmrSchoolRank[] }) 
     {schools.filter(s => !state || s.state === state).map(s => <View key={s.schoolAdminId} style={{ gap: 4 }}>
       <Text style={{ color: colors.text, fontWeight: '700' }}>{s.schoolName} · {s.state || 'State not set'}</Text>
       <Text style={{ color: colors.text }}>{s.averagePercentage}% · {s.sheetsCount} students</Text>
-      <Text style={{ color: colors.textMuted }}>State #{s.rankState ?? '—'} · National #{s.rankNational}</Text>
+      <Text style={{ color: colors.textMuted }}>
+        State {s.stateRankReleased === false && s.rankState == null ? 'not released' : `#${s.rankState ?? '—'}`} · National {s.nationalRankReleased === false && s.rankNational == null ? 'not released' : `#${s.rankNational ?? '—'}`}
+      </Text>
     </View>)}
   </View>;
 }

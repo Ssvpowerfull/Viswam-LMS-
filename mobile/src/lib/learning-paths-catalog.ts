@@ -85,6 +85,8 @@ function mapChannelRow(row: ChannelContent): AdminLearningPathRow {
     catalogOrder: extra.catalogOrder,
     createdAt: extra.createdAt,
     topic: row.topic,
+    abacusCategory: (row as { abacusCategory?: string }).abacusCategory,
+    abacusLevel: (row as { abacusLevel?: string }).abacusLevel,
     pathTopicFolderId: normalizePathTopicFolderId(row.pathTopicFolderId),
     subject,
   };
@@ -117,6 +119,8 @@ export function flattenTeacherLearningPathRows(
         chapter: row.chapter,
         module: row.module,
         topic: row.topic,
+        abacusCategory: row.abacusCategory,
+        abacusLevel: row.abacusLevel,
         pathTopicFolderId: normalizePathTopicFolderId(row.pathTopicFolderId),
         subject:
           row.subject && typeof row.subject === 'object'
@@ -145,6 +149,8 @@ export function flattenTeacherLearningPathRows(
         chapter: (row as { chapter?: string }).chapter,
         module: (row as { module?: string }).module,
         topic: (row as { topic?: string }).topic,
+        abacusCategory: (row as { abacusCategory?: string }).abacusCategory,
+        abacusLevel: (row as { abacusLevel?: string }).abacusLevel,
         pathTopicFolderId: normalizePathTopicFolderId(
           (row as { pathTopicFolderId?: string }).pathTopicFolderId,
         ),

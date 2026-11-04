@@ -2,6 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Reading surfaces keep their paper colours inside the desktop dark shell.
+ * Local tokens also keep the shell's bg-white/text-slate remaps readable. */
+.media-preview-light {
+  color-scheme: light;
+  background-color: #ffffff;
+  color: #0f172a;
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
+  --border: #cbd5e1;
+  --input: #ffffff;
+  --primary: #0b1f3a;
+  --primary-foreground: #ffffff;
+  --secondary: #e2e8f0;
+  --secondary-foreground: #0f172a;
+  --m-bg: #ffffff;
+  --m-surface: #ffffff;
+  --m-surface-elevated: #f8fafc;
+  --m-border: #cbd5e1;
+  --m-text: #0f172a;
+  --m-text-secondary: #334155;
+  --m-text-muted: #475569;
+  --m-primary: #0b1f3a;
+}
+
 :root {
   /* VISWAM LMS / VISWAM EDUTECH — Enterprise design tokens */
   --brand-navy: #0b1f3a;

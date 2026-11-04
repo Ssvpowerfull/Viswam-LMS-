@@ -14,7 +14,10 @@ export function OmrSchoolRanks({ schools = [] }: { schools?: OmrSchoolRank[] }) 
     <div className="overflow-auto"><table className="w-full text-sm"><thead><tr className="text-left">
       {['School', 'State', 'Students', 'Average %', 'State rank', 'National rank'].map(h => <th key={h} className="p-2">{h}</th>)}
     </tr></thead><tbody>{schools.filter(s => !state || s.state === state).map(s => <tr key={s.schoolAdminId}>
-      {[s.schoolName, s.state || 'Not set', s.sheetsCount, s.averagePercentage, s.rankState ?? '—', s.rankNational].map((v, i) => <td className="p-2" key={i}>{v}</td>)}
+      {[s.schoolName, s.state || 'Not set', s.sheetsCount, s.averagePercentage,
+        s.stateRankReleased === false && s.rankState == null ? 'Not released' : (s.rankState ?? '—'),
+        s.nationalRankReleased === false && s.rankNational == null ? 'Not released' : (s.rankNational ?? '—'),
+      ].map((v, i) => <td className="p-2" key={i}>{v}</td>)}
     </tr>)}</tbody></table></div>
   </section>;
 }

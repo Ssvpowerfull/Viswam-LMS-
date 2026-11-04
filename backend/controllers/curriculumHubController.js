@@ -58,7 +58,7 @@ export async function listChannelContentHandler(req, res) {
     if (req.query.productCode) q.productCode = normalizeProductCode(req.query.productCode);
     let rows = await Content.find(q)
       .select(
-        '_id title type fileUrl downloadUrl fileUrls streamVideoId thumbnailUrl subtitleUrl subtitleLanguage classNumber productCode subject contentChannel catalogOrder createdAt maxStreamQuality chapter publishSchedule topic pathTopicFolderId',
+        '_id title type fileUrl downloadUrl fileUrls streamVideoId thumbnailUrl subtitleUrl subtitleLanguage classNumber productCode subject contentChannel catalogOrder createdAt maxStreamQuality chapter publishSchedule topic pathTopicFolderId abacusCategory abacusLevel',
       )
       .populate('subject', 'name classNumber productCode isActive')
       .sort({ catalogOrder: 1, createdAt: 1 })
@@ -293,6 +293,8 @@ export async function createChannelContentHandler(req, res) {
       req.body.chapter !== undefined || req.body.chapterName !== undefined
         ? String(req.body.chapter ?? req.body.chapterName ?? '').trim()
         : '';
+    const abacusCategory = String(req.body.abacusCategory || '').trim().slice(0, 120);
+    const abacusLevel = String(req.body.abacusLevel || '').trim().slice(0, 80);
 
     let publishSchedule = { mode: 'immediate' };
     if (channel === 'ott' && req.body.publishSchedule !== undefined) {
@@ -311,6 +313,8 @@ export async function createChannelContentHandler(req, res) {
       productCode: productCode || subject.productCode || pathTopicFolder?.productCode || '',
       subject: subject._id,
       classNumber: classNumber || subject.classNumber || '',
+      abacusCategory,
+      abacusLevel,
       catalogOrder,
       date: req.body.date ? new Date(req.body.date) : new Date(),
       fileUrl,

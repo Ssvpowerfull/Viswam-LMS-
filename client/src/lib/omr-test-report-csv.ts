@@ -71,8 +71,8 @@ export function buildOmrTestReportCsv(report: OmrTestReport): string {
         row.percentage,
         row.rankSchool ?? row.rank,
         row.state || '',
-        row.rankState ?? '',
-        row.rankNational ?? '',
+        row.stateRankReleased === false && row.rankState == null ? 'Not released' : (row.rankState ?? ''),
+        row.nationalRankReleased === false && row.rankNational == null ? 'Not released' : (row.rankNational ?? ''),
       ]),
     );
   });

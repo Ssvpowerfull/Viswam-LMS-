@@ -190,6 +190,8 @@ export type OmrSheetResult = {
   rankSchool?: number;
   /** Rank among participants in the same state. Missing state leaves this unavailable. */
   rankState?: number | null;
+  stateRankReleased?: boolean;
+  nationalRankReleased?: boolean;
   batchId?: string;
   createdAt?: string;
   /** Marks split by question subject (or the paper subject when questions have none). */
@@ -328,6 +330,8 @@ export type OmrLeaderboardEntry = {
   rankNational?: number | null;
   state?: string | null;
   rankState?: number | null;
+  stateRankReleased?: boolean;
+  nationalRankReleased?: boolean;
   sheetId: string;
   studentId: string | null;
   studentName: string | null;
@@ -393,6 +397,8 @@ export type OmrTestReportGroup = {
   examDate?: string | null;
   subjects: string[];
   assessmentIds: string[];
+  stateRankReleased?: boolean;
+  nationalRankReleased?: boolean;
 };
 
 export type OmrTestReportRow = {
@@ -414,6 +420,8 @@ export type OmrTestReportRow = {
   rankSchool?: number;
   /** Rank among participants in the same state. */
   rankState?: number | null;
+  stateRankReleased?: boolean;
+  nationalRankReleased?: boolean;
 };
 
 /** One school present in a cross-school (super admin) test report. */
@@ -638,6 +646,19 @@ export async function saGetOmrTestReport(
     rows: Array.isArray(res.data.rows) ? res.data.rows : [],
     schools: Array.isArray(res.data.schools) ? res.data.schools : [],
   };
+}
+
+export async function saSetOmrRankRelease(input: {
+  key: string;
+  scope: 'state' | 'national';
+  released: boolean;
+}): Promise<{ key: string; stateRankReleased: boolean; nationalRankReleased: boolean }> {
+  const res = await saFetch<{ key: string; stateRankReleased: boolean; nationalRankReleased: boolean }>(
+    `${SA}/omr/test-reports/rank-release`,
+    { method: 'POST', body: JSON.stringify(input) },
+  );
+  if (!res.ok || !res.data) throw new Error(res.message || 'Failed to update rank release');
+  return res.data;
 }
 
 export async function saGetOmrSchoolLeaderboard(assessmentId: string): Promise<OmrSchoolLeaderboard> {
@@ -1291,7 +1312,8 @@ export async function saImportOmrRoster(schoolId: string, file: { uri: string; n
   return result.json.data as ManagedOmrRoster;
 }
 export type OmrSchoolRank = { schoolAdminId: string; schoolName: string; state?: string | null;
-  rankNational: number; rankState: number | null; averagePercentage: number; sheetsCount: number };
+  rankNational: number | null; rankState: number | null; stateRankReleased?: boolean;
+  nationalRankReleased?: boolean; averagePercentage: number; sheetsCount: number };
 export function omrStudentLabel(student: { studentName?: string | null; rollNumber?: string | null }): string {
   return [student.rollNumber ? `Roll ${student.rollNumber}` : null, student.studentName || 'Name not matched'].filter(Boolean).join(' — ');
 }

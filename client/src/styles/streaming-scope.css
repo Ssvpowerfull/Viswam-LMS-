@@ -253,6 +253,11 @@
   display: none;
 }
 
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-page-title.streaming-detail-heading,
+.viswam-streaming-scope.my-programs-desktop-browse .streaming-page-sub.streaming-detail-heading {
+  display: block;
+}
+
 .viswam-streaming-scope.my-programs-desktop-browse .streaming-program-grid {
   display: flex;
   flex-direction: column;
@@ -357,6 +362,68 @@
   background: rgba(255, 255, 255, 0.16);
   color: #ffffff;
   transform: none;
+}
+
+/* Teacher/desktop product screen: classes and videos stay side by side. */
+.viswam-desktop-app .teacher-programs-screen {
+  scrollbar-gutter: stable;
+}
+
+.viswam-desktop-app .teacher-programs-screen .my-programs-desktop-browse {
+  overflow: auto;
+}
+
+.viswam-desktop-app .my-programs-desktop-browse.streaming-detail-screen {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.viswam-desktop-app .my-programs-desktop-browse .streaming-browse-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.viswam-desktop-app .my-programs-desktop-browse .streaming-browse-split {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  gap: 1rem;
+  height: 100%;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.viswam-desktop-app .my-programs-desktop-browse .streaming-browse-pane {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.viswam-desktop-app .my-programs-desktop-browse .streaming-pane-label {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-bottom: 0.6rem;
+  padding-bottom: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--streaming-gold);
+  background: var(--m-bg, #0b0b0f);
+}
+
+.viswam-desktop-app .my-programs-desktop-browse .streaming-mobile-topic-card:hover,
+.viswam-desktop-app .my-programs-desktop-browse .streaming-program-card:hover,
+.viswam-desktop-app .my-programs-desktop-browse .streaming-program-card:focus-visible {
+  transform: none;
+}
+
+.viswam-desktop-app .my-programs-desktop-browse.streaming-detail-screen .streaming-browse-loading {
+  min-height: 8rem;
+  padding-top: 2rem;
+  padding-bottom: 2rem;
 }
 
 @media (max-width: 900px) {

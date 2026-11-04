@@ -76,6 +76,8 @@ export type StudentPathBrowseRow = {
   chapter?: string;
   module?: string;
   topic?: string;
+  abacusCategory?: string;
+  abacusLevel?: string;
   pathTopicFolderId?: string;
   subject?: { name?: string; productCode?: string; classNumber?: string } | string;
 };
@@ -225,6 +227,8 @@ export type StudentLearningPathRow = {
   chapter?: string;
   module?: string;
   topic?: string;
+  abacusCategory?: string;
+  abacusLevel?: string;
   pathTopicFolderId?: string;
   subject?: { name?: string; productCode?: string; classNumber?: string } | string;
 };
@@ -250,6 +254,8 @@ function mapStudentLearningRow(row: StudentLearningPathRow) {
     chapter: row.chapter,
     module: row.module,
     topic: row.topic,
+    abacusCategory: row.abacusCategory,
+    abacusLevel: row.abacusLevel,
     pathTopicFolderId: normalizePathTopicFolderId(row.pathTopicFolderId),
     subject,
   };

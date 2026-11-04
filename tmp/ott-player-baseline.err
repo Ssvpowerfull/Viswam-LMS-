@@ -1,0 +1,12 @@
+AssertionError [ERR_ASSERTION]: Control covered: video; top: <div data-state="open" class="fixed inset-0 z-[150] bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" data-aria-hidden="true" aria-hidden="true" style="pointer-events:
+
+true !== false
+
+    at click (D:\Viswam-LMS-\viswam-desktop\scripts\test-ott-player-controls.cjs:33:12)
+    at async D:\Viswam-LMS-\viswam-desktop\scripts\test-ott-player-controls.cjs:52:5 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: true,
+  expected: false,
+  operator: 'strictEqual'
+} []

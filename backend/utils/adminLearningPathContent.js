@@ -89,6 +89,8 @@ const LEARNING_PATH_BROWSE_SELECT = [
   'module',
   'topic',
   'pathTopicFolderId',
+  'abacusCategory',
+  'abacusLevel',
   'subject',
   'isActive',
   'board',

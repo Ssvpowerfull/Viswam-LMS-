@@ -1,88 +1,40 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
+import { DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-const HIDE_MS = 2800;
-
-/** Netflix-style chrome: full-bleed video, Back overlay that auto-hides. */
+/** Keep navigation outside the video/iframe so it is always visible and clickable. */
 export function PlayerChrome({
   title,
   onClose,
   children,
+  controls,
   className,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  controls?: ReactNode;
   className?: string;
 }) {
-  const [chromeVisible, setChromeVisible] = useState(true);
-  const hideTimerRef = useRef<number | null>(null);
-
-  const clearHideTimer = useCallback(() => {
-    if (hideTimerRef.current != null) {
-      window.clearTimeout(hideTimerRef.current);
-      hideTimerRef.current = null;
-    }
-  }, []);
-
-  const scheduleHide = useCallback(() => {
-    clearHideTimer();
-    hideTimerRef.current = window.setTimeout(() => {
-      setChromeVisible(false);
-      hideTimerRef.current = null;
-    }, HIDE_MS);
-  }, [clearHideTimer]);
-
-  const revealChrome = useCallback(() => {
-    setChromeVisible(true);
-    scheduleHide();
-  }, [scheduleHide]);
-
-  useEffect(() => {
-    revealChrome();
-    return clearHideTimer;
-  }, [revealChrome, clearHideTimer]);
-
   return (
-    <div
-      className={cn("relative h-full min-h-0 w-full overflow-hidden bg-black", className)}
-      onMouseMove={revealChrome}
-      onMouseLeave={() => {
-        clearHideTimer();
-        setChromeVisible(false);
-      }}
-      onTouchStart={revealChrome}
-    >
-      {/* Full-bleed stage — nothing permanently covers the video. */}
-      <div className="absolute inset-0 overflow-hidden bg-black">{children}</div>
-
-      <div
-        className={cn(
-          "pointer-events-none absolute inset-x-0 top-0 z-50 flex items-center gap-3 bg-gradient-to-b from-black/90 via-black/55 to-transparent px-4 py-3 transition-opacity duration-300",
-          chromeVisible ? "opacity-100" : "opacity-0",
-        )}
-      >
+    <div className={cn("flex h-full min-h-0 w-full flex-col overflow-hidden bg-black", className)}>
+      <div className="flex shrink-0 items-center gap-3 border-b border-white/10 bg-slate-950 px-4 py-3">
         <button
           type="button"
           onClick={onClose}
-          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-2 text-sm font-bold text-white hover:bg-white/25"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-2 text-sm font-bold text-white hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
           aria-label="Go back"
-          tabIndex={chromeVisible ? 0 : -1}
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-5 w-5" aria-hidden />
           Back
         </button>
-        <p className="pointer-events-none min-w-0 flex-1 truncate text-sm font-medium text-white/90">
+        <DialogTitle className="min-w-0 flex-1 truncate text-sm font-medium text-white/90">
           {title}
-        </p>
+        </DialogTitle>
       </div>
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-black">{children}</div>
+      {controls ? <div className="shrink-0 border-t border-white/10 bg-slate-950">{controls}</div> : null}
     </div>
   );
 }

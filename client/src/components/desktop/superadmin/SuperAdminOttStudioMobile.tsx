@@ -57,6 +57,7 @@ import {
   ABACUS_OTT_CURRICULUM_CLASS,
 } from "@/lib/super-admin/abacus-ott-slots";
 import type { AbacusCategory } from "@/lib/abacus-api";
+import { abacusVideoSlotLabel, groupAbacusVideos } from "@/lib/abacus-video-groups";
 import {
   catalogItemMatchesSubjectFilter,
   classFilterValuesMatch,
@@ -224,13 +225,14 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
   }, [productCode, selectedProduct]);
 
   useEffect(() => {
-    if (!isAbacusProduct || !abacusLevel || !productCode) return;
+    if (!isAbacusProduct || !abacusCategory || !abacusLevel || !productCode) return;
     let cancelled = false;
     void (async () => {
       const linked = await ensureAbacusOttSubjectId(
         productCode,
         abacusLevel,
         ABACUS_OTT_CURRICULUM_CLASS,
+        abacusCategory,
       );
       if (cancelled) return;
       if (linked.ok && linked.subjectId) {
@@ -242,7 +244,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
     return () => {
       cancelled = true;
     };
-  }, [isAbacusProduct, abacusLevel, productCode]);
+  }, [isAbacusProduct, abacusCategory, abacusLevel, productCode]);
 
   const classChips = useMemo(
     () =>
@@ -284,7 +286,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
   const resolvedAbacusSubjectId = useMemo(
     () =>
       isAbacusProduct && abacusLevel
-        ? resolveAbacusOttSubjectId(subjects, abacusLevel)
+        ? resolveAbacusOttSubjectId(subjects, abacusLevel, ABACUS_OTT_CURRICULUM_CLASS, abacusCategory)
         : "",
     [isAbacusProduct, subjects, abacusLevel],
   );
@@ -468,7 +470,12 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
       if (!saveSubjectId) {
         setSaving(true);
         setMsg(`Linking ${abacusOttSelectionLabel(abacusCategory, abacusLevel)}…`);
-        const linked = await ensureAbacusOttSubjectId(productCode, abacusLevel, saveClassNum);
+        const linked = await ensureAbacusOttSubjectId(
+          productCode,
+          abacusLevel,
+          saveClassNum,
+          abacusCategory,
+        );
         if (!linked.ok || !linked.subjectId) {
           setSaving(false);
           setMsg(
@@ -496,6 +503,8 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
         productCode,
         subjectId: saveSubjectId,
         classNumber: saveClassNum,
+        abacusCategory: isAbacusProduct ? abacusCategory : "",
+        abacusLevel: isAbacusProduct ? abacusLevel : "",
         chapter: chapter.trim(),
         title: title.trim(),
         fileUrl,
@@ -859,7 +868,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
           <>
             {productFilter}
             <SaSectionTitle>Catalog ({filtered.length})</SaSectionTitle>
-            {catalogClassChips.length > 1 ? (
+            {!isAbacusProduct && catalogClassChips.length > 1 ? (
               <SaFilterDropdown
                 label={`Filter by ${slotWord.toLowerCase()}`}
                 value={catalogClassFilter}
@@ -886,6 +895,47 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
               >
                 No videos for this filter.
               </div>
+            ) : isAbacusProduct ? (
+              groupAbacusVideos(filtered, abacusCatalog).map((group) => (
+                <div key={group.key} className="space-y-2">
+                  <SaSectionTitle>{group.label}</SaSectionTitle>
+                  {group.levels.map((level) => (
+                    <div key={level.key} className="space-y-2">
+                      <p className="px-1 text-sm font-semibold" style={{ color: "var(--m-text)" }}>
+                        {level.label}
+                      </p>
+                      {level.items.map((v) => (
+                        <SaCatalogRow
+                          key={v._id}
+                          overline={v.chapter?.trim() || undefined}
+                          title={v.title || "Untitled"}
+                          subtitle={`${abacusVideoSlotLabel(v, abacusCatalog)} · ${v.productCode || ""}${v.maxStreamQuality ? ` · ${v.maxStreamQuality}` : ""} · ${ottDeliverySubtitle(v)}`}
+                          actions={[
+                            {
+                              icon: PlayCircle,
+                              label: "Preview",
+                              onClick: () => void openPreview(v),
+                              disabled: !hasOttCatalogPlayableSource(v),
+                            },
+                            ...(!v.downloadUrl || !v.streamVideoId
+                              ? [
+                                  {
+                                    icon: CloudUpload,
+                                    label: syncingId === v._id ? "Syncing…" : "Sync to cloud",
+                                    onClick: () => void syncOttToCloud(v),
+                                    disabled: syncingId === v._id,
+                                  },
+                                ]
+                              : []),
+                            { icon: Pencil, label: "Rename", onClick: () => void rename(v) },
+                            { icon: Trash2, label: "Delete", onClick: () => void remove(v), danger: true },
+                          ]}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ))
             ) : (
               filtered.map((v) => (
                 <SaCatalogRow

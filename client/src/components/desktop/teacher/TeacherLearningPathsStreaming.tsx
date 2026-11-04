@@ -176,9 +176,9 @@ export default function TeacherLearningPathsStreaming({
   );
 
   return (
-    <div className="vd-content flex min-h-[calc(100dvh-5rem)] flex-col px-4 pb-28 pt-3 sm:px-6">
+    <div className="teacher-programs-screen vd-content flex h-[calc(100dvh-4.75rem)] min-h-0 flex-col overflow-hidden px-4 pt-3 sm:px-6">
       <StreamingLearningPathsBrowse
-        className="my-programs-desktop-browse min-h-[calc(100dvh-7.5rem)]"
+        className="my-programs-desktop-browse h-full min-h-0 flex-1"
         items={viswamRows}
         products={browseProducts}
         drillDown="topic"

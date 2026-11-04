@@ -72,6 +72,18 @@ const contentSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  /** Practice category for Abacus videos (other programs leave this empty). */
+  abacusCategory: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  /** Practice level for Abacus videos (other programs leave this empty). */
+  abacusLevel: {
+    type: String,
+    trim: true,
+    default: '',
+  },
   module: {
     type: String,
     trim: true

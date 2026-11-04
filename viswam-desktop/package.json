@@ -1,6 +1,6 @@
 {
   "name": "viswam-lms-desktop",
-  "version": "1.0.4",
+  "version": "1.0.6",
   "description": "SkillHour by Viswam Edutech — Windows desktop (same UI as web / mobile WebView)",
   "author": "Viswam Edutech",
   "private": true,
@@ -12,6 +12,8 @@
     "dev": "electron . --dev",
     "dev:local": "node scripts/start-local.mjs",
     "generate-icon": "node scripts/generate-icon.mjs",
+    "test:ott-player": "electron scripts/test-ott-player-controls.cjs",
+    "test:media-visibility": "electron scripts/test-media-preview-visibility.cjs",
     "build:client": "node scripts/build-web-bundle.mjs",
     "build:client:local": "node scripts/build-web-bundle-local.mjs",
     "build:win": "electron-builder --win nsis",

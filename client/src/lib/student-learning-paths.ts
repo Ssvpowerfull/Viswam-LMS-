@@ -50,6 +50,8 @@ export async function fetchStudentLearningPathRows(): Promise<LearningPathConten
         chapter: row.chapter,
         module: row.module,
         topic: row.topic,
+        abacusCategory: row.abacusCategory,
+        abacusLevel: row.abacusLevel,
         pathTopicFolderId: normalizePathTopicFolderId(row.pathTopicFolderId),
         catalogOrder: row.catalogOrder,
         createdAt: row.createdAt,

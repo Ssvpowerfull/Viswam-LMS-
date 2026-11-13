@@ -2676,8 +2676,11 @@ export async function getOmrStorageStats(req, res) {
 const OMR_PHOTO_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 async function protectedOmrPhotoPaths() {
+  // A finished review or failed job stays in that state after the teacher submits
+  // the sheet. Treating those as still running blocked every submitted photo.
+  // Only a scan that has not finished yet may keep its file.
   const activeJobs = await OmrScanJob.find({
-    state: { $in: ['QUEUED', 'PROCESSING', 'VALIDATING', 'NEEDS_REVIEW', 'FAILED'] },
+    state: { $in: ['QUEUED', 'PROCESSING', 'VALIDATING'] },
   })
     .select('input.file.path result.correctedImageUrl')
     .lean();
@@ -2726,7 +2729,7 @@ async function sweepRawReviewOlderThan(cutoff, protectedPaths) {
 
 /**
  * Delete photos for already submitted/graded sheets.
- * Answers, scores, and ranks stay. Active scan / verify jobs are protected.
+ * Answers, scores, and ranks stay. Scans still queued or running are protected.
  * Pass olderThan to keep photos newer than that date (auto 7-day cleanup).
  */
 export async function purgeSubmittedOmrPhotos({ olderThan = null } = {}) {
@@ -2749,28 +2752,41 @@ export async function purgeSubmittedOmrPhotos({ olderThan = null } = {}) {
   let deletedFiles = 0;
   let clearedSheets = 0;
   let skippedProtected = 0;
+  const idsToClear = [];
+  const filesToDelete = [];
 
   for (const sheet of sheets) {
     const candidates = [sheet.imageUrl, sheet.correctedImageUrl]
       .map(localOmrFilePath)
       .filter(Boolean);
     const unique = [...new Set(candidates)];
-    const blocked = unique.some((p) => protectedPaths.has(p));
-    if (blocked) {
+    if (unique.some((p) => protectedPaths.has(p))) {
       skippedProtected += 1;
       continue;
     }
 
     if (unique.length) {
-      await deleteOmrStoredFiles(sheet.imageUrl, sheet.correctedImageUrl);
+      filesToDelete.push(sheet.imageUrl, sheet.correctedImageUrl);
       deletedFiles += unique.length;
     }
+    idsToClear.push(sheet._id);
+    clearedSheets += 1;
+  }
 
-    await OmrSheetResult.updateOne(
-      { _id: sheet._id },
+  if (filesToDelete.length) {
+    const uniqueFiles = [...new Set(filesToDelete)];
+    const chunkSize = 40;
+    for (let i = 0; i < uniqueFiles.length; i += chunkSize) {
+      await deleteOmrStoredFiles(...uniqueFiles.slice(i, i + chunkSize));
+    }
+  }
+
+  const idChunk = 500;
+  for (let i = 0; i < idsToClear.length; i += idChunk) {
+    await OmrSheetResult.updateMany(
+      { _id: { $in: idsToClear.slice(i, i + idChunk) } },
       { $set: { imageUrl: '', correctedImageUrl: '' } },
     );
-    clearedSheets += 1;
   }
 
   let rawReviewDeleted = 0;
@@ -2790,7 +2806,7 @@ export async function purgeOmrPhotosOlderThanWeek() {
 
 /**
  * Delete photos for already submitted/graded sheets only.
- * Answers, scores, ranks stay. Active scan / NEEDS_REVIEW jobs are protected.
+ * Answers, scores, ranks stay. Scans still queued or running are protected.
  */
 export async function purgeOmrSubmittedPhotos(req, res) {
   try {

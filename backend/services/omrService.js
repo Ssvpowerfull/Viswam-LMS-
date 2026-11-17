@@ -1,3 +1,5 @@
+import { isAcademicStreamCode } from '../constants/academicStreams.js';
+
 /**
  * Grade OMR answers against assessment question key.
  * answers: Record<string, string[]> | Map
@@ -21,6 +23,8 @@ export function normalizeOmrAnswerList(raw) {
 
 /** CBA is a separate programme. Scanning stays on the IIT sheet; only the result file changes. */
 export const CBA_EXAM_NAMES = ['Mid-Term', 'Final Term'];
+/** CBA papers are English. They do not use an IIT stream such as MP or MPC. */
+export const CBA_SUBJECT = 'English';
 
 export function isCbaOmrProgramme(productCode, productName = '') {
   const code = String(productCode || '')
@@ -53,6 +57,14 @@ export function resolveStoredExamName(productCode, productName, examName) {
     return { error: 'CBA exams must be Mid-Term or Final Term' };
   }
   return { examName: normalized };
+}
+
+/** CBA keeps English and drops any IIT stream code. Other programmes are unchanged. */
+export function resolveCbaSubject(productCode, productName, subject) {
+  if (!isCbaOmrProgramme(productCode, productName)) return null;
+  const raw = String(subject || '').trim();
+  if (!raw || /^(cba|general)$/i.test(raw) || isAcademicStreamCode(raw)) return CBA_SUBJECT;
+  return raw;
 }
 
 /** Marked bubbles for one question, e.g. "A" or "A, C". Blank when nothing was filled. */

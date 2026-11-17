@@ -1,7 +1,7 @@
 {
   "name": "viswam-lms-desktop",
   "version": "1.0.6",
-  "description": "SkillHour by Viswam Edutech — Windows desktop (same UI as web / mobile WebView)",
+  "description": "SkillHour by Viswam Edutech - Windows desktop (same UI as web / mobile WebView)",
   "author": "Viswam Edutech",
   "private": true,
   "main": "electron/main.cjs",

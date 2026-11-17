@@ -70,9 +70,25 @@ import {
 } from '@/src/lib/omr-browse-folders';
 
 function assignmentTagFromRow(row: OmrAssessment): string {
+  if (isCbaOmrProgramme(row.productCode, row.productName)) {
+    const subject = String(row.subject || '').trim();
+    if (subject && !isAcademicStreamCode(subject) && !/^(cba|general)$/i.test(subject)) return subject;
+    return 'English';
+  }
   const stream = normalizeAcademicStream(row.stream);
   if (stream && isAcademicStreamCode(stream)) return stream;
   return '';
+}
+
+function cbaSubjectChoices(product: Product | null, classNumber: string): { value: string; label: string }[] {
+  const names = new Set<string>();
+  for (const raw of [...getSubjectsForClass(product, classNumber), ...getProductCatalogTags(product)]) {
+    const name = String(raw || '').trim();
+    if (!name || isAcademicStreamCode(name)) continue;
+    names.add(name);
+  }
+  if (![...names].some((name) => name.toLowerCase() === 'english')) names.add('English');
+  return [...names].map((name) => ({ value: name, label: name }));
 }
 
 const ANSWER_KEY_CSV_TEMPLATE = `Subject,Question,Answer,Marks,Negative
@@ -272,7 +288,18 @@ export function SuperAdminOmrManager() {
   );
   const cbaProgramme = isCbaOmrProgramme(productCode, selectedProduct?.name);
 
+  useEffect(() => {
+    if (!cbaProgramme) return;
+    if (!assignmentTag || isAcademicStreamCode(assignmentTag)) setAssignmentTag('English');
+  }, [cbaProgramme, assignmentTag]);
+
+  const cbaSubjects = useMemo(
+    () => cbaSubjectChoices(selectedProduct, classNumber),
+    [selectedProduct, classNumber],
+  );
+
   const assignmentOptions = useMemo(() => {
+    if (cbaProgramme) return [];
     const catalog = [
       ...getSubjectsForClass(selectedProduct, classNumber),
       ...getProductCatalogTags(selectedProduct),
@@ -289,7 +316,7 @@ export function SuperAdminOmrManager() {
       });
     }
     return opts;
-  }, [selectedProduct, classNumber, assignmentTag]);
+  }, [cbaProgramme, selectedProduct, classNumber, assignmentTag]);
 
   const assignmentLabel = (value: string) => {
     const hit = assignmentOptions.find((o) => o.value === value);
@@ -478,11 +505,12 @@ export function SuperAdminOmrManager() {
     const product = products.find((p) => p.code === productCode);
     const tag = assignmentTag.trim();
     const streamCode = isAcademicStreamCode(tag) ? normalizeAcademicStream(tag) : '';
+    const cbaSubject = cbaProgramme ? (isAcademicStreamCode(tag) || !tag ? 'English' : tag) : '';
     const qs = questions.length
       ? questions
       : Array.from({ length: Number(totalQuestions) || 1 }, (_, i) => ({
           number: i + 1,
-          subject: tag || undefined,
+          subject: (cbaProgramme ? cbaSubject : tag) || undefined,
           correctAnswers: ['A'],
           marks: 1,
           negativeMarks: 0,
@@ -492,11 +520,11 @@ export function SuperAdminOmrManager() {
       examName: (cbaProgramme ? normalizeCbaExamName(examName) : examName.trim()) || undefined,
       program: program.trim() || undefined,
       testName: testName.trim() || undefined,
-      stream: streamCode || '',
+      stream: cbaProgramme ? '' : streamCode || '',
       productCode,
       productName: product?.name,
       classNumber: classNumber.trim(),
-      subject: tag || (cbaProgramme ? 'CBA' : 'General'),
+      subject: cbaProgramme ? cbaSubject : tag || 'General',
       examDate: examDate.trim() || undefined,
       durationMinutes: Number(durationMinutes) || 30,
       totalQuestions: qs.length || Number(totalQuestions) || 1,
@@ -1370,24 +1398,34 @@ export function SuperAdminOmrManager() {
               if (!code) return;
               const product = products.find((item) => item.code === code);
               setProductCode(code);
-              setAssignmentTag('');
+              setAssignmentTag(isCbaOmrProgramme(code, product?.name) ? 'English' : '');
               if (isCbaOmrProgramme(code, product?.name)) {
                 setExamName((current) => normalizeCbaExamName(current) || 'Mid-Term');
               }
             }}
           />
           <OttFilterDropdown
-            label={cbaProgramme ? 'Stream (optional)' : 'Stream'}
-            value={productCode ? assignmentTag : ''}
+            label={cbaProgramme ? 'Subject' : 'Stream'}
+            value={
+              !productCode
+                ? ''
+                : cbaProgramme
+                  ? isAcademicStreamCode(assignmentTag) || !assignmentTag
+                    ? 'English'
+                    : assignmentTag
+                  : assignmentTag
+            }
             options={
               !productCode
                 ? [{ value: '', label: 'Select a program / product first' }]
-                : assignmentOptions.length
-                  ? assignmentOptions.map((o) => ({
-                      value: o.value,
-                      label: o.label,
-                    }))
-                  : [{ value: '', label: 'No streams available for this product' }]
+                : cbaProgramme
+                  ? cbaSubjects
+                  : assignmentOptions.length
+                    ? assignmentOptions.map((o) => ({
+                        value: o.value,
+                        label: o.label,
+                      }))
+                    : [{ value: '', label: 'No streams available for this product' }]
             }
             onChange={(tag) => {
               if (!productCode || !tag) return;

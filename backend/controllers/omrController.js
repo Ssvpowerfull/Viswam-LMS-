@@ -21,6 +21,7 @@ import {
   isCbaOmrProgramme,
   normalizeOmrAnswerList,
   parseAnswerKeyCsv,
+  resolveCbaSubject,
   resolveStoredExamName,
   subjectsForAssessment,
 } from '../services/omrService.js';
@@ -594,16 +595,17 @@ export async function createOmrAssessment(req, res) {
       }
     }
 
+    const cbaSubject = resolveCbaSubject(productCode, body.productName, subject);
     const doc = await OmrAssessment.create({
       name,
       productCode,
       productName: String(body.productName || '').trim() || undefined,
       classNumber,
-      subject,
+      subject: cbaSubject || subject,
       examName: storedExam.examName,
       program: normalizeProgramLabel(body.program) || undefined,
       testName: normalizeTestNameLabel(body.testName) || undefined,
-      stream: String(body.stream || '').trim().toUpperCase() || undefined,
+      stream: cbaSubject ? undefined : String(body.stream || '').trim().toUpperCase() || undefined,
       examDate: body.examDate ? new Date(body.examDate) : undefined,
       durationMinutes: Number(body.durationMinutes) || 30,
       totalQuestions,
@@ -712,6 +714,15 @@ export async function updateOmrAssessment(req, res) {
     if (storedExam.error) return res.status(400).json({ message: storedExam.error });
     if (body.examName != null || isCbaOmrProgramme(nextProductCode, nextProductName)) {
       doc.examName = storedExam.examName;
+    }
+    const cbaSubject = resolveCbaSubject(
+      nextProductCode,
+      nextProductName,
+      body.subject != null ? body.subject : doc.subject,
+    );
+    if (cbaSubject) {
+      doc.subject = cbaSubject;
+      doc.set('stream', undefined);
     }
 
     const questions = parseQuestionsBody(body, doc.totalQuestions);

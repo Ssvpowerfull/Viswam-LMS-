@@ -175,9 +175,25 @@ function emptyForm(productCode = ''): FormState {
 }
 
 function assignmentTagFromRow(row: OmrAssessment): string {
+  if (isCbaOmrProgramme(row.productCode, row.productName)) {
+    const subject = String(row.subject || '').trim();
+    if (subject && !isAcademicStreamCode(subject) && !/^(cba|general)$/i.test(subject)) return subject;
+    return 'English';
+  }
   const stream = normalizeAcademicStream(row.stream);
   if (stream && isAcademicStreamCode(stream)) return stream;
   return '';
+}
+
+function cbaSubjectChoices(product: Product | null, classNumber: string): { value: string; label: string }[] {
+  const names = new Set<string>();
+  for (const raw of [...getSubjectsForClass(product, classNumber), ...getProductCatalogTags(product)]) {
+    const name = String(raw || '').trim();
+    if (!name || isAcademicStreamCode(name)) continue;
+    names.add(name);
+  }
+  if (![...names].some((name) => name.toLowerCase() === 'english')) names.add('English');
+  return [...names].map((name) => ({ value: name, label: name }));
 }
 
 const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
@@ -254,6 +270,15 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     [products, form.productCode],
   );
   const cbaProgramme = isCbaOmrProgramme(form.productCode, selectedProduct?.name);
+
+  useEffect(() => {
+    if (!cbaProgramme) return;
+    if (!form.assignmentTag || isAcademicStreamCode(form.assignmentTag)) {
+      setForm((current) =>
+        current.assignmentTag === 'English' ? current : { ...current, assignmentTag: 'English' },
+      );
+    }
+  }, [cbaProgramme, form.assignmentTag]);
 
   const assignmentFolders = useMemo(() => {
     const nameByCode = new Map(
@@ -332,7 +357,13 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       .sort((a, b) => compareLabels(a.schoolName, b.schoolName));
   }, [results, selected?.classNumber]);
 
+  const cbaSubjects = useMemo(
+    () => cbaSubjectChoices(selectedProduct, form.classNumber),
+    [selectedProduct, form.classNumber],
+  );
+
   const assignmentOptions = useMemo(() => {
+    if (cbaProgramme) return [];
     const catalog = [
       ...getSubjectsForClass(selectedProduct, form.classNumber),
       ...getProductCatalogTags(selectedProduct),
@@ -349,7 +380,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       });
     }
     return opts;
-  }, [selectedProduct, form.classNumber, form.assignmentTag]);
+  }, [cbaProgramme, selectedProduct, form.classNumber, form.assignmentTag]);
 
   const assignmentLabel = (value: string) => {
     const hit = assignmentOptions.find((o) => o.value === value);
@@ -813,16 +844,17 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
           }));
     const tag = form.assignmentTag.trim();
     const streamCode = isAcademicStreamCode(tag) ? normalizeAcademicStream(tag) : '';
+    const cbaSubject = cbaPaper ? (isAcademicStreamCode(tag) || !tag ? 'English' : tag) : '';
     const body = {
       name: form.name.trim(),
       examName: (cbaPaper ? normalizeCbaExamName(form.examName) : form.examName.trim()) || undefined,
       program: form.program.trim() || undefined,
       testName: form.testName.trim() || undefined,
-      stream: streamCode || '',
+      stream: cbaPaper ? '' : streamCode || '',
       productCode: form.productCode,
       productName: product?.name,
       classNumber: form.classNumber.trim(),
-      subject: tag || (cbaPaper ? 'CBA' : 'General'),
+      subject: cbaPaper ? cbaSubject : tag || 'General',
       examDate: form.examDate.trim() || undefined,
       durationMinutes: Number(form.durationMinutes) || 30,
       totalQuestions: qs.length,
@@ -1577,7 +1609,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                   setForm({
                     ...form,
                     productCode: code,
-                    assignmentTag: '',
+                    assignmentTag: nextCba ? 'English' : '',
                     examName: nextCba ? normalizeCbaExamName(form.examName) || 'Mid-Term' : form.examName,
                   });
                 }}
@@ -1600,25 +1632,27 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>{cbaProgramme ? 'Stream (optional)' : 'Stream'}</Label>
+              <Label>{cbaProgramme ? 'Subject' : 'Stream'}</Label>
               <Select
-                value={form.assignmentTag || undefined}
+                value={(cbaProgramme ? (isAcademicStreamCode(form.assignmentTag) ? 'English' : form.assignmentTag) : form.assignmentTag) || undefined}
                 onValueChange={(assignmentTag) => setForm({ ...form, assignmentTag })}
                 disabled={!form.productCode}
               >
                 <SelectTrigger>
                   <SelectValue
                     placeholder={
-                      form.productCode
-                        ? assignmentOptions.length
-                          ? 'Select stream'
-                          : 'No streams available for this product'
-                        : 'Select a program / product first'
+                      cbaProgramme
+                        ? 'English'
+                        : form.productCode
+                          ? assignmentOptions.length
+                            ? 'Select stream'
+                            : 'No streams available for this product'
+                          : 'Select a program / product first'
                     }
                   />
                 </SelectTrigger>
                 <SelectContent className="z-[200] max-h-72 bg-white text-slate-900">
-                  {assignmentOptions.map((opt) => (
+                  {(cbaProgramme ? cbaSubjects : assignmentOptions).map((opt) => (
                     <SelectItem key={`stream:${opt.value}`} value={opt.value}>
                       {opt.label}
                     </SelectItem>

@@ -44,10 +44,66 @@ function subjectCell(row: OmrSheetResult, subject: string): string {
   return excelSafeScoreFraction(marks.obtained, marks.total);
 }
 
+function markedOptionsCell(value: unknown): string {
+  const list = Array.isArray(value) ? value : value == null || value === '' ? [] : [value];
+  return [...new Set(list.map((item) => String(item || '').trim().toUpperCase()).filter((item) => /^[A-D]$/.test(item)))]
+    .sort()
+    .join(', ');
+}
+
+function responseQuestionNumbers(results: OmrSheetResult[], questionCount?: number): number[] {
+  let max = Number(questionCount) || 0;
+  for (const row of results) {
+    for (const key of Object.keys(row.answers || {})) {
+      const number = Number(key);
+      if (Number.isFinite(number) && number > max) max = number;
+    }
+  }
+  if (max < 1) return [];
+  return Array.from({ length: max }, (_, index) => index + 1);
+}
+
 export function buildOmrResultsCsv(
   results: OmrSheetResult[],
-  opts: { assessmentName?: string; subjects?: string[] } = {},
+  opts: {
+    assessmentName?: string;
+    subjects?: string[];
+    resultFormat?: 'marks' | 'responses';
+    questionCount?: number;
+  } = {},
 ): string {
+  if (opts.resultFormat === 'responses') {
+    const questions = responseQuestionNumbers(results, opts.questionCount);
+    const lines: string[] = [
+      csvRow(['Assessment:', opts.assessmentName || 'OMR results']),
+      '',
+      csvRow([
+        'S.NO',
+        'School Code',
+        'School Name',
+        'Roll Number',
+        'Student',
+        'Class',
+        'Section',
+        ...questions.map((number) => `Q${number}`),
+      ]),
+    ];
+    results.forEach((row, idx) => {
+      lines.push(
+        csvRow([
+          idx + 1,
+          row.schoolCode || '',
+          row.schoolName || '',
+          row.rollNumber || '',
+          row.studentName || '',
+          row.classNumber || '',
+          row.section || '',
+          ...questions.map((number) => markedOptionsCell(row.answers?.[String(number)])),
+        ]),
+      );
+    });
+    return `${lines.join('\n')}\n`;
+  }
   const subjects = opts.subjects?.length ? opts.subjects : subjectsFromResults(results);
   const lines: string[] = [
     csvRow(['Assessment:', opts.assessmentName || 'OMR results']),
@@ -109,7 +165,12 @@ export function omrResultsCsvFilename(assessmentName?: string): string {
 
 export async function downloadOmrResultsCsv(
   results: OmrSheetResult[],
-  opts: { assessmentName?: string; subjects?: string[] } = {},
+  opts: {
+    assessmentName?: string;
+    subjects?: string[];
+    resultFormat?: 'marks' | 'responses';
+    questionCount?: number;
+  } = {},
 ): Promise<void> {
   const filename = omrResultsCsvFilename(opts.assessmentName);
   const content = buildOmrResultsCsv(results, opts);

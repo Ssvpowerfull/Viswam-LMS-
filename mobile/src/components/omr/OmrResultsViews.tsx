@@ -22,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
   adminGetOmrTestReport,
+  isCbaOmrProgramme,
   adminListOmrAssessments,
   adminListOmrResults,
   adminListOmrTestReports,
@@ -873,7 +874,7 @@ function TestReportTable({ report, rows }: { report: OmrTestReport; rows: OmrTes
       >
         <Ionicons name="download-outline" size={18} color={colors.accent} />
         <Text style={[styles.cardTitle, { color: colors.accent }]}>
-          {downloading ? 'Saving…' : 'Download CSV'}
+          {downloading ? 'Saving…' : report.resultFormat === 'responses' ? 'Download response sheet' : 'Download CSV'}
         </Text>
       </Pressable>
 
@@ -1190,6 +1191,10 @@ function AssessmentResultsHub({
                         selected.questions?.map((q) => q.subject || '').filter(Boolean) ||
                           (selected.subject ? [selected.subject] : []),
                       ),
+                      resultFormat: isCbaOmrProgramme(selected.productCode, selected.productName)
+                        ? 'responses'
+                        : 'marks',
+                      questionCount: selected.totalQuestions,
                     });
                     Alert.alert('CSV ready', 'Use the share sheet to save the file to Downloads or Files.');
                   } catch (e) {
@@ -1206,7 +1211,11 @@ function AssessmentResultsHub({
               style={styles.card}
             >
               <Text style={[styles.cardTitle, { textAlign: 'center' }]}>
-                {resultsDownloading ? 'Saving…' : 'Download CSV (subject-wise)'}
+                {resultsDownloading
+                  ? 'Saving…'
+                  : isCbaOmrProgramme(selected.productCode, selected.productName)
+                    ? 'Download response sheet'
+                    : 'Download CSV (subject-wise)'}
               </Text>
             </Pressable>
             <RollNumberSearch value={rollSearch} onChange={setRollSearch} matched={filteredResults.length} total={results.length} />

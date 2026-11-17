@@ -22,8 +22,12 @@ import {
   type Product,
 } from '@/src/lib/super-admin/products';
 import {
+  CBA_EXAM_NAMES,
+  isCbaOmrProgramme,
+  normalizeCbaExamName,
   OMR_PROGRAM_LABELS,
   OMR_TEST_NAME_LABELS,
+  withCbaProgramme,
   saCreateOmrAssessment,
   saDeleteOmrAssessment,
   saGetOmrSchoolLeaderboard,
@@ -266,6 +270,7 @@ export function SuperAdminOmrManager() {
     () => products.find((p) => p.code === productCode) || null,
     [products, productCode],
   );
+  const cbaProgramme = isCbaOmrProgramme(productCode, selectedProduct?.name);
 
   const assignmentOptions = useMemo(() => {
     const catalog = [
@@ -332,9 +337,9 @@ export function SuperAdminOmrManager() {
         saGetOmrStorageStats().catch(() => null),
       ]);
       setRows(list);
-      setProducts(prods);
+      setProducts(withCbaProgramme(prods));
       setOmrStorage(storage);
-      if (!productCode && prods[0]?.code) setProductCode(prods[0].code);
+      if (!productCode && withCbaProgramme(prods)[0]?.code) setProductCode(withCbaProgramme(prods)[0].code);
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'Failed to load');
     } finally {
@@ -440,7 +445,11 @@ export function SuperAdminOmrManager() {
     setPendingPaper(null);
     setSelected(row);
     setName(row.name);
-    setExamName(row.examName || '');
+    setExamName(
+      isCbaOmrProgramme(row.productCode, row.productName)
+        ? normalizeCbaExamName(row.examName) || 'Mid-Term'
+        : row.examName || '',
+    );
     setProgram(row.program || '');
     setTestName(row.testName || '');
     setProductCode(row.productCode);
@@ -480,14 +489,14 @@ export function SuperAdminOmrManager() {
         }));
     return {
       name: name.trim(),
-      examName: examName.trim() || undefined,
+      examName: (cbaProgramme ? normalizeCbaExamName(examName) : examName.trim()) || undefined,
       program: program.trim() || undefined,
       testName: testName.trim() || undefined,
       stream: streamCode || '',
       productCode,
       productName: product?.name,
       classNumber: classNumber.trim(),
-      subject: tag || 'General',
+      subject: tag || (cbaProgramme ? 'CBA' : 'General'),
       examDate: examDate.trim() || undefined,
       durationMinutes: Number(durationMinutes) || 30,
       totalQuestions: qs.length || Number(totalQuestions) || 1,
@@ -505,7 +514,11 @@ export function SuperAdminOmrManager() {
       Alert.alert('Missing fields', 'Title and program / product are required');
       return;
     }
-    if (!assignmentTag.trim()) {
+    if (cbaProgramme && !normalizeCbaExamName(examName)) {
+      Alert.alert('Missing exam', 'CBA papers must be Mid-Term or Final Term');
+      return;
+    }
+    if (!cbaProgramme && !assignmentTag.trim()) {
       Alert.alert('Missing stream', 'Select a stream for this question paper');
       return;
     }
@@ -1035,7 +1048,13 @@ export function SuperAdminOmrManager() {
           ) : (
             <>
               <SaButton
-                label={resultsDownloading ? 'Saving…' : 'Download CSV (subject-wise)'}
+                label={
+                  resultsDownloading
+                    ? 'Saving…'
+                    : isCbaOmrProgramme(selected?.productCode, selected?.productName)
+                      ? 'Download response sheet'
+                      : 'Download CSV (subject-wise)'
+                }
                 variant="outline"
                 disabled={resultsDownloading}
                 loading={resultsDownloading}
@@ -1050,6 +1069,10 @@ export function SuperAdminOmrManager() {
                           selected?.questions?.map((q) => q.subject || '').filter(Boolean) ||
                             (selected?.subject ? [selected.subject] : []),
                         ),
+                        resultFormat: isCbaOmrProgramme(selected?.productCode, selected?.productName)
+                          ? 'responses'
+                          : 'marks',
+                        questionCount: selected?.totalQuestions,
                       });
                       Alert.alert('CSV ready', 'Use the share sheet to save the file to Downloads or Files.');
                     } catch (e) {
@@ -1202,6 +1225,8 @@ export function SuperAdminOmrManager() {
           </Text>
           <View style={{ height: 8 }} />
           <View style={styles.actions}>
+            {report?.resultFormat === 'responses' ? null : (
+              <>
             <SaButton
               label={releasingRank === 'state' ? 'Saving…' : report?.stateRankReleased ? 'Hold State Rank' : 'Release State Rank'}
               variant={report?.stateRankReleased ? 'outline' : 'primary'}
@@ -1214,6 +1239,8 @@ export function SuperAdminOmrManager() {
               disabled={Boolean(releasingRank) || !report}
               onPress={() => releaseRank('national', !report?.nationalRankReleased)}
             />
+              </>
+            )}
           </View>
           <View style={{ height: 12 }} />
           {busy ? (
@@ -1223,7 +1250,13 @@ export function SuperAdminOmrManager() {
           ) : (
             <>
               <SaButton
-                label={reportDownloading ? 'Saving…' : 'Download CSV (subject-wise)'}
+                label={
+                  reportDownloading
+                    ? 'Saving…'
+                    : report?.resultFormat === 'responses'
+                      ? 'Download response sheet'
+                      : 'Download CSV (subject-wise)'
+                }
                 variant="outline"
                 disabled={reportDownloading}
                 loading={reportDownloading}
@@ -1266,7 +1299,16 @@ export function SuperAdminOmrManager() {
           <SaField label="Title" value={name} onChangeText={setName} placeholder="6th Risers+ OT-1 MPC" />
           <View style={styles.twoCol}>
             <View style={styles.col}>
-              <SaField label="Exam Name" value={examName} onChangeText={setExamName} placeholder="OT-1" />
+              {cbaProgramme ? (
+                <OttFilterDropdown
+                  label="Exam"
+                  value={normalizeCbaExamName(examName) || ''}
+                  options={CBA_EXAM_NAMES.map((exam) => ({ value: exam, label: exam }))}
+                  onChange={(exam) => setExamName(exam)}
+                />
+              ) : (
+                <SaField label="Exam Name" value={examName} onChangeText={setExamName} placeholder="OT-1" />
+              )}
             </View>
             <View style={styles.col}>
               <SaField
@@ -1300,7 +1342,9 @@ export function SuperAdminOmrManager() {
 
           <SectionTitle>Program / product & stream</SectionTitle>
           <Text style={styles.meta}>
-            Pick a product (IIT programs). Then choose the stream combination for this question paper.
+            {cbaProgramme
+              ? 'CBA has two exams, Mid-Term and Final Term. Schools scan the same OMR sheet used for IIT. The downloaded result sheet lists the option marked on each question.'
+              : 'Pick a product (IIT programs). Then choose the stream combination for this question paper.'}
           </Text>
           <OttFilterDropdown
             label="Program / product"
@@ -1324,12 +1368,16 @@ export function SuperAdminOmrManager() {
             }
             onChange={(code) => {
               if (!code) return;
+              const product = products.find((item) => item.code === code);
               setProductCode(code);
               setAssignmentTag('');
+              if (isCbaOmrProgramme(code, product?.name)) {
+                setExamName((current) => normalizeCbaExamName(current) || 'Mid-Term');
+              }
             }}
           />
           <OttFilterDropdown
-            label="Stream"
+            label={cbaProgramme ? 'Stream (optional)' : 'Stream'}
             value={productCode ? assignmentTag : ''}
             options={
               !productCode

@@ -1,4 +1,10 @@
-import { OMR_TEST_NAME_LABELS, type OmrAssessment, type OmrTestReportGroup } from "@/lib/omr-api";
+import {
+  isCbaOmrProgramme,
+  normalizeCbaExamName,
+  OMR_TEST_NAME_LABELS,
+  type OmrAssessment,
+  type OmrTestReportGroup,
+} from "@/lib/omr-api";
 
 const OTHER_TEST = "Other";
 
@@ -180,15 +186,21 @@ export function buildOmrTestReportGroupsFromAssessments(
     const classNumber = String(a.classNumber || "").trim();
     const stream = String(a.stream || "").trim().toUpperCase();
     const id = String(a.id || a._id || "").trim();
-    if (!id && !bubbleTestName) continue;
+    const cbaExam = isCbaOmrProgramme(a.productCode, a.productName)
+      ? normalizeCbaExamName(a.examName)
+      : null;
+    if (!id && !bubbleTestName && !cbaExam) continue;
 
-    const key = bubbleTestName
-      ? `${bubbleTestName}::${program}::${classNumber}::${stream}`
-      : `paper::${id || bubbleTestName}`;
-    const testName =
-      bubbleTestName ||
-      String(a.examName || a.name || "Untitled paper").trim() ||
-      id;
+    const key = cbaExam
+      ? `cba::${cbaExam}::${program}::${classNumber}::${stream}`
+      : bubbleTestName
+        ? `${bubbleTestName}::${program}::${classNumber}::${stream}`
+        : `paper::${id || bubbleTestName}`;
+    const testName = cbaExam
+      ? cbaExam
+      : bubbleTestName ||
+        String(a.examName || a.name || "Untitled paper").trim() ||
+        id;
 
     if (!groups.has(key)) {
       groups.set(key, {

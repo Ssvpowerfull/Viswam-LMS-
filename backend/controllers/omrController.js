@@ -15,9 +15,13 @@ import Teacher from '../models/Teacher.js';
 import School from '../models/School.js';
 import {
   buildQuestionsFromKey,
+  cbaResponseColumns,
+  formatMarkedOptions,
   gradeOmrAnswers,
+  isCbaOmrProgramme,
   normalizeOmrAnswerList,
   parseAnswerKeyCsv,
+  resolveStoredExamName,
   subjectsForAssessment,
 } from '../services/omrService.js';
 import { toPublicMediaUrl } from '../utils/mediaUrl.js';
@@ -571,6 +575,9 @@ export async function createOmrAssessment(req, res) {
       ? body.sections.map((s) => String(s).trim().toUpperCase()).filter(Boolean)
       : [];
 
+    const storedExam = resolveStoredExamName(productCode, body.productName, body.examName);
+    if (storedExam.error) return res.status(400).json({ message: storedExam.error });
+
     const publish = Boolean(body.publish);
     if (publish) {
       const sheetTestName = normalizeTestNameLabel(body.testName);
@@ -593,7 +600,7 @@ export async function createOmrAssessment(req, res) {
       productName: String(body.productName || '').trim() || undefined,
       classNumber,
       subject,
-      examName: String(body.examName || '').trim() || undefined,
+      examName: storedExam.examName,
       program: normalizeProgramLabel(body.program) || undefined,
       testName: normalizeTestNameLabel(body.testName) || undefined,
       stream: String(body.stream || '').trim().toUpperCase() || undefined,
@@ -669,7 +676,6 @@ export async function updateOmrAssessment(req, res) {
         normalizeClassNumberLabel(body.classNumber) || String(body.classNumber).trim();
     }
     if (body.subject != null) doc.subject = String(body.subject).trim();
-    if (body.examName != null) doc.examName = String(body.examName).trim() || undefined;
     if (body.program != null) doc.program = normalizeProgramLabel(body.program) || undefined;
     if (body.testName != null) doc.testName = normalizeTestNameLabel(body.testName) || undefined;
     if (body.stream != null) {
@@ -697,6 +703,15 @@ export async function updateOmrAssessment(req, res) {
     }
     if (Array.isArray(body.sections)) {
       doc.sections = body.sections.map((s) => String(s).trim().toUpperCase()).filter(Boolean);
+    }
+
+    const nextProductCode = body.productCode != null ? String(body.productCode).trim().toUpperCase() : doc.productCode;
+    const nextProductName = body.productName != null ? String(body.productName).trim() : doc.productName;
+    const nextExamName = body.examName != null ? body.examName : doc.examName;
+    const storedExam = resolveStoredExamName(nextProductCode, nextProductName, nextExamName);
+    if (storedExam.error) return res.status(400).json({ message: storedExam.error });
+    if (body.examName != null || isCbaOmrProgramme(nextProductCode, nextProductName)) {
+      doc.examName = storedExam.examName;
     }
 
     const questions = parseQuestionsBody(body, doc.totalQuestions);
@@ -1353,13 +1368,18 @@ export async function importTeacherOmrRoster(req, res) {
   }
 }
 
-/** Same identity as a test-report card: Test Name + Program + Class + Stream. */
+/** Same identity as a test-report card: Test Name + Program + Class + Stream.
+ * CBA Mid-Term and Final Term stay separate even when they share a sheet bubble. */
 function testReportGroupKey(assessment) {
+  const program = String(assessment?.program || '').trim();
+  const classNumber = String(assessment?.classNumber || '').trim();
+  const stream = String(assessment?.stream || '').trim().toUpperCase();
+  const cbaExam = isCbaOmrProgramme(assessment?.productCode, assessment?.productName)
+    ? resolveStoredExamName(assessment?.productCode, assessment?.productName, assessment?.examName).examName
+    : null;
+  if (cbaExam) return `cba::${cbaExam}::${program}::${classNumber}::${stream}`;
   const bubbleTestName = String(assessment?.testName || '').trim();
   if (!bubbleTestName) return `paper::${String(assessment?._id || '')}`;
-  const program = String(assessment.program || '').trim();
-  const classNumber = String(assessment.classNumber || '').trim();
-  const stream = String(assessment.stream || '').trim().toUpperCase();
   return `${bubbleTestName}::${program}::${classNumber}::${stream}`;
 }
 
@@ -1435,9 +1455,15 @@ function groupAssessmentsForTestReport(assessments) {
     const program = String(a.program || '').trim();
     const classNumber = String(a.classNumber || '').trim();
     const stream = String(a.stream || '').trim().toUpperCase();
+    const cbaExam = isCbaOmrProgramme(a.productCode, a.productName)
+      ? resolveStoredExamName(a.productCode, a.productName, a.examName).examName
+      : null;
     let key;
     let testName;
-    if (bubbleTestName) {
+    if (cbaExam) {
+      key = testReportGroupKey(a);
+      testName = cbaExam;
+    } else if (bubbleTestName) {
       key = testReportGroupKey(a);
       testName = bubbleTestName;
     } else {
@@ -1518,6 +1544,10 @@ function findTestReportGroup(groups, query = {}) {
 function buildTestReportRows(assessments, sheets, schoolProfiles = new Map()) {
   const totalPossible = assessments.reduce((s, a) => s + (Number(a.totalMarks) || 0), 0);
   const assessmentById = new Map(assessments.map((a) => [String(a._id), a]));
+  const responseColumns =
+    assessments.length && assessments.every((a) => isCbaOmrProgramme(a.productCode, a.productName))
+      ? cbaResponseColumns(assessments)
+      : null;
 
   const byStudent = new Map();
   for (const sheet of sheets) {
@@ -1541,6 +1571,9 @@ function buildTestReportRows(assessments, sheets, schoolProfiles = new Map()) {
         section: sectionKey || null,
         marks: {},
         totalObtained: 0,
+        ...(responseColumns
+          ? { responses: Object.fromEntries(responseColumns.map((column) => [column.key, ''])) }
+          : {}),
       });
     }
     const row = byStudent.get(key);
@@ -1550,6 +1583,14 @@ function buildTestReportRows(assessments, sheets, schoolProfiles = new Map()) {
       sheet.answers instanceof Map
         ? Object.fromEntries([...sheet.answers.entries()])
         : sheet.answers || {};
+    if (responseColumns && row.responses) {
+      for (const column of responseColumns) {
+        if (column.assessmentId !== String(sheet.assessmentId)) continue;
+        row.responses[column.key] = formatMarkedOptions(
+          answers[String(column.number)] ?? answers[column.number],
+        );
+      }
+    }
     const graded = gradeOmrAnswers(assessment, answers);
     const subjectMarks = graded.subjectMarks || {};
     const labels = Object.keys(subjectMarks);
@@ -1619,6 +1660,9 @@ async function loadAdminVisibleAssessments(req) {
 }
 
 function serializeTestReportGroup(group) {
+  const papers = group.assessments || [];
+  const responseSheet =
+    papers.length > 0 && papers.every((paper) => isCbaOmrProgramme(paper.productCode, paper.productName));
   return {
     key: group.key,
     name: group.name,
@@ -1628,7 +1672,9 @@ function serializeTestReportGroup(group) {
     stream: group.stream || '',
     examDate: group.examDate,
     subjects: group.subjects,
-    assessmentIds: group.assessments.map((a) => String(a._id)),
+    assessmentIds: papers.map((a) => String(a._id)),
+    resultFormat: responseSheet ? 'responses' : 'marks',
+    ...(responseSheet ? { responseColumns: cbaResponseColumns(papers) } : {}),
   };
 }
 

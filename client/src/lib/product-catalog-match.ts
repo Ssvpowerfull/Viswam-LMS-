@@ -34,6 +34,12 @@ export const PLATFORM_CATALOG_MATCH: CatalogEntry[] = [
     name: "IIT Winners",
   },
   {
+    key: "cba",
+    canonicalCode: "CBA",
+    aliases: ["cba"],
+    name: "CBA",
+  },
+  {
     key: "abacus",
     canonicalCode: "ABACUS",
     aliases: ["abacus", "abacus_level", "abacus level"],

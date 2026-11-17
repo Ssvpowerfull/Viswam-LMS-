@@ -3,6 +3,7 @@ import { Download, FileSpreadsheet, Folder, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
   adminGetOmrTestReport,
+  isCbaOmrProgramme,
   adminListOmrAssessments,
   adminListOmrResults,
   adminListOmrTestReports,
@@ -402,6 +403,8 @@ export function OmrResultsHub({
       const csv = omrResultsToCsv(results, {
         assessmentName: selected.name,
         subjects: subjectsFromOmrResults(results),
+        resultFormat: isCbaOmrProgramme(selected.productCode, selected.productName) ? 'responses' : 'marks',
+        questionCount: selected.totalQuestions,
       });
       const saved = await downloadTextFile(filename, `﻿${csv}`);
       if (!saved.ok && !saved.cancelled) {
@@ -452,7 +455,13 @@ export function OmrResultsHub({
         ) : (
           <div className="space-y-3">
             <VdButton
-              label={resultsDownloading ? "Saving…" : "Download CSV (subject-wise)"}
+              label={
+                resultsDownloading
+                  ? "Saving…"
+                  : isCbaOmrProgramme(selected.productCode, selected.productName)
+                    ? "Download response sheet"
+                    : "Download CSV (subject-wise)"
+              }
               variant="outline"
               onClick={() => void downloadResultsCsv()}
               loading={resultsDownloading}
@@ -490,7 +499,13 @@ export function OmrResultsHub({
         ) : report && report.rows.length > 0 ? (
           <div className="space-y-3">
             <VdButton
-              label={reportDownloading ? "Saving…" : "Download CSV"}
+              label={
+                reportDownloading
+                  ? "Saving…"
+                  : report?.resultFormat === "responses"
+                    ? "Download response sheet"
+                    : "Download CSV"
+              }
               variant="outline"
               onClick={() => void downloadReportCsv()}
               loading={reportDownloading}

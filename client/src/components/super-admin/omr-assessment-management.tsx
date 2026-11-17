@@ -50,8 +50,12 @@ import {
 import {
   downloadOmrAnswerKeyTemplate,
   omrResultsToCsv,
+  CBA_EXAM_NAMES,
+  isCbaOmrProgramme,
+  normalizeCbaExamName,
   OMR_PROGRAM_LABELS,
   OMR_TEST_NAME_LABELS,
+  withCbaProgramme,
   parseAnswerKeyCsvClient,
   questionsToCsv,
   saCreateOmrAssessment,
@@ -249,6 +253,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     () => products.find((p) => p.code === form.productCode) || null,
     [products, form.productCode],
   );
+  const cbaProgramme = isCbaOmrProgramme(form.productCode, selectedProduct?.name);
 
   const assignmentFolders = useMemo(() => {
     const nameByCode = new Map(
@@ -368,10 +373,10 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
         fetchProducts().catch(() => [] as Product[]),
       ]);
       setRows(list);
-      setProducts(prods);
+      setProducts(withCbaProgramme(prods));
       setForm((f) => ({
         ...f,
-        productCode: f.productCode || prods[0]?.code || '',
+        productCode: f.productCode || withCbaProgramme(prods)[0]?.code || '',
       }));
       void loadOmrStorage();
     } catch (e) {
@@ -448,7 +453,9 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     setPendingPaperFile(null);
     setForm({
       name: row.name || '',
-      examName: row.examName || '',
+      examName: isCbaOmrProgramme(row.productCode, row.productName)
+        ? normalizeCbaExamName(row.examName) || 'Mid-Term'
+        : row.examName || '',
       program: row.program || '',
       testName: row.testName || '',
       productCode: row.productCode || '',
@@ -576,6 +583,8 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     const csv = omrResultsToCsv(results, {
       assessmentName: selected?.name,
       subjects: resultSubjects,
+      resultFormat: isCbaOmrProgramme(selected?.productCode, selected?.productName) ? 'responses' : 'marks',
+      questionCount: selected?.totalQuestions,
     });
     const saved = await downloadTextFile(filename, `\uFEFF${csv}`);
     if (!saved.ok && !saved.cancelled) {
@@ -767,7 +776,16 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       });
       return;
     }
-    if (!form.assignmentTag.trim()) {
+    const cbaPaper = isCbaOmrProgramme(form.productCode, products.find((p) => p.code === form.productCode)?.name);
+    if (cbaPaper && !normalizeCbaExamName(form.examName)) {
+      toast({
+        title: 'Missing exam',
+        description: 'CBA papers must be Mid-Term or Final Term',
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (!cbaPaper && !form.assignmentTag.trim()) {
       toast({
         title: 'Missing stream',
         description: 'Select a stream for this question paper',
@@ -797,14 +815,14 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     const streamCode = isAcademicStreamCode(tag) ? normalizeAcademicStream(tag) : '';
     const body = {
       name: form.name.trim(),
-      examName: form.examName.trim() || undefined,
+      examName: (cbaPaper ? normalizeCbaExamName(form.examName) : form.examName.trim()) || undefined,
       program: form.program.trim() || undefined,
       testName: form.testName.trim() || undefined,
       stream: streamCode || '',
       productCode: form.productCode,
       productName: product?.name,
       classNumber: form.classNumber.trim(),
-      subject: tag || 'General',
+      subject: tag || (cbaPaper ? 'CBA' : 'General'),
       examDate: form.examDate.trim() || undefined,
       durationMinutes: Number(form.durationMinutes) || 30,
       totalQuestions: qs.length,
@@ -951,7 +969,9 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
               disabled={!results.length}
             >
               <Download className="mr-2 h-4 w-4" />
-              Download CSV
+              {isCbaOmrProgramme(selected?.productCode, selected?.productName)
+                ? 'Download response sheet'
+                : 'Download CSV'}
             </Button>
             <Button variant="outline" onClick={() => setMode('list')}>
               Back to list
@@ -1347,6 +1367,8 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                 ))}
               </SelectContent>
             </Select>
+            {report?.resultFormat === 'responses' ? null : (
+              <>
             <Button
               type="button"
               variant={report?.stateRankReleased ? 'outline' : 'default'}
@@ -1365,13 +1387,15 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
               {releasingRank === 'national' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               {report?.nationalRankReleased ? 'Hold National Rank' : 'Release National Rank'}
             </Button>
+              </>
+            )}
             <Button
               variant="outline"
               onClick={() => void downloadReportCsv()}
               disabled={!report?.rows.length}
             >
               <Download className="mr-2 h-4 w-4" />
-              Download CSV
+              {report?.resultFormat === 'responses' ? 'Download response sheet' : 'Download CSV'}
             </Button>
             <Button variant="outline" onClick={() => setMode('reports')}>
               Back to reports
@@ -1475,12 +1499,30 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Exam Name</Label>
-              <Input
-                value={form.examName}
-                onChange={(e) => setForm({ ...form, examName: e.target.value })}
-                placeholder="OT-1"
-              />
+              <Label>{cbaProgramme ? 'Exam' : 'Exam Name'}</Label>
+              {cbaProgramme ? (
+                <Select
+                  value={normalizeCbaExamName(form.examName) || undefined}
+                  onValueChange={(examName) => setForm({ ...form, examName })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Mid-Term or Final Term" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CBA_EXAM_NAMES.map((exam) => (
+                      <SelectItem key={exam} value={exam}>
+                        {exam}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  value={form.examName}
+                  onChange={(e) => setForm({ ...form, examName: e.target.value })}
+                  placeholder="OT-1"
+                />
+              )}
             </div>
             <div className="space-y-1.5">
               <Label>Total Marks</Label>
@@ -1520,16 +1562,25 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
         <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
           <h3 className="text-base font-bold text-slate-900">Program / product &amp; stream</h3>
           <p className="text-xs text-slate-500">
-            Pick a product (IIT programs). Then choose the stream combination for this question paper.
+            {cbaProgramme
+              ? 'CBA has two exams, Mid-Term and Final Term. Schools scan the same OMR sheet used for IIT. The downloaded result sheet lists the option marked on each question.'
+              : 'Pick a product (IIT programs). Then choose the stream combination for this question paper.'}
           </p>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Program / product</Label>
               <Select
                 value={form.productCode}
-                onValueChange={(code) =>
-                  setForm({ ...form, productCode: code, assignmentTag: '' })
-                }
+                onValueChange={(code) => {
+                  const product = products.find((item) => item.code === code);
+                  const nextCba = isCbaOmrProgramme(code, product?.name);
+                  setForm({
+                    ...form,
+                    productCode: code,
+                    assignmentTag: '',
+                    examName: nextCba ? normalizeCbaExamName(form.examName) || 'Mid-Term' : form.examName,
+                  });
+                }}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Select program or product" />
@@ -1549,7 +1600,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Stream</Label>
+              <Label>{cbaProgramme ? 'Stream (optional)' : 'Stream'}</Label>
               <Select
                 value={form.assignmentTag || undefined}
                 onValueChange={(assignmentTag) => setForm({ ...form, assignmentTag })}

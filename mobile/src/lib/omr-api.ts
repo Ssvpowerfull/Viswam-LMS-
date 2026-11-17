@@ -118,6 +118,34 @@ export const OMR_PROGRAM_LABELS = ['Eduapt', 'Risers+', 'Winners+', 'Prime+', 'R
 /** Fixed "Test Name" bubble labels printed on the physical sheet. */
 export const OMR_TEST_NAME_LABELS = ['OT-1', 'OT-2', 'OT-3', 'OT-4', 'COT-1', 'COT-2', 'GT-1'] as const;
 
+/** CBA exams. The physical sheet stays the IIT format; these are the two CBA papers. */
+export const CBA_EXAM_NAMES = ['Mid-Term', 'Final Term'] as const;
+
+export function isCbaOmrProgramme(productCode?: string | null, productName?: string | null): boolean {
+  const code = String(productCode || '')
+    .toUpperCase()
+    .trim()
+    .replace(/\s+/g, '_')
+    .replace(/[^A-Z0-9_]/g, '');
+  const name = String(productName || '').trim().toLowerCase();
+  return code === 'CBA' || name === 'cba';
+}
+
+export function normalizeCbaExamName(value?: string | null): (typeof CBA_EXAM_NAMES)[number] | null {
+  const raw = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+  if (raw === 'midterm') return 'Mid-Term';
+  if (raw === 'finalterm') return 'Final Term';
+  return null;
+}
+
+export function withCbaProgramme<T extends { code: string; name: string; productGroup?: string }>(products: T[]): T[] {
+  if (products.some((product) => isCbaOmrProgramme(product.code, product.name))) return products;
+  return [...products, { code: 'CBA', name: 'CBA', productGroup: 'CBA' } as T];
+}
+
 export type OmrAssessment = {
   id: string;
   _id?: string;
@@ -399,6 +427,14 @@ export type OmrTestReportGroup = {
   assessmentIds: string[];
   stateRankReleased?: boolean;
   nationalRankReleased?: boolean;
+  /** CBA downloads list marked options. IIT downloads keep marks and ranks. */
+  resultFormat?: 'marks' | 'responses';
+  responseColumns?: OmrResponseColumn[];
+};
+
+export type OmrResponseColumn = {
+  key: string;
+  label: string;
 };
 
 export type OmrTestReportRow = {
@@ -422,6 +458,8 @@ export type OmrTestReportRow = {
   rankState?: number | null;
   stateRankReleased?: boolean;
   nationalRankReleased?: boolean;
+  /** Question key → marked option, present on CBA response reports. */
+  responses?: Record<string, string>;
 };
 
 /** One school present in a cross-school (super admin) test report. */

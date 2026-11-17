@@ -12,6 +12,7 @@ export const PRODUCT_GROUP_OPTIONS = [
   "Brain Bytes",
   "Financial Literacy",
   "Reasoning & Aptitude",
+  "CBA",
   "Vocational Courses",
   "Edutalks",
   "Other",
@@ -43,6 +44,7 @@ export const CATALOG_KEY_TO_PRODUCT_GROUP: Record<string, ProductGroup> = {
   brain_bytes: "Brain Bytes",
   financial_literacy: "Financial Literacy",
   reasoning_aptitude: "Reasoning & Aptitude",
+  cba: "CBA",
 };
 
 export function normalizeProductGroup(value?: string | null): string {

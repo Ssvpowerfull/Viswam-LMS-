@@ -19,6 +19,77 @@ export function normalizeOmrAnswerList(raw) {
   return [...new Set(list.map(normalizeOmrChoice).filter(Boolean))].sort();
 }
 
+/** CBA is a separate programme. Scanning stays on the IIT sheet; only the result file changes. */
+export const CBA_EXAM_NAMES = ['Mid-Term', 'Final Term'];
+
+export function isCbaOmrProgramme(productCode, productName = '') {
+  const code = String(productCode || '')
+    .toUpperCase()
+    .trim()
+    .replace(/\s+/g, '_')
+    .replace(/[^A-Z0-9_]/g, '');
+  const name = String(productName || '').trim().toLowerCase();
+  return code === 'CBA' || name === 'cba';
+}
+
+export function normalizeCbaExamName(value) {
+  const raw = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+  if (raw === 'midterm') return 'Mid-Term';
+  if (raw === 'finalterm') return 'Final Term';
+  return null;
+}
+
+/** Keep a free-text exam label for IIT. CBA papers may only be Mid-Term or Final Term. */
+export function resolveStoredExamName(productCode, productName, examName) {
+  const raw = String(examName || '').trim();
+  if (!isCbaOmrProgramme(productCode, productName)) {
+    return { examName: raw || undefined };
+  }
+  const normalized = normalizeCbaExamName(raw);
+  if (!normalized) {
+    return { error: 'CBA exams must be Mid-Term or Final Term' };
+  }
+  return { examName: normalized };
+}
+
+/** Marked bubbles for one question, e.g. "A" or "A, C". Blank when nothing was filled. */
+export function formatMarkedOptions(raw) {
+  return normalizeOmrAnswerList(raw)
+    .filter((choice) => /^[A-D]$/.test(choice))
+    .join(', ');
+}
+
+/** One download column per question. Multiple CBA papers in one exam prefix the subject. */
+export function cbaResponseColumns(assessments) {
+  const papers = Array.isArray(assessments) ? assessments : [];
+  const multi = papers.length > 1;
+  const columns = [];
+  for (const assessment of papers) {
+    const questions =
+      Array.isArray(assessment?.questions) && assessment.questions.length
+        ? [...assessment.questions].sort((a, b) => Number(a.number) - Number(b.number))
+        : Array.from({ length: Math.max(0, Number(assessment?.totalQuestions) || 0) }, (_, i) => ({
+            number: i + 1,
+          }));
+    const subject = String(assessment?.subject || '').trim();
+    const assessmentId = String(assessment?._id || '');
+    for (const question of questions) {
+      const number = Number(question?.number);
+      if (!Number.isInteger(number) || number < 1) continue;
+      columns.push({
+        key: multi ? `${assessmentId}:${number}` : String(number),
+        label: multi ? `${subject || 'Paper'} Q${number}` : `Q${number}`,
+        assessmentId,
+        number,
+      });
+    }
+  }
+  return columns;
+}
+
 function answersEqual(a, b) {
   const left = normalizeOmrAnswerList(a);
   const right = normalizeOmrAnswerList(b);

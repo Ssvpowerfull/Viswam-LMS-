@@ -14,6 +14,34 @@ export const OMR_PROGRAM_LABELS = ['Eduapt', 'Risers+', 'Winners+', 'Prime+', 'R
 /** Fixed "Test Name" bubble labels printed on the physical sheet. */
 export const OMR_TEST_NAME_LABELS = ['OT-1', 'OT-2', 'OT-3', 'OT-4', 'COT-1', 'COT-2', 'GT-1'] as const;
 
+/** CBA exams. The physical sheet stays the IIT format; these are the two CBA papers. */
+export const CBA_EXAM_NAMES = ['Mid-Term', 'Final Term'] as const;
+
+export function isCbaOmrProgramme(productCode?: string | null, productName?: string | null): boolean {
+  const code = String(productCode || '')
+    .toUpperCase()
+    .trim()
+    .replace(/\s+/g, '_')
+    .replace(/[^A-Z0-9_]/g, '');
+  const name = String(productName || '').trim().toLowerCase();
+  return code === 'CBA' || name === 'cba';
+}
+
+export function normalizeCbaExamName(value?: string | null): (typeof CBA_EXAM_NAMES)[number] | null {
+  const raw = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+  if (raw === 'midterm') return 'Mid-Term';
+  if (raw === 'finalterm') return 'Final Term';
+  return null;
+}
+
+export function withCbaProgramme<T extends { code: string; name: string; productGroup?: string }>(products: T[]): T[] {
+  if (products.some((product) => isCbaOmrProgramme(product.code, product.name))) return products;
+  return [...products, { code: 'CBA', name: 'CBA', productGroup: 'CBA' } as T];
+}
+
 export type OmrAssessment = {
   id: string;
   _id?: string;
@@ -73,6 +101,8 @@ export type OmrSheetResult = {
   wrongCount?: number;
   skippedCount?: number;
   percentage?: number;
+  /** Bubble answers keyed by question number, e.g. { "1": ["A"], "5": ["A", "C"] }. */
+  answers?: Record<string, string[]>;
   rankClass?: number;
   rankSection?: number;
   rankSchool?: number;
@@ -107,6 +137,14 @@ export type OmrTestReportGroup = {
   stateRankReleased?: boolean;
   /** Schools see National rank only after Super Admin releases it. */
   nationalRankReleased?: boolean;
+  /** CBA downloads list marked options. IIT downloads keep marks and ranks. */
+  resultFormat?: 'marks' | 'responses';
+  responseColumns?: OmrResponseColumn[];
+};
+
+export type OmrResponseColumn = {
+  key: string;
+  label: string;
 };
 
 export type OmrTestReportRow = {
@@ -130,6 +168,8 @@ export type OmrTestReportRow = {
   rankState?: number | null;
   stateRankReleased?: boolean;
   nationalRankReleased?: boolean;
+  /** Question key → marked option, present on CBA response reports. */
+  responses?: Record<string, string>;
 };
 
 /** One school present in a cross-school (super admin) test report. */
@@ -675,10 +715,58 @@ export function subjectsFromOmrResults(results: OmrSheetResult[], fallback: stri
   return ordered;
 }
 
+function markedOptionsCell(value: unknown): string {
+  const list = Array.isArray(value) ? value : value == null || value === '' ? [] : [value];
+  return [...new Set(list.map((item) => String(item || '').trim().toUpperCase()).filter((item) => /^[A-D]$/.test(item)))]
+    .sort()
+    .join(', ');
+}
+
+function responseQuestionNumbers(results: OmrSheetResult[], questionCount?: number): number[] {
+  let max = Number(questionCount) || 0;
+  for (const row of results) {
+    for (const key of Object.keys(row.answers || {})) {
+      const number = Number(key);
+      if (Number.isFinite(number) && number > max) max = number;
+    }
+  }
+  if (max < 1) return [];
+  return Array.from({ length: max }, (_, index) => index + 1);
+}
+
 export function omrResultsToCsv(
   results: OmrSheetResult[],
-  opts: { assessmentName?: string; subjects?: string[] } = {},
+  opts: {
+    assessmentName?: string;
+    subjects?: string[];
+    resultFormat?: 'marks' | 'responses';
+    questionCount?: number;
+  } = {},
 ): string {
+  if (opts.resultFormat === 'responses') {
+    const questions = responseQuestionNumbers(results, opts.questionCount);
+    const header = [
+      'S.NO',
+      'School Code',
+      'School Name',
+      'Roll Number',
+      'Student',
+      'Class',
+      'Section',
+      ...questions.map((number) => `Q${number}`),
+    ];
+    const rows = results.map((row, idx) => [
+      idx + 1,
+      row.schoolCode || '',
+      row.schoolName || '',
+      row.rollNumber || '',
+      row.studentName || '',
+      row.classNumber || '',
+      row.section || '',
+      ...questions.map((number) => markedOptionsCell(row.answers?.[String(number)])),
+    ]);
+    return [header, ...rows].map((line) => line.map(csvEscape).join(',')).join('\n') + '\n';
+  }
   const subjects = opts.subjects?.length ? opts.subjects : subjectsFromOmrResults(results);
   const header = [
     'S.NO',

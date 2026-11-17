@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { rankOmrEntries, compareOmrRank, rankOmrScopes } from '../services/omrRanking.js';
-import { gradeOmrAnswers, subjectsForAssessment } from '../services/omrService.js';
+import { cbaResponseColumns, formatMarkedOptions, gradeOmrAnswers, isCbaOmrProgramme, subjectsForAssessment } from '../services/omrService.js';
 const require = createRequire(import.meta.url);
 const ts = require('../../mobile/node_modules/typescript');
 const row = (id, total, math, physics, chemistry, biology) => ({ id, marksObtained: total,
@@ -39,7 +39,7 @@ const sheets = [
   {_id:'3',assessmentId:'exam',schoolAdminId:'s',rollNumber:'3',classNumber:'8',section:'A',answers:{3:['A'],4:['A']}},
 ];
 let operations;
-const context = { rankOmrEntries, rankOmrScopes, gradeOmrAnswers, subjectsForAssessment, round1:n=>Math.round(n*10)/10,
+const context = { rankOmrEntries, rankOmrScopes, gradeOmrAnswers, subjectsForAssessment, isCbaOmrProgramme, cbaResponseColumns, formatMarkedOptions, round1:n=>Math.round(n*10)/10,
   OmrAssessment:{findById:()=>({lean:async()=>assessment})},
   OmrSheetResult:{find:()=>({select:()=>({lean:async()=>sheets})}),bulkWrite:async ops=>{operations=ops;}},
 };

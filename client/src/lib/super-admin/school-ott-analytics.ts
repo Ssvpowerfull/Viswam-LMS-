@@ -128,6 +128,9 @@ export type SchoolOttUserUsageRow = {
   videosStreamed: number;
   lastLoginAt?: string | null;
   totalWatchMinutes: number;
+  apkWatchMinutes?: number;
+  exeWatchMinutes?: number;
+  webWatchMinutes?: number;
   videosStarted: number;
   videosCompleted: number;
   completionRate: number;
@@ -302,6 +305,117 @@ export async function fetchInactiveOttUsers(
     if (!res.ok) return null;
     const json = await res.json();
     return (json?.data as InactiveOttUsersReport) || null;
+  } catch {
+    return null;
+  }
+}
+
+export type DailyLoginRow = {
+  userId: string;
+  role: "student" | "teacher" | "admin" | string;
+  name: string;
+  username: string;
+  email: string;
+  schoolId: string;
+  schoolName: string;
+  loggedInAt: string | null;
+  loginCount: number;
+};
+
+export type DailyLoginReport = {
+  date: string;
+  timezone: string;
+  userCount: number;
+  studentCount: number;
+  teacherCount: number;
+  schoolLoginCount: number;
+  users: DailyLoginRow[];
+};
+
+export function todayLoginReportDate(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+export async function fetchDailyLoginReport(date: string): Promise<DailyLoginReport | null> {
+  const day = String(date || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  try {
+    const res = await apiFetch(`/api/super-admin/analytics/logins?date=${encodeURIComponent(day)}`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    return (json?.data as DailyLoginReport) || null;
+  } catch {
+    return null;
+  }
+}
+
+export type AbacusPracticeSnapshot = {
+  mode: string;
+  category: string;
+  levelName: string;
+  score: number;
+  total: number;
+  timeTakenSeconds: number | null;
+  at: string | null;
+};
+
+export type AbacusUsageUserRow = {
+  userId: string;
+  role: string;
+  name: string;
+  username: string;
+  email: string;
+  digitalActiveTime: string;
+  physicalActiveTime: string;
+  tutorialWatchTime: string;
+  tutorialWatchSeconds: number;
+  otherAbacusTime: string;
+  otherAbacusSeconds: number;
+  digitalSessionCount: number;
+  physicalSessionCount: number;
+  apkTime: string;
+  exeTime: string;
+  lastActiveAt: string | null;
+  digitalAttempts: number;
+  physicalAttempts: number;
+  digitalLatest: AbacusPracticeSnapshot | null;
+  physicalLatest: AbacusPracticeSnapshot | null;
+};
+
+export type AbacusUsageReport = {
+  schoolId: string;
+  schoolName: string;
+  schoolCode: string;
+  from: string;
+  to: string;
+  timezone: string;
+  userCount: number;
+  activeUsers: number;
+  digitalActiveTime: string;
+  physicalActiveTime: string;
+  tutorialWatchTime: string;
+  digitalAttempts: number;
+  physicalAttempts: number;
+  users: AbacusUsageUserRow[];
+};
+
+export async function fetchAbacusUsageReport(
+  schoolId: string,
+  from: string,
+  to: string,
+): Promise<AbacusUsageReport | null> {
+  if (!schoolId) return null;
+  const params = new URLSearchParams({ schoolId, from, to });
+  try {
+    const res = await apiFetch(`/api/super-admin/analytics/abacus?${params.toString()}`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    return (json?.data as AbacusUsageReport) || null;
   } catch {
     return null;
   }

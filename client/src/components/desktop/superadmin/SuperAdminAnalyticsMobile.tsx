@@ -28,6 +28,7 @@ import {
 } from "@/lib/super-admin/analytics-report-xlsx";
 import { saveXlsxReportFile } from "@/lib/desktop/save-report-file";
 import {
+  fetchDailyLoginReport,
   fetchInactiveOttUsers,
   fetchSchoolOttUsageDetail,
   fetchSchoolOttWatchLog,
@@ -37,6 +38,9 @@ import {
   formatWatch,
   currentOttMonthKey,
   resetSchoolOttQuota,
+  todayLoginReportDate,
+  type DailyLoginReport,
+  type DailyLoginRow,
   type InactiveOttUserRow,
   type InactiveOttUsersReport,
   type SchoolOttUsageDetail,
@@ -48,9 +52,10 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { SaPageHeader, SaStatCard, SuperAdminBackBar } from "./ui";
 import { SuperAdminModuleUsageMobile } from "./SuperAdminModuleUsageMobile";
+import { AbacusUsageReportPanel } from "./AbacusUsageReportPanel";
 import { OttUserDetailDialog } from "@/components/super-admin/OttUserDetailDialog";
 
-type ReportTab = "schools" | "inactive" | "module-usage";
+type ReportTab = "schools" | "inactive" | "module-usage" | "logins" | "abacus";
 type InactiveThreshold = 7 | 15;
 
 function SchoolUsageCard({
@@ -230,6 +235,8 @@ function ReportTabBar({
   const tabs: { id: ReportTab; label: string }[] = [
     { id: "schools", label: "School usage" },
     { id: "module-usage", label: "Module usage" },
+    { id: "abacus", label: "Abacus" },
+    { id: "logins", label: "Daily logins" },
     { id: "inactive", label: "Inactive users" },
   ];
   return (
@@ -458,6 +465,180 @@ function InactiveUsersReportPanel() {
   );
 }
 
+function loginRoleLabel(role: string): string {
+  if (role === "admin") return "School login";
+  if (role === "teacher") return "Teacher";
+  return "Student";
+}
+
+function DailyLoginCard({ row }: { row: DailyLoginRow }) {
+  return (
+    <div
+      className="mb-2 rounded-2xl border p-3.5"
+      style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-bold" style={{ color: "var(--m-text)" }}>
+            {row.name}
+          </div>
+          <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
+            {loginRoleLabel(row.role)} · {row.schoolName || "School not linked"}
+          </div>
+          <div className="mt-1 text-xs" style={{ color: "var(--m-text-muted)" }}>
+            {row.username || row.email || "—"}
+          </div>
+        </div>
+        <div className="shrink-0 text-right">
+          <div className="text-sm font-extrabold" style={{ color: "#1A3557" }}>
+            {formatWhen(row.loggedInAt)}
+          </div>
+          <div className="text-[11px]" style={{ color: "var(--m-text-muted)" }}>
+            {row.loginCount > 1 ? `${row.loginCount} sign-ins` : "Signed in"}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DailyLoginReportPanel() {
+  const [date, setDate] = useState(todayLoginReportDate);
+  const [loading, setLoading] = useState(true);
+  const [report, setReport] = useState<DailyLoginReport | null>(null);
+  const [query, setQuery] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setReport(await fetchDailyLoginReport(date));
+    setLoading(false);
+  }, [date]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const filtered = useMemo(() => {
+    const rows = report?.users ?? [];
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (row) =>
+        row.name.toLowerCase().includes(q) ||
+        row.schoolName.toLowerCase().includes(q) ||
+        (row.email || "").toLowerCase().includes(q) ||
+        (row.username || "").toLowerCase().includes(q),
+    );
+  }, [report?.users, query]);
+
+  const maxDate = todayLoginReportDate();
+
+  return (
+    <>
+      <label
+        className="mb-3 inline-flex max-w-full flex-wrap items-center gap-2 rounded-full px-3 py-1.5"
+        style={{ background: "rgba(26,53,87,0.08)" }}
+      >
+        <CalendarDays className="h-3.5 w-3.5 shrink-0" style={{ color: "#1A3557" }} />
+        <span className="text-xs font-bold" style={{ color: "#1A3557" }}>
+          Login date
+        </span>
+        <input
+          type="date"
+          value={date}
+          max={maxDate}
+          onChange={(event) => {
+            const next = String(event.target.value || "").trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(next)) setDate(next);
+          }}
+          className="rounded-md border-0 bg-white/80 px-2 py-0.5 text-xs font-bold outline-none"
+          style={{ color: "#1A3557" }}
+          aria-label="Select login date"
+        />
+      </label>
+
+      <p className="mb-4 text-xs" style={{ color: "var(--m-text-muted)" }}>
+        Students, teachers, and school logins who signed in on this date (India time). Each person is
+        counted once. Sign-ins from before this report was added appear only when that day is still
+        their latest login.
+      </p>
+
+      {loading ? (
+        <div className="py-16 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
+          Loading logins…
+        </div>
+      ) : !report ? (
+        <EmptyRow text="Could not load logins for this date. Try again later." />
+      ) : (
+        <>
+          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <SaStatCard
+              label="Users logged in"
+              value={report.userCount.toLocaleString()}
+              hint={date}
+              icon={Users}
+              accent="navy"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="Students"
+              value={report.studentCount.toLocaleString()}
+              hint="Signed in this day"
+              icon={Users}
+              accent="emerald"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="Teachers"
+              value={report.teacherCount.toLocaleString()}
+              hint="Signed in this day"
+              icon={Users}
+              accent="sky"
+              valueSingleLine
+            />
+            <SaStatCard
+              label="School logins"
+              value={report.schoolLoginCount.toLocaleString()}
+              hint="Signed in this day"
+              icon={Users}
+              accent="gold"
+              valueSingleLine
+            />
+          </div>
+
+          <div className="relative mb-4">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+              style={{ color: "var(--m-text-muted)" }}
+            />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search name, school, username"
+              aria-label="Search users who logged in"
+              className="w-full rounded-2xl border py-3 pl-9 pr-3 text-sm outline-none"
+              style={{
+                background: "var(--m-surface)",
+                borderColor: "var(--m-border)",
+                color: "var(--m-text)",
+              }}
+            />
+          </div>
+
+          <SectionTitle title="Logged in" count={filtered.length} />
+          {filtered.length === 0 ? (
+            <EmptyRow
+              text={query ? "No users match your search." : "No users logged in on this date."}
+            />
+          ) : (
+            filtered.map((row) => <DailyLoginCard key={`${row.role}-${row.userId}`} row={row} />)
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 function formatWhen(iso?: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -523,7 +704,8 @@ export function UserDetailCard({ row, onClick }: { row: SchoolOttUserUsageRow; o
         <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
           Last login: {formatWhen(row.lastLoginAt)} ·{" "}
           {(row.daysActiveOver10Min ?? 0).toLocaleString()} active days (≥10 min) · Watch{" "}
-          {formatWatch(row.totalWatchMinutes ?? 0)} · {row.videosStarted ?? 0} started ·{" "}
+          {formatWatch(row.totalWatchMinutes ?? 0)} · EXE {formatWatch(row.exeWatchMinutes ?? 0)} · APK{" "}
+          {formatWatch(row.apkWatchMinutes ?? 0)} · {row.videosStarted ?? 0} started ·{" "}
           {row.videosCompleted ?? 0} completed ({row.completionRate ?? 0}%)
         </div>
         <div className="text-xs" style={{ color: "var(--m-text-muted)" }}>
@@ -1191,6 +1373,10 @@ export function SuperAdminAnalyticsMobile({ onBack }: { onBack?: () => void }) {
 
       {reportTab === "module-usage" ? (
         <SuperAdminModuleUsageMobile />
+      ) : reportTab === "abacus" ? (
+        <AbacusUsageReportPanel />
+      ) : reportTab === "logins" ? (
+        <DailyLoginReportPanel />
       ) : reportTab === "inactive" ? (
         <InactiveUsersReportPanel />
       ) : (

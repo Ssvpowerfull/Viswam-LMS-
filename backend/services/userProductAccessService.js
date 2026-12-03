@@ -5,6 +5,7 @@ import AbacusTeacher from '../models/AbacusTeacher.js';
 import AbacusStudent from '../models/AbacusStudent.js';
 import { abacusLoginLookupFilter } from './abacusUsername.js';
 import { normalizeProductCode } from '../constants/products.js';
+import { collectSchoolProductCodes } from '../utils/productCatalogMatch.js';
 
 export const ABACUS_PRODUCT_CODE = 'ABACUS';
 
@@ -36,7 +37,7 @@ export function resolvePortalProductAccess(productCodes) {
 async function loadSchoolAdmin(adminId) {
   if (!adminId) return null;
   return User.findById(adminId)
-    .select('productCodes primaryProductCode schoolName schoolCode role isActive')
+    .select('productCodes primaryProductCode productAssignments schoolName schoolCode role isActive')
     .lean();
 }
 
@@ -63,7 +64,7 @@ export async function resolveTeacherPortalProducts(teacher) {
   if (!admin || admin.role !== 'admin' || admin.isActive === false) {
     return { viswam: true, abacus: false, productCodes: [] };
   }
-  const access = resolvePortalProductAccess(admin.productCodes);
+  const access = resolvePortalProductAccess(collectSchoolProductCodes(admin));
   return ensureLearnerOttAccess(
     await applyIndividualAbacusAccess(access, teacher.username || teacher.email, teacher.adminId, 'teacher'),
   );
@@ -76,7 +77,7 @@ export async function resolveStudentPortalProducts(student) {
   if (!admin || admin.role !== 'admin' || admin.isActive === false) {
     return { viswam: true, abacus: false, productCodes: [] };
   }
-  const fromAdmin = resolvePortalProductAccess(admin?.productCodes);
+  const fromAdmin = resolvePortalProductAccess(collectSchoolProductCodes(admin));
   const licensed = normalizeProductCode(student.licensedProductCode);
   const licensedIsAbacus = licensed === ABACUS_PRODUCT_CODE || /ABACUS/.test(licensed);
   if (licensed && !licensedIsAbacus && !fromAdmin.viswam) {
@@ -123,7 +124,7 @@ export async function nativeAbacusProfileHasAccess(profile) {
   // A standalone Abacus school is explicitly provisioned in Abacus management.
   if (!school.lmsAdminId) return true;
   const admin = await loadSchoolAdmin(school.lmsAdminId);
-  return Boolean(admin && admin.role === 'admin' && admin.isActive !== false && resolvePortalProductAccess(admin.productCodes).abacus);
+  return Boolean(admin && admin.role === 'admin' && admin.isActive !== false && resolvePortalProductAccess(collectSchoolProductCodes(admin)).abacus);
 }
 
 export function attachPortalProductsToUserPayload(userPayload, access) {

@@ -139,3 +139,39 @@ export function compareContentCatalogOrder(a, b) {
     numeric: true,
   });
 }
+
+function videoChapterLabel(row) {
+  return String(row?.chapter || '').trim().replace(/\s+/g, ' ');
+}
+
+function videoChapterSequence(label) {
+  if (!label) return null;
+  const named = label.match(/\b(?:chapter|unit|ch)\b[\s:\-–—]*(\d+)/i);
+  const leading = named?.[1] ? null : label.match(/^(\d{1,3})\b/);
+  const raw = named?.[1] || leading?.[1];
+  if (!raw) return null;
+  const n = parseInt(raw, 10);
+  return Number.isNaN(n) ? null : n;
+}
+
+/** OTT catalogue: chapter groups first (Chapter 1, Chapter 2, …), then title. */
+export function compareVideosByChapter(a, b) {
+  const ca = videoChapterLabel(a);
+  const cb = videoChapterLabel(b);
+  if (Boolean(ca) !== Boolean(cb)) return ca ? -1 : 1;
+  if (ca || cb) {
+    const na = videoChapterSequence(ca);
+    const nb = videoChapterSequence(cb);
+    if (na !== null && nb !== null && na !== nb) return na - nb;
+    if (na !== null && nb === null) return -1;
+    if (na === null && nb !== null) return 1;
+    const nameCmp = ca.localeCompare(cb, undefined, { numeric: true, sensitivity: 'base' });
+    if (nameCmp !== 0) return nameCmp;
+  }
+  const titleCmp = String(a?.title || '').localeCompare(String(b?.title || ''), undefined, {
+    numeric: true,
+    sensitivity: 'base',
+  });
+  if (titleCmp !== 0) return titleCmp;
+  return compareContentCatalogOrder(a, b);
+}

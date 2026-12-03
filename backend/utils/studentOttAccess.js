@@ -19,13 +19,13 @@ function classLabelsMatch(a, b) {
 export async function resolveSchoolForStudent(student) {
   if (!student) return null;
   if (student.schoolId) {
-    return School.findById(student.schoolId).lean();
+    const direct = await School.findById(student.schoolId).lean();
+    if (direct) return direct;
   }
   const adminId = student.assignedAdmin?._id || student.assignedAdmin;
   if (!adminId) return null;
-  const admin = await User.findById(adminId).select('schoolId').lean();
-  if (!admin?.schoolId) return null;
-  return School.findById(admin.schoolId).lean();
+  const { findSchoolForAdminId } = await import('./accountSchool.js');
+  return findSchoolForAdminId(adminId);
 }
 
 export async function getOttRestrictionsForStudent(student) {

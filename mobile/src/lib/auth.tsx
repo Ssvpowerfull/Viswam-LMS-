@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, InteractionManager } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { router } from 'expo-router';
 import {
   apiFetch,
@@ -277,7 +277,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (u) {
         void setStoredUser(u);
         setUserIfChanged(u);
-        InteractionManager.runAfterInteractions(() => {
+        requestIdleCallback(() => {
           // Warm only what the landing dashboard needs right now. The heavier
           // My Programs catalog prefetch is delayed so its JSON parsing and
           // sorting never competes with the dashboard's first paint/taps.

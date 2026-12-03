@@ -19,10 +19,9 @@ import { beginLandscapePlayback, restorePortraitAfterPlayback } from '@/src/lib/
 import { isBunnyStreamEmbedUrl } from '@/src/lib/media-url';
 import {
   buildBunnyEmbedHtml,
-  dedupePlaybackUris,
   isNativePlayableStreamUrl,
   pickOttCatalogStreamPlaybackUrl,
-  prioritizePlaybackUris,
+  selectStreamPlaybackUris,
 } from '@/src/lib/ott-stream-playback';
 import type { OttCatalogPreviewPayload } from '@/src/lib/super-admin/content';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
@@ -141,17 +140,15 @@ function StreamPreviewBody({
 
   const playbackUris = useMemo(
     () =>
-      prioritizePlaybackUris(
-        dedupePlaybackUris([
-          pickOttCatalogStreamPlaybackUrl(stream),
-          ...(stream.playbackUris || []),
-          stream.nativePlaybackUrl,
-          stream.mp4Url,
-          ...(stream.mp4Urls || []),
-          stream.hlsUrl,
-          stream.playbackUrl,
-        ]),
-      ),
+      selectStreamPlaybackUris([
+        pickOttCatalogStreamPlaybackUrl(stream),
+        ...(stream.playbackUris || []),
+        stream.nativePlaybackUrl,
+        stream.mp4Url,
+        ...(stream.mp4Urls || []),
+        stream.hlsUrl,
+        stream.playbackUrl,
+      ]),
     [stream],
   );
 

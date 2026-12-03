@@ -61,6 +61,20 @@ function resolveOttOriginDownloadUrls(content, mapped) {
   return out;
 }
 
+const DOWNLOAD_NOT_AVAILABLE = 'Download not available for this video';
+
+function bunny720Mp4Url(playback) {
+  const candidates = [
+    ...(Array.isArray(playback?.mp4Urls) ? playback.mp4Urls : []),
+    playback?.mp4Url,
+  ];
+  for (const raw of candidates) {
+    const url = String(raw || '').trim();
+    if (/\/play_720p\.mp4/i.test(url)) return url;
+  }
+  return '';
+}
+
 async function tryStreamFromBunnyStream(content, res) {
   const streamVideoId = String(content?.streamVideoId || '').trim();
   if (!streamVideoId) {
@@ -84,37 +98,26 @@ async function tryStreamFromBunnyStream(content, res) {
     return false;
   }
 
-  const candidates = [
-    ...(Array.isArray(playback.mp4Urls) ? playback.mp4Urls : []),
-    playback.mp4Url,
-  ]
-    .filter(Boolean)
-    .filter((url) => {
-      const lower = String(url).toLowerCase();
-      return lower.includes('.mp4') || lower.includes('/original');
-    });
-
-  if (!candidates.length) {
-    console.warn('[OTT_SERVE] no MP4 candidates for', streamVideoId, 'cdn', playback.streamCdnHostname);
+  const remoteUrl = bunny720Mp4Url(playback);
+  if (!remoteUrl) {
+    console.warn('[OTT_SERVE] no 720p MP4 for', streamVideoId, 'cdn', playback.streamCdnHostname);
     return false;
   }
 
-  for (const remoteUrl of candidates) {
-    try {
-      await pipeRemoteDownload(remoteUrl, res, {
-        Referer: 'https://iframe.mediadelivery.net/',
-      });
-      console.log('[OTT_SERVE] streamed from Bunny Stream', streamVideoId);
-      return true;
-    } catch (err) {
-      console.warn(
-        '[OTT_SERVE] Bunny Stream candidate failed',
-        remoteUrl.split('?')[0],
-        err?.status || err?.message || err,
-      );
-      // Headers/body already started — retrying would crash with ERR_HTTP_HEADERS_SENT.
-      if (res.headersSent || err?.committed) throw err;
-    }
+  try {
+    await pipeRemoteDownload(remoteUrl, res, {
+      Referer: 'https://iframe.mediadelivery.net/',
+    });
+    console.log('[OTT_SERVE] streamed 720p from Bunny Stream', streamVideoId);
+    return true;
+  } catch (err) {
+    console.warn(
+      '[OTT_SERVE] Bunny Stream 720p failed',
+      remoteUrl.split('?')[0],
+      err?.status || err?.message || err,
+    );
+    // Headers/body already started — retrying would crash with ERR_HTTP_HEADERS_SENT.
+    if (res.headersSent || err?.committed) throw err;
   }
   return false;
 }
@@ -329,6 +332,15 @@ async function assertStudentServeAccess(userId, content, mapped) {
 }
 
 async function streamMappedContent(content, mapped, res) {
+  const streamVideoId = String(content?.streamVideoId || '').trim();
+  if (streamVideoId) {
+    if (await tryStreamFromBunnyStream(content, res)) return;
+    throw Object.assign(new Error(DOWNLOAD_NOT_AVAILABLE), {
+      status: 404,
+      code: 'DOWNLOAD_NOT_AVAILABLE',
+    });
+  }
+
   const candidates = resolveOttOriginDownloadUrls(content, mapped);
   const localCandidates = [
     localPathFromFileUrl(content?.fileUrl),
@@ -360,8 +372,6 @@ async function streamMappedContent(content, mapped, res) {
       if (res.headersSent || err?.committed) throw err;
     }
   }
-
-  if (await tryStreamFromBunnyStream(content, res)) return;
 
   throw Object.assign(
     new Error(

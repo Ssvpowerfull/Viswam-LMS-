@@ -21,18 +21,34 @@ function fail(res, err, fallbackMessage) {
   return res.status(status).json({ success: false, message: err?.message || fallbackMessage });
 }
 
+async function schoolActivityClause(schoolId) {
+  const { adminIdsForSchool } = await import('../utils/accountSchool.js');
+  const { adminIds } = await adminIdsForSchool(schoolId);
+  if (!adminIds.length) return { schoolId };
+  return {
+    $or: [
+      { schoolId },
+      { adminId: { $in: adminIds }, schoolId: null },
+    ],
+  };
+}
+
 /**
  * Build the `$match` for a report request.
  *
  * Filters are read from the query string, but every one of them only ever
  * narrows the super-admin's own platform-wide scope — it can never widen it.
+ * A school filter also includes activity saved before the user had a schoolId,
+ * as long as it was tied to that school's admin.
  */
-function buildMatch(query, timezone) {
+async function buildMatch(query, timezone) {
   const range = resolveDayRange(query?.from, query?.to, timezone);
   const match = { dayKey: { $gte: range.from, $lte: range.to } };
 
   const schoolId = toObjectId(query?.schoolId);
-  if (schoolId) match.schoolId = schoolId;
+  if (schoolId) {
+    match.$and = [await schoolActivityClause(schoolId)];
+  }
 
   const adminId = toObjectId(query?.adminId);
   if (adminId) match.adminId = adminId;
@@ -111,7 +127,7 @@ async function moduleTotals(match) {
 export async function superAdminModuleUsageSummaryHandler(req, res) {
   try {
     const timezone = normalizeTimezone(req.query?.timezone || DEFAULT_MODULE_USAGE_TIMEZONE);
-    const { match, range } = buildMatch(req.query, timezone);
+    const { match, range } = await buildMatch(req.query, timezone);
 
     const [modulesResult, userAgg] = await Promise.all([
       moduleTotals(match),
@@ -164,7 +180,7 @@ export async function superAdminModuleUsageSummaryHandler(req, res) {
 export async function superAdminModuleUsageUsersHandler(req, res) {
   try {
     const timezone = normalizeTimezone(req.query?.timezone || DEFAULT_MODULE_USAGE_TIMEZONE);
-    const { match, range } = buildMatch(req.query, timezone);
+    const { match, range } = await buildMatch(req.query, timezone);
     const limit = Math.min(MAX_USER_ROWS, Math.max(1, Number(req.query?.limit) || 100));
     const search = String(req.query?.search || '').trim();
 
@@ -195,8 +211,11 @@ export async function superAdminModuleUsageUsersHandler(req, res) {
       { $sort: { totalActiveSeconds: -1 } },
       { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'user' } },
       { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
+      { $lookup: { from: 'teachers', localField: '_id', foreignField: '_id', as: 'teacher' } },
+      { $unwind: { path: '$teacher', preserveNullAndEmptyArrays: true } },
       { $lookup: { from: 'schools', localField: 'schoolId', foreignField: '_id', as: 'school' } },
       { $unwind: { path: '$school', preserveNullAndEmptyArrays: true } },
+      { $lookup: { from: 'schools', localField: 'adminId', foreignField: 'adminUserId', as: 'schoolByAdmin' } },
     ];
 
     if (search) {
@@ -207,7 +226,11 @@ export async function superAdminModuleUsageUsersHandler(req, res) {
             { 'user.fullName': rx },
             { 'user.username': rx },
             { 'user.email': rx },
+            { 'teacher.fullName': rx },
+            { 'teacher.username': rx },
+            { 'teacher.email': rx },
             { 'school.name': rx },
+            { 'schoolByAdmin.name': rx },
           ],
         },
       });
@@ -239,12 +262,12 @@ export async function superAdminModuleUsageUsersHandler(req, res) {
 
       return {
         userId: String(row._id),
-        fullName: row.user?.fullName || '',
-        username: row.user?.username || '',
-        email: row.user?.email || '',
-        userRole: row.userRole || row.user?.role || '',
-        schoolId: row.schoolId ? String(row.schoolId) : '',
-        schoolName: row.school?.name || row.user?.schoolName || '',
+        fullName: row.user?.fullName || row.teacher?.fullName || '',
+        username: row.user?.username || row.teacher?.username || '',
+        email: row.user?.email || row.teacher?.email || '',
+        userRole: row.userRole || row.user?.role || (row.teacher ? 'teacher' : ''),
+        schoolId: row.schoolId ? String(row.schoolId) : (row.schoolByAdmin?.[0]?._id ? String(row.schoolByAdmin[0]._id) : ''),
+        schoolName: row.school?.name || row.schoolByAdmin?.[0]?.name || row.user?.schoolName || row.teacher?.school || '',
         totalActiveSeconds: seconds,
         platformSeconds: usagePlatformSeconds(row),
         totalActiveMinutes: Math.round(seconds / 60),
@@ -287,11 +310,13 @@ export async function superAdminModuleUsageUserDetailHandler(req, res) {
     if (!userId) {
       return res.status(400).json({ success: false, message: 'Invalid user id' });
     }
-    const { match, range } = buildMatch({ ...req.query, userId: String(userId) }, timezone);
+    const { match, range } = await buildMatch({ ...req.query, userId: String(userId) }, timezone);
 
     const User = (await import('../models/User.js')).default;
-    const [user, modulesResult, days, sessions] = await Promise.all([
+    const Teacher = (await import('../models/Teacher.js')).default;
+    const [user, teacher, modulesResult, days, sessions] = await Promise.all([
       User.findById(userId).select('fullName username email role schoolId schoolName').lean(),
+      Teacher.findById(userId).select('fullName username email school adminId').lean(),
       moduleTotals(match),
       ModuleDailyUsage.aggregate([
         { $match: match },
@@ -324,14 +349,14 @@ export async function superAdminModuleUsageUserDetailHandler(req, res) {
         from: range.from,
         to: range.to,
         timezone,
-        user: user
+        user: (user || teacher)
           ? {
-              userId: String(user._id),
-              fullName: user.fullName || '',
-              username: user.username || '',
-              email: user.email || '',
-              userRole: user.role || '',
-              schoolName: user.schoolName || '',
+              userId: String((user || teacher)._id),
+              fullName: user?.fullName || teacher?.fullName || '',
+              username: user?.username || teacher?.username || '',
+              email: user?.email || teacher?.email || '',
+              userRole: user?.role || (teacher ? 'teacher' : ''),
+              schoolName: user?.schoolName || teacher?.school || '',
             }
           : null,
         totalActiveSeconds: modulesResult.total,
@@ -383,7 +408,7 @@ function csvEscape(value) {
 export async function superAdminModuleUsageExportHandler(req, res) {
   try {
     const timezone = normalizeTimezone(req.query?.timezone || DEFAULT_MODULE_USAGE_TIMEZONE);
-    const { match, range } = buildMatch(req.query, timezone);
+    const { match, range } = await buildMatch(req.query, timezone);
     const groupBy = String(req.query?.groupBy || 'module').trim();
     const lines = [];
 
@@ -412,6 +437,8 @@ export async function superAdminModuleUsageExportHandler(req, res) {
         { $limit: 20000 },
         { $lookup: { from: 'users', localField: '_id.userId', foreignField: '_id', as: 'user' } },
         { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
+        { $lookup: { from: 'teachers', localField: '_id.userId', foreignField: '_id', as: 'teacher' } },
+        { $unwind: { path: '$teacher', preserveNullAndEmptyArrays: true } },
         { $lookup: { from: 'schools', localField: 'schoolId', foreignField: '_id', as: 'school' } },
         { $unwind: { path: '$school', preserveNullAndEmptyArrays: true } },
       ]);
@@ -436,11 +463,11 @@ export async function superAdminModuleUsageExportHandler(req, res) {
       for (const r of rows) {
         lines.push(
           [
-            r.user?.fullName || '',
-            r.user?.username || '',
-            r.user?.email || '',
-            r.userRole || r.user?.role || '',
-            r.school?.name || r.user?.schoolName || '',
+            r.user?.fullName || r.teacher?.fullName || '',
+            r.user?.username || r.teacher?.username || '',
+            r.user?.email || r.teacher?.email || '',
+            r.userRole || r.user?.role || (r.teacher ? 'teacher' : ''),
+            r.school?.name || r.user?.schoolName || r.teacher?.school || '',
             r.moduleName || getModuleName(r._id.moduleId),
             r.totalActiveSeconds,
             Math.round((Number(r.totalActiveSeconds) || 0) / 60),
@@ -490,5 +517,28 @@ export async function superAdminModuleUsageExportHandler(req, res) {
     return res.send(`${lines.join('\n')}\n`);
   } catch (err) {
     return fail(res, err, 'Could not export module usage');
+  }
+}
+
+/** GET /api/super-admin/module-usage/schools — school picker for the usage report. */
+export async function superAdminModuleUsageSchoolsHandler(_req, res) {
+  try {
+    const School = (await import('../models/School.js')).default;
+    const schools = await School.find({ isActive: { $ne: false } })
+      .select('name schoolCode')
+      .sort({ name: 1 })
+      .lean();
+    return res.json({
+      success: true,
+      data: {
+        schools: schools.map((school) => ({
+          schoolId: String(school._id),
+          name: school.name || 'School',
+          schoolCode: school.schoolCode || '',
+        })),
+      },
+    });
+  } catch (err) {
+    return fail(res, err, 'Could not load schools');
   }
 }

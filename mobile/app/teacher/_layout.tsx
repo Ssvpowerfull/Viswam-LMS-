@@ -8,6 +8,7 @@ import { CustomTabBar } from '@/src/components/CustomTabBar';
 import { useAuth } from '@/src/lib/auth';
 import { useStreamingTabBarOptions } from '@/src/navigation/useStreamingTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
+import { HIDDEN_TAB_ITEM } from '@/src/navigation/hidden-tab-screen';
 
 export default function TeacherLayout() {
   const { user, loading } = useAuth();
@@ -62,12 +63,7 @@ export default function TeacherLayout() {
             ),
           }}
         />
-        <Tabs.Screen
-          name="content"
-          options={{
-            href: null,
-          }}
-        />
+        <Tabs.Screen name="content" options={HIDDEN_TAB_ITEM} />
         <Tabs.Screen
           name="learning-paths"
           options={{
@@ -87,25 +83,10 @@ export default function TeacherLayout() {
             ),
           }}
         />
-        <Tabs.Screen name="abacus" options={{ href: null }} />
-        <Tabs.Screen
-          name="ott"
-          options={{
-            href: null,
-          }}
-        />
-        <Tabs.Screen
-          name="periods"
-          options={{
-            href: null,
-          }}
-        />
-        <Tabs.Screen
-          name="search"
-          options={{
-            href: null,
-          }}
-        />
+        <Tabs.Screen name="abacus" options={HIDDEN_TAB_ITEM} />
+        <Tabs.Screen name="ott" options={HIDDEN_TAB_ITEM} />
+        <Tabs.Screen name="periods" options={HIDDEN_TAB_ITEM} />
+        <Tabs.Screen name="search" options={HIDDEN_TAB_ITEM} />
         <Tabs.Screen
           name="downloads"
           options={{
@@ -116,12 +97,7 @@ export default function TeacherLayout() {
             ),
           }}
         />
-        <Tabs.Screen
-          name="classes"
-          options={{
-            href: null,
-          }}
-        />
+        <Tabs.Screen name="classes" options={HIDDEN_TAB_ITEM} />
         <Tabs.Screen
           name="profile"
           options={{
@@ -132,22 +108,14 @@ export default function TeacherLayout() {
             ),
           }}
         />
+        <Tabs.Screen name="omr" options={{ title: 'OMR Scanner', ...HIDDEN_TAB_ITEM }} />
+        <Tabs.Screen name="omr-results" options={{ title: 'OMR Results', ...HIDDEN_TAB_ITEM }} />
         <Tabs.Screen
-          name="omr"
-          options={{
-            title: 'OMR Scanner',
-            href: null,
-          }}
+          name="omr-leaderboard"
+          options={{ title: 'Leaderboard', ...HIDDEN_TAB_ITEM }}
         />
-        <Tabs.Screen
-          name="omr-results"
-          options={{
-            title: 'OMR Results',
-            href: null,
-          }}
-        />
-        <Tabs.Screen name="period/[id]" options={{ href: null }} />
-        <Tabs.Screen name="subject/[id]" options={{ href: null }} />
+        <Tabs.Screen name="period/[id]" options={HIDDEN_TAB_ITEM} />
+        <Tabs.Screen name="subject/[id]" options={HIDDEN_TAB_ITEM} />
       </Tabs>
     </>
   );

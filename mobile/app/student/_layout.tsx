@@ -9,6 +9,7 @@ import { useAuth } from '@/src/lib/auth';
 import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 import { needsProfileCompletion } from '@/src/lib/product-access';
+import { HIDDEN_TAB_ITEM } from '@/src/navigation/hidden-tab-screen';
 
 export default function StudentLayout() {
   const { user, loading } = useAuth();
@@ -86,27 +87,12 @@ export default function StudentLayout() {
           ),
         }}
       />
-      <Tabs.Screen
-        name="ott"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="periods"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="search"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen name="abacus" options={{ href: null }} />
-      <Tabs.Screen name="period/[id]" options={{ href: null }} />
-      <Tabs.Screen name="subject/[id]" options={{ href: null }} />
+      <Tabs.Screen name="ott" options={HIDDEN_TAB_ITEM} />
+      <Tabs.Screen name="periods" options={HIDDEN_TAB_ITEM} />
+      <Tabs.Screen name="search" options={HIDDEN_TAB_ITEM} />
+      <Tabs.Screen name="abacus" options={HIDDEN_TAB_ITEM} />
+      <Tabs.Screen name="period/[id]" options={HIDDEN_TAB_ITEM} />
+      <Tabs.Screen name="subject/[id]" options={HIDDEN_TAB_ITEM} />
       <Tabs.Screen
         name="exams"
         options={{
@@ -136,12 +122,12 @@ export default function StudentLayout() {
           ),
         }}
       />
-      <Tabs.Screen name="complete-profile" options={{ href: null }} />
-      <Tabs.Screen name="omr" options={{ href: null, title: 'OMR Results' }} />
+      <Tabs.Screen name="complete-profile" options={HIDDEN_TAB_ITEM} />
+      <Tabs.Screen name="omr" options={{ title: 'OMR Results', ...HIDDEN_TAB_ITEM }} />
       <Tabs.Screen
         name="watch/[id]"
         options={{
-          href: null,
+          ...HIDDEN_TAB_ITEM,
           ...videoPlayerScreenOptions,
           title: 'Video',
         }}

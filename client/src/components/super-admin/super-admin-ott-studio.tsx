@@ -73,7 +73,12 @@ import {
   type VideoForAccess,
 } from "@/lib/ott-restrictions";
 import { isYoutubeContent } from "@/lib/learning-path-content";
-import { sortByCatalogOrder } from "@/lib/catalog-order";
+import {
+  sortByCatalogOrder,
+  sortVideosByChapter,
+  videoCatalogChapterLabel,
+  videoCatalogShowsChapterHeader,
+} from "@/lib/catalog-order";
 import {
   interpretOttProvisionOnCreate,
   interpretOttProvisionSync,
@@ -245,7 +250,7 @@ export default function SuperAdminOttStudio() {
           return probed > 0 ? { ...row, size: probed } : row;
         }),
       );
-      setVideos(sortByCatalogOrder(enriched));
+      setVideos(sortVideosByChapter(enriched));
     }
     if (sch.ok) {
       const j = await sch.json();
@@ -434,7 +439,7 @@ export default function SuperAdminOttStudio() {
       }
       return true;
     });
-    const ordered = sortByCatalogOrder(filtered);
+    const ordered = viewingAbacusCatalog ? sortByCatalogOrder(filtered) : sortVideosByChapter(filtered);
     if (!viewingAbacusCatalog) return ordered;
     return groupAbacusVideos(ordered, abacusCatalog).flatMap((group) =>
       group.levels.flatMap((level) => level.items),
@@ -1423,8 +1428,15 @@ export default function SuperAdminOttStudio() {
                   section &&
                     (!previous || previous.category !== section.category || previous.level !== section.level),
                 );
+                const showChapter =
+                  !viewingAbacusCatalog && videoCatalogShowsChapterHeader(filteredVideos, index);
                 return (
                 <Fragment key={v._id}>
+                  {showChapter ? (
+                    <h3 className="col-span-full pt-2 text-sm font-bold uppercase tracking-wide text-[var(--brand-navy)]">
+                      {videoCatalogChapterLabel(v.chapter)}
+                    </h3>
+                  ) : null}
                   {showCategory && section ? (
                     <h3 className="col-span-full pt-2 text-sm font-bold uppercase tracking-wide text-[var(--brand-navy)]">
                       {section.category}
@@ -1485,8 +1497,15 @@ export default function SuperAdminOttStudio() {
                   section &&
                     (!previous || previous.category !== section.category || previous.level !== section.level),
                 );
+                const showChapter =
+                  !viewingAbacusCatalog && videoCatalogShowsChapterHeader(filteredVideos, index);
                 return (
                 <Fragment key={v._id}>
+                  {showChapter ? (
+                    <li className="pt-2 text-sm font-bold uppercase tracking-wide text-[var(--brand-navy)] list-none">
+                      {videoCatalogChapterLabel(v.chapter)}
+                    </li>
+                  ) : null}
                   {showCategory && section ? (
                     <li className="pt-2 text-sm font-bold uppercase tracking-wide text-[var(--brand-navy)] list-none">
                       {section.category}

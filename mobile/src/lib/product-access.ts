@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AuthUser } from './api';
 import { clearProductLine, setProductLine } from './api';
 import { isAbacusUser } from './abacus-auth';
+import { matchPlatformProduct } from './product-catalog';
 
 export type AvailableProducts = {
   viswam: boolean;
@@ -78,6 +79,23 @@ export async function clearStoredProductChoice(): Promise<void> {
 /** Clear the last portal pick so the chooser screen appears again. */
 export async function prepareForProductChooser(): Promise<void> {
   await clearStoredProductChoice();
+}
+
+function isEelProductCode(code?: string | null): boolean {
+  const catalog = matchPlatformProduct(code || undefined, '');
+  if (catalog?.key === 'eel') return true;
+  const normalized = normalizeCode(code || '');
+  return normalized === 'EEL' || normalized.startsWith('EEL_');
+}
+
+/**
+ * OMR is for schools licensed for a product other than EEL.
+ * Missing product codes stay eligible so older accounts keep the current screens.
+ */
+export function schoolHasOmrAccess(user?: { productCodes?: string[] | null } | null): boolean {
+  const codes = [...new Set((user?.productCodes || []).map(normalizeCode).filter(Boolean))];
+  if (!codes.length) return true;
+  return codes.some((code) => !isEelProductCode(code));
 }
 
 export function hasAbacusAccess(user?: AuthUser | null): boolean {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Download,
   HardDrive,
@@ -18,6 +18,11 @@ import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
 import { OttActiveDownloadsBanner } from "@/components/ott/OttActiveDownloadsBanner";
 import { formatFileSize } from "@/lib/format-bytes";
+import {
+  sortVideosByChapter,
+  videoCatalogChapterLabel,
+  videoCatalogShowsChapterHeader,
+} from "@/lib/catalog-order";
 import { API_BASE_URL } from "@/lib/api-config";
 import {
   confirmStudentOttDownload,
@@ -158,13 +163,16 @@ export function StudentOttPanel() {
 
   const filteredBrowse = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return videos;
-    return videos.filter(
-      (v) =>
-        v.title?.toLowerCase().includes(term) ||
-        v.subjectName?.toLowerCase().includes(term) ||
-        String(v.classNumber || "").includes(term),
-    );
+    const rows = !term
+      ? videos
+      : videos.filter(
+          (v) =>
+            v.title?.toLowerCase().includes(term) ||
+            v.chapter?.toLowerCase().includes(term) ||
+            v.subjectName?.toLowerCase().includes(term) ||
+            String(v.classNumber || "").includes(term),
+        );
+    return sortVideosByChapter(rows);
   }, [videos, search]);
 
   const playLocal = useCallback(
@@ -428,7 +436,7 @@ export function StudentOttPanel() {
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredBrowse.map((video) => {
+          {filteredBrowse.map((video, index) => {
             const onDevice = localIds.has(video._id);
             const onServer = downloadedIds.has(video._id);
             const size = Number(video.size) || 0;
@@ -440,8 +448,13 @@ export function StudentOttPanel() {
               (quota?.canDownloadMore === false && !onServer);
 
             return (
+              <Fragment key={video._id}>
+              {videoCatalogShowsChapterHeader(filteredBrowse, index) ? (
+                <h3 className="col-span-full pt-2 text-sm font-bold uppercase tracking-wide text-amber-800">
+                  {videoCatalogChapterLabel(video.chapter)}
+                </h3>
+              ) : null}
               <div
-                key={video._id}
                 className="ott-panel rounded-xl border overflow-hidden shadow-sm flex flex-col"
               >
                 <div className="aspect-video bg-gradient-to-br from-[#1A3557] to-emerald-800 flex items-center justify-center relative">
@@ -545,6 +558,7 @@ export function StudentOttPanel() {
                   </div>
                 </div>
               </div>
+              </Fragment>
             );
           })}
         </div>

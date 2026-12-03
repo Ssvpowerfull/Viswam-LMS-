@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import OttWatchProgress from '../models/OttWatchProgress.js';
 import OttWatchlistItem from '../models/OttWatchlistItem.js';
 import OttDailyActivity from '../models/OttDailyActivity.js';
+import Content from '../models/Content.js';
 import User from '../models/User.js';
 import Teacher from '../models/Teacher.js';
 import { awardXp, VIDEO_COMPLETE_XP } from './gamificationService.js';
@@ -9,6 +10,9 @@ import { currentMonthKey } from './ottDownloadService.js';
 import { loadMonthlyStreamRows, summarizeMonthlyStreams, requireReportMonth } from './ottMonthlyStreamService.js';
 import { parseWatchSession, saveWatchSession } from './ottWatchSessionService.js';
 import { resolveCatalogDisplayName } from '../utils/productCatalogMatch.js';
+import { normalizeProductCode } from '../constants/products.js';
+import { DEFAULT_MODULE_USAGE_TIMEZONE } from '../constants/moduleUsage.js';
+import { dayKeyFor } from '../utils/moduleUsageTime.js';
 
 const COMPLETE_THRESHOLD = 92;
 const ACTIVE_DAY_SECONDS = 10 * 60;
@@ -81,32 +85,71 @@ function engagementWindowsForMonth(monthKey) {
  * is populated at school-creation time, so it's the more reliable fallback.
  */
 async function resolveOttUserSchoolId(userId) {
-  const user = await User.findById(userId).select('schoolId').lean();
+  const user = await User.findById(userId).select('schoolId assignedAdmin role').lean();
   if (user?.schoolId) return user.schoolId;
+
+  if (user && (user.role === 'student' || user.assignedAdmin)) {
+    const { resolveSchoolForStudent } = await import('../utils/studentOttAccess.js');
+    const { rememberStudentSchool } = await import('../utils/accountSchool.js');
+    const school = await resolveSchoolForStudent(user);
+    if (school?._id) {
+      rememberStudentSchool(userId, school._id);
+      return school._id;
+    }
+  }
 
   const teacher = await Teacher.findById(userId).select('adminId').lean();
   if (!teacher?.adminId) return null;
-  const admin = await User.findById(teacher.adminId).select('schoolId').lean();
-  if (admin?.schoolId) return admin.schoolId;
-
-  const School = (await import('../models/School.js')).default;
-  const school = await School.findOne({ adminUserId: teacher.adminId }).select('_id').lean();
+  const { findSchoolForAdminId } = await import('../utils/accountSchool.js');
+  const school = await findSchoolForAdminId(teacher.adminId);
   return school?._id || null;
 }
 
+const tutorialContentCache = new Map();
+
+function isAbacusProductCode(code) {
+  const normalized = normalizeProductCode(code);
+  return normalized === 'ABACUS' || /ABACUS/.test(normalized);
+}
+
+/** Abacus lesson videos count as Tutorial watch time, separate from other OTT. */
+async function isAbacusTutorialContent(contentId) {
+  const id = String(contentId || '');
+  if (!mongoose.Types.ObjectId.isValid(id)) return false;
+  if (tutorialContentCache.has(id)) return tutorialContentCache.get(id);
+  const row = await Content.findById(id).select('productCode abacusCategory abacusLevel').lean();
+  const tutorial = Boolean(
+    row &&
+      (isAbacusProductCode(row.productCode) ||
+        String(row.abacusCategory || '').trim() ||
+        String(row.abacusLevel || '').trim()),
+  );
+  tutorialContentCache.set(id, tutorial);
+  return tutorial;
+}
+
+function tutorialDayKey(date = new Date()) {
+  return dayKeyFor(date, DEFAULT_MODULE_USAGE_TIMEZONE);
+}
+
 /** Accumulate watch seconds for MAU/days-active (super-admin reports only). */
-async function recordOttDailyWatch(userId, watchDeltaSeconds) {
+async function recordOttDailyWatch(userId, watchDeltaSeconds, platform = 'unknown', tutorial = false) {
   const delta = Math.max(0, Number(watchDeltaSeconds) || 0);
   if (delta <= 0 || !userId) return;
   try {
     const schoolId = await resolveOttUserSchoolId(userId);
     if (!schoolId) return;
     const dayKey = utcDayKey();
+    const inc = { watchSeconds: delta };
+    if (platform === 'mobile' || platform === 'desktop' || platform === 'web') {
+      inc[`platformSeconds.${platform}`] = delta;
+    }
+    if (tutorial) inc[`tutorialWatchByDay.${tutorialDayKey()}`] = delta;
     await OttDailyActivity.findOneAndUpdate(
       { userId, dayKey },
       {
         $setOnInsert: { schoolId, dayKey, userId },
-        $inc: { watchSeconds: delta },
+        $inc: inc,
       },
       { upsert: true },
     );
@@ -432,6 +475,7 @@ export async function upsertWatchProgress(userId, payload) {
     title = '',
     subjectId,
     playbackMode,
+    clientPlatform,
   } = payload;
 
   if (!mongoose.Types.ObjectId.isValid(contentId)) {
@@ -439,6 +483,10 @@ export async function upsertWatchProgress(userId, payload) {
   }
 
   const session = parseWatchSession(payload);
+  const countsWatchTime = Number(watchTimeDelta) > 0 || (session?.seconds || 0) > 0;
+  const tutorial = countsWatchTime
+    ? await isAbacusTutorialContent(contentId).catch(() => false)
+    : false;
 
   const existing = await OttWatchProgress.findOne({ userId, contentId }).lean();
   const durRaw = Number(durationSeconds);
@@ -458,6 +506,8 @@ export async function upsertWatchProgress(userId, payload) {
     : !!existing?.completed;
 
   const delta = Math.max(0, Number(watchTimeDelta) || 0);
+  const { normalizeUsagePlatform } = await import('../utils/moduleUsagePlatform.js');
+  const platform = normalizeUsagePlatform(clientPlatform);
   const schoolId = existing?.schoolId || await resolveOttUserSchoolId(userId);
   const fields = {
     positionSeconds: pos,
@@ -487,9 +537,16 @@ export async function upsertWatchProgress(userId, payload) {
       maximums[`${playbackMode}.progressPercent`] = progressPercent;
     }
   }
+  if (platform === 'mobile' || platform === 'desktop' || platform === 'web') {
+    increments[`platformSeconds.${platform}`] = delta;
+    increments[`${monthPath}.platformSeconds.${platform}`] = delta;
+  }
 
+  const tutorialKey = tutorial
+    ? tutorialDayKey(session?.watchedAt || fields.lastWatchedAt)
+    : '';
   const row = session
-    ? await saveWatchSession(userId, contentId, schoolId, session, fields, playbackMode)
+    ? await saveWatchSession(userId, contentId, schoolId, session, fields, playbackMode, platform, tutorialKey)
     : await OttWatchProgress.findOneAndUpdate(
     { userId, contentId },
     {
@@ -501,7 +558,7 @@ export async function upsertWatchProgress(userId, payload) {
   ).lean();
 
   if (!session && delta > 0) {
-    await recordOttDailyWatch(userId, delta);
+    await recordOttDailyWatch(userId, delta, platform, tutorial);
   }
 
   let xpAwarded = 0;
@@ -578,7 +635,9 @@ export async function getStudentOttAnalytics(userId) {
 
 /** School-scoped analytics for admin */
 export async function getSchoolOttAnalytics(schoolId) {
-  const students = await User.find({ schoolId, role: 'student', isActive: { $ne: false } })
+  const { adminIdsForSchool, studentRosterFilter } = await import('../utils/accountSchool.js');
+  const scope = await adminIdsForSchool(schoolId);
+  const students = await User.find(studentRosterFilter(scope.schoolId, scope.adminIds))
     .select('_id fullName')
     .lean();
   const studentIds = students.map((s) => s._id);
@@ -1176,14 +1235,15 @@ export async function getInactiveOttUsers(opts = {}) {
   const OttDownload = (await import('../models/OttDownload.js')).default;
   const OttVideoView = (await import('../models/OttVideoView.js')).default;
 
-  const studentQuery = {
-    role: 'student',
-    isActive: { $ne: false },
-    schoolId: schoolFilter || { $ne: null },
-  };
+  const studentQuery = { role: 'student', isActive: { $ne: false } };
+  if (schoolFilter) {
+    const { adminIdsForSchool, studentRosterFilter } = await import('../utils/accountSchool.js');
+    const { adminIds } = await adminIdsForSchool(schoolFilter);
+    Object.assign(studentQuery, studentRosterFilter(schoolFilter, adminIds));
+  }
   const [students, teachers, schools] = await Promise.all([
     User.find(studentQuery)
-      .select('fullName username email lastLogin schoolId')
+      .select('fullName username email lastLogin schoolId assignedAdmin')
       .lean(),
     Teacher.find({ isActive: { $ne: false } })
       .select('fullName username email lastLogin adminId')
@@ -1196,7 +1256,10 @@ export async function getInactiveOttUsers(opts = {}) {
   const schoolNameById = new Map(schools.map((s) => [String(s._id), s.name || 'School']));
 
   const adminIds = [
-    ...new Set(teachers.map((t) => (t.adminId ? String(t.adminId) : '')).filter(Boolean)),
+    ...new Set([
+      ...teachers.map((t) => (t.adminId ? String(t.adminId) : '')),
+      ...students.map((s) => (s.assignedAdmin ? String(s.assignedAdmin) : '')),
+    ].filter(Boolean)),
   ].filter((id) => mongoose.Types.ObjectId.isValid(id));
   const admins = adminIds.length
     ? await User.find({ _id: { $in: adminIds.map((id) => new mongoose.Types.ObjectId(id)) } })
@@ -1206,12 +1269,23 @@ export async function getInactiveOttUsers(opts = {}) {
   const schoolByAdminId = new Map(
     admins.map((a) => [String(a._id), a.schoolId ? String(a.schoolId) : '']),
   );
+  const unresolvedAdmins = [...schoolByAdminId.entries()].filter(([, sid]) => !sid).map(([id]) => id);
+  if (unresolvedAdmins.length) {
+    const linked = await School.find({ adminUserId: { $in: unresolvedAdmins } }).select('adminUserId').lean();
+    for (const school of linked) {
+      if (school.adminUserId) schoolByAdminId.set(String(school.adminUserId), String(school._id));
+    }
+  }
 
   /** @type {Map<string, { userId: string, role: string, name: string, email: string, username?: string, schoolId: string, schoolName: string, lastLoginAt: Date|null }>} */
   const roster = new Map();
 
   for (const s of students) {
-    const sid = s.schoolId ? String(s.schoolId) : '';
+    let sid = s.schoolId ? String(s.schoolId) : '';
+    if ((!sid || (schoolFilter && sid !== String(schoolFilter))) && s.assignedAdmin) {
+      const viaAdmin = schoolByAdminId.get(String(s.assignedAdmin)) || '';
+      if (viaAdmin) sid = viaAdmin;
+    }
     if (!sid || (schoolFilter && sid !== String(schoolFilter))) continue;
     roster.set(String(s._id), {
       userId: String(s._id),

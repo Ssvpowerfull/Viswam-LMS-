@@ -119,8 +119,8 @@ export function WordOfTheDayView({ role, className }: Props) {
                       background: "linear-gradient(135deg, rgba(245,158,11,0.06) 0%, var(--m-stats-strip-bg) 100%)",
                     }}
                   >
-                    <p className="text-[11px] font-bold uppercase tracking-wide text-amber-700">{field.label}</p>
-                    <p className="mt-2 text-base leading-relaxed font-medium" style={{ color: "var(--m-text)" }}>
+                    <p className="whitespace-pre-line text-[11px] font-bold uppercase tracking-wide text-amber-700">{field.label}</p>
+                    <p className="mt-2 whitespace-pre-line text-base leading-relaxed font-medium" style={{ color: "var(--m-text)" }}>
                       {field.details}
                     </p>
                   </div>

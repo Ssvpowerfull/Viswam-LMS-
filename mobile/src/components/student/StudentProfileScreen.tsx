@@ -4,6 +4,7 @@ import {
   hasAbacusAccess,
   isLmsAbacusEmbed,
   isStandaloneAbacusPortal,
+  schoolHasOmrAccess,
 } from '@/src/lib/product-access';
 
 function myReportsHrefForUser(user: ReturnType<typeof useAuth>['user']): string | null {
@@ -16,6 +17,7 @@ function myReportsHrefForUser(user: ReturnType<typeof useAuth>['user']): string 
 export function StudentProfileScreen() {
   const { user } = useAuth();
   const myReportsHref = myReportsHrefForUser(user);
+  const omr = schoolHasOmrAccess(user);
 
   return (
     <StreamingAccountScreen
@@ -23,8 +25,8 @@ export function StudentProfileScreen() {
       fallbackName="Student"
       roleCaption="Student"
       myReportsHref={myReportsHref}
-      omrResultsHref="/student/omr"
-      omrLeaderboardHref="/student/omr-leaderboard"
+      omrResultsHref={omr ? '/student/omr' : null}
+      omrLeaderboardHref={omr ? '/student/omr-leaderboard' : null}
     />
   );
 }

@@ -1009,13 +1009,18 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
         };
       }
     }
-    const { resolveStudentPortalProducts, attachPortalProductsToUserPayload } = await import(
-      './services/userProductAccessService.js'
-    );
+    const {
+      resolveStudentPortalProducts,
+      resolvePortalProductAccess,
+      attachPortalProductsToUserPayload,
+    } = await import('./services/userProductAccessService.js');
+    const { collectSchoolProductCodes } = await import('./utils/productCatalogMatch.js');
     const portalAccess =
       user.role === 'student'
         ? await resolveStudentPortalProducts(user)
-        : { viswam: true, abacus: false, productCodes: [] };
+        : user.role === 'admin'
+          ? resolvePortalProductAccess(collectSchoolProductCodes(user))
+          : { viswam: true, abacus: false, productCodes: [] };
     res.json({ user: attachPortalProductsToUserPayload(userData, portalAccess) });
   } catch (error) {
     console.error('Failed to fetch user data:', error);

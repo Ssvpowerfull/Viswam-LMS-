@@ -6,13 +6,17 @@ import Content from '../models/Content.js';
 import OttDownload from '../models/OttDownload.js';
 import OttVideoView from '../models/OttVideoView.js';
 import OttWatchProgress from '../models/OttWatchProgress.js';
-import { loadTeacherOttCatalog } from './ottDownloadService.js';
 import { getOttDeliverySettings } from './ottStreamService.js';
 import { mergeOttRestrictions } from './ottRestrictionService.js';
 import { resolveStudentClassDoc } from '../utils/studentClassSubjects.js';
-import { loadStudentLibraryContents } from '../utils/studentLibraryContents.js';
-import { buildStudentOttContext, filterOttContentsForStudent, matchesSchoolContentAccess } from '../utils/studentOttAccess.js';
-import { getProductAssignmentsForAdmin, resolveProductCodeForClassNumber, resolveProductCodesForAdmin } from './productLicenseService.js';
+import { matchesSchoolContentAccess } from '../utils/studentOttAccess.js';
+import { studentCanAccessContentRow } from '../utils/studentAssignedContent.js';
+import { getStudentProductAssignments } from '../services/studentAssignments.js';
+import { getTeacherProductAssignments } from '../services/teacherProductScope.js';
+import { listPathTopicFolders } from '../services/pathTopicFolderService.js';
+import { isOttContentVisibleNow } from '../utils/ottPublishSchedule.js';
+import { getProductAssignmentsForAdmin } from './productLicenseService.js';
+import { adminIdsForSchool, studentRosterFilter } from '../utils/accountSchool.js';
 import { normalizeProductCode } from '../constants/products.js';
 import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
 
@@ -24,14 +28,68 @@ const streamCount = (row) => row?.analyticsLegacy
   ? number(row.analyticsLegacy.totalViews) + Object.values(row.monthlyViews || {}).reduce((sum, month) => sum + number(month.views), 0)
   : number(row?.totalViews);
 
-/** School (admin) login sees every active OTT video of the school's licensed products — same query as admin OTT browse. */
+/** School login sees OTT videos for the classes on the school license, not every class of the product. */
 async function loadAdminOttCatalog(adminId, restrictions) {
-  const productCodes = [...new Set((await resolveProductCodesForAdmin(adminId)).map(normalizeProductCode).filter(Boolean))];
-  if (!productCodes.length) return [];
-  const rows = await Content.find({ contentChannel: 'ott', isActive: { $ne: false }, productCode: { $in: productCodes } })
+  const assignments = await getProductAssignmentsForAdmin(adminId);
+  return loadClassScopedOttVideos(assignments, restrictions);
+}
+
+function classSlotsForAssignment(assignment) {
+  const licenses = Array.isArray(assignment?.classLicenses) ? assignment.classLicenses : [];
+  const slots = licenses
+    .map((slot) => ({
+      classNumber: String(slot.classNumber || '').trim(),
+      subjects: Array.isArray(slot.subjects) ? slot.subjects : [],
+    }))
+    .filter((slot) => slot.classNumber);
+  if (slots.length) return slots;
+  const from = parseInt(String(assignment?.classesFrom || ''), 10);
+  const to = parseInt(String(assignment?.classesTo || ''), 10);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return [];
+  const expanded = [];
+  for (let n = Math.min(from, to); n <= Math.max(from, to); n += 1) {
+    expanded.push({ classNumber: String(n), subjects: [] });
+  }
+  return expanded;
+}
+
+function scopeAssignments(assignments) {
+  return (Array.isArray(assignments) ? assignments : [])
+    .map((row) => ({
+      productCode: normalizeProductCode(row.productCode),
+      classLicenses: classSlotsForAssignment(row),
+    }))
+    .filter((row) => row.productCode && row.classLicenses.length);
+}
+
+/** Videos whose class (or folder class) is on this login's assignments. */
+async function loadClassScopedOttVideos(assignments, restrictions) {
+  const scope = scopeAssignments(assignments);
+  if (!scope.length) return [];
+  const productCodes = [...new Set(scope.map((row) => row.productCode))];
+  const storedCodes = await Content.distinct('productCode', {
+    contentChannel: 'ott',
+    isActive: { $ne: false },
+    type: 'Video',
+  });
+  const matchedCodes = storedCodes.filter(
+    (code) => code && productCodes.some((mine) => productCodesMatchCatalog(mine, code)),
+  );
+  if (!matchedCodes.length) return [];
+  const rows = await Content.find({
+    contentChannel: 'ott',
+    isActive: { $ne: false },
+    type: 'Video',
+    productCode: { $in: matchedCodes },
+  })
     .populate('subject', 'name classNumber productCode')
     .lean();
-  return rows.filter((row) => row.type === 'Video' && matchesSchoolContentAccess(row, restrictions));
+  const folders = rows.some((row) => row.pathTopicFolderId) ? await listPathTopicFolders() : [];
+  return rows.filter((row) => (
+    matchesSchoolContentAccess(row, restrictions) &&
+    isOttContentVisibleNow(row) &&
+    studentCanAccessContentRow(row, scope, folders)
+  ));
 }
 
 /** Resolve the same current class, product, subject, schedule and school visibility as OTT browse. */
@@ -39,23 +97,21 @@ export async function loadAccessibleOttVideos(user, role, school) {
   const restrictions = mergeOttRestrictions(school);
   const delivery = getOttDeliverySettings(restrictions);
   if (delivery.suspended || (!delivery.streamingEnabled && !delivery.downloadsEnabled)) return [];
-  if (role === 'teacher') return loadTeacherOttCatalog(user._id, { videosOnly: true });
+  if (role === 'teacher') {
+    const teacher = await Teacher.findById(user._id).select('adminId productAssignments assignedClassIds').lean();
+    if (!teacher) return [];
+    const assignments = await getTeacherProductAssignments(teacher, { strict: true });
+    return loadClassScopedOttVideos(assignments, restrictions);
+  }
   if (role === 'admin') return loadAdminOttCatalog(user._id, restrictions);
 
   const studentClass = await resolveStudentClassDoc(user);
-  const library = await loadStudentLibraryContents(user._id, user, studentClass, user.assignedAdmin?.board, {
-    channel: 'ott', limit: 0,
-  });
-  const context = await buildStudentOttContext(user, studentClass, library.librarySubjectIds, library.contentSubjectIds);
-  const assignments = await getProductAssignmentsForAdmin(user.assignedAdmin?._id || user.assignedAdmin);
-  const productCode = normalizeProductCode(studentClass?.productCode) ||
-    normalizeProductCode(user.assignedClass?.productCode) ||
-    resolveProductCodeForClassNumber(library.studentClassNum, assignments);
-  return filterOttContentsForStudent(library.contents, context, restrictions).filter((row) => {
-    const rowCode = normalizeProductCode(row.productCode || row.subject?.productCode);
-    return row.type === 'Video' && (!productCode || !rowCode ||
-      productCodesMatchCatalog(productCode, rowCode, row.subject?.name || row.subject?.code));
-  });
+  const hasExplicitAssignments = Array.isArray(user.studentProductAssignments) && user.studentProductAssignments.length > 0;
+  const assignments = await getStudentProductAssignments(
+    hasExplicitAssignments ? user : { ...user, studentProductAssignments: undefined },
+    studentClass,
+  );
+  return loadClassScopedOttVideos(assignments, restrictions);
 }
 
 /** Join distinct videos, retaining historical activity outside the current licensed catalog. */
@@ -140,18 +196,22 @@ export async function getSchoolOttUserDetail(schoolId, userId) {
   }
   const school = await School.findById(schoolId).lean();
   if (!school) throw notFound();
-  const admin = await User.findOne({ schoolId, role: 'admin' }).select('_id').lean();
-  const adminId = admin?._id || school.adminUserId;
+  const { adminIds } = await adminIdsForSchool(schoolId);
+  const adminId = adminIds[0] || school.adminUserId;
   const [student, teacher, schoolLogin] = await Promise.all([
-    User.findOne({ _id: userId, schoolId, role: 'student' })
-      .select('fullName username email lastLogin schoolId assignedAdmin assignedClass assignedSubjects classNumber board curriculumBoard licensedProductCode')
+    User.findOne({ _id: userId, ...studentRosterFilter(school._id, adminIds) })
+      .select('fullName username email lastLogin schoolId assignedAdmin assignedClass assignedSubjects classNumber board curriculumBoard licensedProductCode studentProductAssignments')
       .populate('assignedAdmin', 'board curriculumBoard productCodes primaryProductCode schoolId')
       .populate('assignedClass', 'classNumber section assignedSubjects productCode')
       .lean(),
-    adminId ? Teacher.findOne({ _id: userId, adminId })
-      .select('fullName username email lastLogin adminId productAssignments subjects')
+    adminId ? Teacher.findOne({ _id: userId, adminId: { $in: adminIds.length ? adminIds : [adminId] } })
+      .select('fullName username email lastLogin adminId productAssignments assignedClassIds subjects')
       .populate('subjects', 'name').lean() : null,
-    User.findOne({ _id: userId, schoolId, role: 'admin' }).select('fullName username email lastLogin').lean(),
+    User.findOne({
+      _id: userId,
+      role: 'admin',
+      $or: [{ schoolId: school._id }, ...(adminIds.length ? [{ _id: { $in: adminIds } }] : [])],
+    }).select('fullName username email lastLogin').lean(),
   ]);
   const user = student || teacher || schoolLogin;
   if (!user) throw notFound();

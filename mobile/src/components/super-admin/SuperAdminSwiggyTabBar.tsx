@@ -1,10 +1,13 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from 'expo-router';
 import type { BottomTabBarProps } from "expo-router/js-tabs";
+import { activateBottomTab, tabDescriptorNav } from '@/src/navigation/activate-tab';
 import { Colors } from '@/constants/Colors';
 
 /** Classical light tab bar - ivory + navy + gold accent */
-export function SuperAdminSwiggyTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+export function SuperAdminSwiggyTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 8);
 
@@ -24,14 +27,13 @@ export function SuperAdminSwiggyTabBar({ state, descriptors, navigation }: Botto
           const color = isFocused ? Colors.primary : Colors.muted;
 
           const onPress = () => {
-            const event = navigation.emit({
-              type: 'tabPress',
-              target: route.key,
-              canPreventDefault: true,
+            activateBottomTab({
+              route,
+              isFocused,
+              emitter,
+              navigateToTab,
+              navigation: tabDescriptorNav(descriptors, route.key) ?? navigation,
             });
-            if (!isFocused && !event.defaultPrevented) {
-              navigation.navigate(route.name, route.params);
-            }
           };
 
           return (

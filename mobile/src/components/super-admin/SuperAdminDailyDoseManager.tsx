@@ -8,6 +8,8 @@ import { SaPanel } from '@/src/components/super-admin/premium-ui';
 import { API_BASE_URL, getToken } from '@/src/lib/api';
 import { pickSpreadsheetFile, uploadMultipartFile } from '@/src/lib/upload-csv-native';
 import {
+  addDoseDays,
+  DAILY_DOSE_ADVANCE_DAYS,
   deleteDailyDoseEntry,
   listDailyDoseEntries,
   saveDailyDoseEntry,
@@ -40,17 +42,17 @@ export function SuperAdminDailyDoseManager() {
     const rows = await listDailyDoseEntries(tab);
     setEntries(rows);
     const hit = rows.find((r) => r.publishDate === publishDate);
-    if (tab === 'word' && hit) {
-      setHeading(hit.heading || '');
-      setWord(hit.word || '');
-      setDetailFields(hit.detailFields?.length ? hit.detailFields : [{ label: '', details: '' }]);
-      setIsActive(hit.isActive);
+    if (tab === 'word') {
+      setHeading(hit?.heading || '');
+      setWord(hit?.word || '');
+      setDetailFields(hit?.detailFields?.length ? hit.detailFields : [{ label: '', details: '' }]);
+      setIsActive(hit ? hit.isActive : true);
     }
-    if (tab === 'question' && hit) {
-      setQuestion(hit.question || '');
-      setAnswer(hit.answer || '');
-      setThinkSeconds(String(hit.thinkSeconds ?? 30));
-      setIsActive(hit.isActive);
+    if (tab === 'question') {
+      setQuestion(hit?.question || '');
+      setAnswer(hit?.answer || '');
+      setThinkSeconds(String(hit?.thinkSeconds ?? 30));
+      setIsActive(hit ? hit.isActive : true);
     }
     setLoading(false);
   }, [tab, publishDate]);
@@ -80,14 +82,15 @@ export function SuperAdminDailyDoseManager() {
             thinkSeconds: Number(thinkSeconds) || 30,
             isActive,
           };
-    const data = await saveDailyDoseEntry(payload);
-    setSaving(false);
-    if (!data) {
-      setMsg('Could not save entry');
-      return;
+    try {
+      await saveDailyDoseEntry(payload);
+      setMsg(`Scheduled. Publishes on ${publishDate}.`);
+      void load();
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : 'Could not save entry');
+    } finally {
+      setSaving(false);
     }
-    setMsg('Saved successfully');
-    void load();
   };
 
   const downloadTemplate = () => {
@@ -141,17 +144,25 @@ export function SuperAdminDailyDoseManager() {
       <View style={styles.csvRow}>
         <SaButton label="Download CSV template" onPress={downloadTemplate} variant="secondary" />
         <SaButton
-          label={uploading ? 'Uploading…' : 'Upload CSV queue'}
+          label={uploading ? 'Uploading…' : 'Upload next 15 days'}
           onPress={() => void uploadCsv()}
           disabled={uploading}
         />
       </View>
-      <Text style={styles.csvHint}>Each CSV row is scheduled for 24 hours, one after another.</Text>
+      <Text style={styles.csvHint}>
+        Upload up to 15 days. Use a publish_date column (YYYY-MM-DD), or leave it blank to fill the next open days. Each item publishes automatically on its date.
+      </Text>
 
       <SaPanel title={tab === 'word' ? 'Word a Day' : 'Question of the Day'}>
-        <SaField label="Publish date (YYYY-MM-DD)" value={publishDate} onChangeText={setPublishDate} />
+        <SaField
+          label={`Publish date (today through ${addDoseDays(todayDateKey(), DAILY_DOSE_ADVANCE_DAYS - 1)})`}
+          value={publishDate}
+          onChangeText={setPublishDate}
+          placeholder="YYYY-MM-DD"
+          autoCapitalize="none"
+        />
         <View style={styles.switchRow}>
-          <Text style={styles.switchLabel}>Active</Text>
+          <Text style={styles.switchLabel}>Publish on this date</Text>
           <Switch value={isActive} onValueChange={setIsActive} trackColor={{ false: colors.border, true: colors.emerald }} />
         </View>
 
@@ -215,12 +226,16 @@ export function SuperAdminDailyDoseManager() {
         <SaMessage text={msg} type={msg.includes('Could') ? 'error' : 'success'} />
       </SaPanel>
 
-      <SaPanel title="Recent">
-        {entries.slice(0, 10).map((row) => (
+      <SaPanel title="Next 15 days">
+        {[...entries]
+          .filter((row) => row.publishDate >= todayDateKey() && row.publishDate <= addDoseDays(todayDateKey(), DAILY_DOSE_ADVANCE_DAYS - 1))
+          .sort((a, b) => a.publishDate.localeCompare(b.publishDate))
+          .map((row) => (
           <View key={row.id} style={styles.recentRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.recentTitle}>
                 {row.type} · {row.publishDate}
+                {row.publishDate === todayDateKey() ? ' · Live' : ' · Scheduled'}
               </Text>
               <Text style={styles.recentSub} numberOfLines={1}>
                 {row.type === 'word' ? row.word : row.question}

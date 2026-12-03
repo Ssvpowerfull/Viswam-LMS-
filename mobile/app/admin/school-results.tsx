@@ -1,5 +1,10 @@
+import { OmrAccessGate } from '@/src/components/omr/OmrAccessGate';
 import { AdminSchoolResultsScreen } from '@/src/components/omr/OmrLeaderboardViews';
 
 export default function AdminSchoolResultsRoute() {
-  return <AdminSchoolResultsScreen />;
+  return (
+    <OmrAccessGate>
+      <AdminSchoolResultsScreen />
+    </OmrAccessGate>
+  );
 }

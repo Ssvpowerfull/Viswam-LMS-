@@ -1503,18 +1503,38 @@ async function finalizeDownloadedFile(
   return row;
 }
 
-function assertHttpResult(result: FileSystem.FileSystemDownloadResult): void {
-  if (result.status < 200 || result.status >= 300) {
-    if (result.status === 401) {
-      throw new Error('Session expired - please log in again and retry the download.');
-    }
-    if (result.status === 404) {
-      throw new Error(
-        'Video file is missing on the server. Ask your admin to re-upload it in OTT Studio.',
-      );
-    }
-    throw new Error(`Download failed (HTTP ${result.status})`);
+const DOWNLOAD_NOT_AVAILABLE = 'Download not available for this video';
+
+async function readDownloadErrorMessage(uri: string | null | undefined): Promise<string> {
+  const path = String(uri || '').trim();
+  if (!path) return '';
+  try {
+    const info = await FileSystem.getInfoAsync(path);
+    if (!info.exists || !('size' in info) || !info.size || info.size > 8192) return '';
+    const text = await FileSystem.readAsStringAsync(path);
+    const parsed = JSON.parse(text) as { message?: string };
+    return String(parsed?.message || '').trim();
+  } catch {
+    return '';
   }
+}
+
+async function assertHttpResult(result: FileSystem.FileSystemDownloadResult): Promise<void> {
+  if (result.status >= 200 && result.status < 300) return;
+  const serverMessage = await readDownloadErrorMessage(result.uri);
+  if (result.uri) {
+    await FileSystem.deleteAsync(result.uri, { idempotent: true }).catch(() => undefined);
+  }
+  if (result.status === 401) {
+    throw new Error('Session expired - please log in again and retry the download.');
+  }
+  if (serverMessage) {
+    throw new Error(serverMessage);
+  }
+  if (result.status === 404) {
+    throw new Error(DOWNLOAD_NOT_AVAILABLE);
+  }
+  throw new Error(`Download failed (HTTP ${result.status})`);
 }
 
 /**
@@ -1863,7 +1883,7 @@ async function runResumableUntilComplete(
         continue;
       }
 
-      assertHttpResult(result);
+      await assertHttpResult(result);
 
       // We appended onto existing bytes but the host sent the whole file again —
       // the MP4 on disk is spliced. Bin it and transfer the video cleanly.

@@ -36,6 +36,7 @@ import {
   getExplicitProductAssignmentsForAdmin,
   resolveProductCodesForAdmin,
   classLicensedInAssignment,
+  explicitAssignmentsFromStored,
 } from '../services/productLicenseService.js';
 import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
 import { normalizeProductCode } from '../constants/products.js';
@@ -625,6 +626,85 @@ export async function createOmrAssessment(req, res) {
   } catch (err) {
     console.error('createOmrAssessment', err);
     return res.status(500).json({ message: err.message || 'Failed to create OMR assessment' });
+  }
+}
+
+function productOnlyAssignments(codes) {
+  return [...new Set(codes.map((code) => String(code || '').trim().toUpperCase()).filter(Boolean))].map(
+    (productCode) => ({
+      productCode,
+      classesFrom: '',
+      classesTo: '',
+      maxStrength: 1,
+      classLicenses: [],
+    }),
+  );
+}
+
+/** Schools that will see this paper, using the same license rules as OMR assignments. */
+export async function listOmrAssignmentSchools(req, res) {
+  try {
+    const productCode = String(req.query.productCode || '').trim().toUpperCase();
+    if (!productCode) return res.json({ data: [] });
+
+    const assessment = {
+      productCode,
+      productName: String(req.query.productName || '').trim(),
+      classNumber: String(req.query.classNumber || '').trim(),
+      stream: String(req.query.stream || '').trim().toUpperCase(),
+      subject: String(req.query.subject || '').trim(),
+      name: '',
+      examName: '',
+      testName: '',
+    };
+
+    const schools = await School.find({ isActive: { $ne: false } })
+      .select('name schoolCode adminUserId contactPerson productAssignments productCodes primaryProductCode')
+      .lean();
+    const adminIds = schools.map((school) => school.adminUserId).filter(Boolean);
+    const admins = adminIds.length
+      ? await User.find({ _id: { $in: adminIds }, isActive: { $ne: false } })
+          .select('fullName name email schoolName productAssignments productCodes primaryProductCode')
+          .lean()
+      : [];
+    const adminById = new Map(admins.map((admin) => [String(admin._id), admin]));
+
+    const rows = [];
+    for (const school of schools) {
+      const admin = adminById.get(String(school.adminUserId || ''));
+      if (!admin) continue;
+      const assignments = explicitAssignmentsFromStored(
+        school.productAssignments,
+        admin.productAssignments,
+      );
+      const access = assignments.length
+        ? { codes: productCodesFromAssignments(assignments), assignments }
+        : (() => {
+            const codes = productOnlyAssignments([
+              ...(school.productCodes || []),
+              school.primaryProductCode,
+              ...(admin.productCodes || []),
+              admin.primaryProductCode,
+            ]);
+            return { codes: codes.map((row) => row.productCode), assignments: codes };
+          })();
+      if (!assessmentMatchesSchoolAccess(assessment, access)) continue;
+      rows.push({
+        id: String(admin._id),
+        schoolName: school.name || admin.schoolName || admin.fullName || admin.name || 'School',
+        schoolCode: school.schoolCode || '',
+        email: admin.email || '',
+        contactPerson: school.contactPerson || admin.fullName || admin.name || '',
+      });
+    }
+
+    rows.sort((a, b) =>
+      String(a.schoolName).localeCompare(String(b.schoolName), undefined, { sensitivity: 'base' }),
+    );
+    return res.json({ data: rows });
+  } catch (err) {
+    console.error('listOmrAssignmentSchools', err);
+    return res.status(500).json({ message: 'Failed to list schools for this paper' });
   }
 }
 
@@ -1910,6 +1990,41 @@ export async function setOmrRankRelease(req, res) {
   } catch (err) {
     console.error('setOmrRankRelease', err);
     return res.status(500).json({ message: 'Failed to update rank release' });
+  }
+}
+
+/** Releases State and National ranks for every OMR test report at once.
+ * Per-report Release / Hold on a single paper stays available afterwards. */
+export async function releaseAllOmrResults(req, res) {
+  try {
+    const assessments = await loadSuperAdminVisibleAssessments();
+    const groups = groupAssessmentsForTestReport(assessments);
+    const now = new Date();
+    const ops = groups
+      .map((group) => String(group.key || '').trim())
+      .filter(Boolean)
+      .map((key) => ({
+        updateOne: {
+          filter: { key },
+          update: {
+            $set: {
+              key,
+              stateReleased: true,
+              nationalReleased: true,
+              stateReleasedAt: now,
+              nationalReleasedAt: now,
+            },
+          },
+          upsert: true,
+        },
+      }));
+    if (ops.length) {
+      await OmrRankRelease.bulkWrite(ops, { ordered: false });
+    }
+    return res.json({ data: { count: ops.length } });
+  } catch (err) {
+    console.error('releaseAllOmrResults', err);
+    return res.status(500).json({ message: 'Failed to release all results' });
   }
 }
 

@@ -277,7 +277,7 @@ export function formatRangeLabel(from: string, to: string): string {
 
 export function modulePlatformDurations(row: { totalActiveSeconds: number; platformSeconds?: ModuleUsageModuleRow['platformSeconds'] }): string {
   const p = row.platformSeconds;
-  return `Mobile ${formatModuleUsageDuration(p?.mobile || 0)} · Desktop ${formatModuleUsageDuration(p?.desktop || 0)} · Web ${formatModuleUsageDuration(p?.web || 0)} · Unspecified ${formatModuleUsageDuration(p?.unknown ?? row.totalActiveSeconds)}`;
+  return `APK ${formatModuleUsageDuration(p?.mobile || 0)} · EXE ${formatModuleUsageDuration(p?.desktop || 0)} · Web ${formatModuleUsageDuration(p?.web || 0)} · Unspecified ${formatModuleUsageDuration(p?.unknown ?? row.totalActiveSeconds)}`;
 }
 
 /** "3h 00m" / "1h 35m" / "45m" — matches the backend formatter. */

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Download,
   HardDrive,
@@ -19,6 +19,11 @@ import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
 import { OttActiveDownloadsBanner } from "@/components/ott/OttActiveDownloadsBanner";
 import { formatFileSize } from "@/lib/format-bytes";
+import {
+  sortVideosByChapter,
+  videoCatalogChapterLabel,
+  videoCatalogShowsChapterHeader,
+} from "@/lib/catalog-order";
 import {
   confirmTeacherOttDownload,
   confirmTeacherOttStreamStart,
@@ -182,7 +187,7 @@ export function TeacherOttPanel({
 
   const filteredBrowse = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return scopedVideos.filter((v) => {
+    const rows = scopedVideos.filter((v) => {
       if (classFilter !== "all" && !classFilterValuesMatch(String(v.classNumber || ""), classFilter)) {
         return false;
       }
@@ -192,10 +197,12 @@ export function TeacherOttPanel({
       if (!term) return true;
       return (
         v.title?.toLowerCase().includes(term) ||
+        v.chapter?.toLowerCase().includes(term) ||
         v.subjectName?.toLowerCase().includes(term) ||
         String(v.classNumber || "").includes(term)
       );
     });
+    return sortVideosByChapter(rows);
   }, [scopedVideos, search, classFilter, subjectFilter]);
 
   const playLocal = useCallback(
@@ -494,7 +501,7 @@ export function TeacherOttPanel({
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredBrowse.map((video) => {
+          {filteredBrowse.map((video, index) => {
             const onDevice = localIds.has(video._id);
             const saved = onDevice;
             const size = Number(video.size) || 0;
@@ -508,8 +515,13 @@ export function TeacherOttPanel({
             const thumb = video.thumbnailUrl ? resolveMediaUrl(video.thumbnailUrl) : "";
 
             return (
+              <Fragment key={video._id}>
+              {videoCatalogShowsChapterHeader(filteredBrowse, index) ? (
+                <h3 className="col-span-full pt-2 text-sm font-bold uppercase tracking-wide" style={{ color: "var(--m-text)" }}>
+                  {videoCatalogChapterLabel(video.chapter)}
+                </h3>
+              ) : null}
               <div
-                key={video._id}
                 className="ott-mobile-card flex flex-col overflow-hidden rounded-xl border shadow-sm"
                 style={{ background: "var(--m-surface)", borderColor: "var(--m-border)" }}
               >
@@ -615,6 +627,7 @@ export function TeacherOttPanel({
                   </div>
                 </div>
               </div>
+              </Fragment>
             );
           })}
         </div>

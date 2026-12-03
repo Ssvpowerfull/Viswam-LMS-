@@ -8,6 +8,7 @@ import { CustomTabBar } from '@/src/components/CustomTabBar';
 import { useAuth } from '@/src/lib/auth';
 import { useStreamingTabBarOptions } from '@/src/navigation/useStreamingTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
+import { HIDDEN_TAB_ITEM } from '@/src/navigation/hidden-tab-screen';
 
 export default function AdminLayout() {
   const { user, loading } = useAuth();
@@ -74,12 +75,7 @@ export default function AdminLayout() {
             ),
           }}
         />
-        <Tabs.Screen
-          name="periods"
-          options={{
-            href: null,
-          }}
-        />
+        <Tabs.Screen name="periods" options={HIDDEN_TAB_ITEM} />
         <Tabs.Screen
           name="learning-paths"
           options={{
@@ -90,18 +86,8 @@ export default function AdminLayout() {
             ),
           }}
         />
-        <Tabs.Screen
-          name="ott"
-          options={{
-            href: null,
-          }}
-        />
-        <Tabs.Screen
-          name="search"
-          options={{
-            href: null,
-          }}
-        />
+        <Tabs.Screen name="ott" options={HIDDEN_TAB_ITEM} />
+        <Tabs.Screen name="search" options={HIDDEN_TAB_ITEM} />
         <Tabs.Screen
           name="downloads"
           options={{
@@ -122,12 +108,7 @@ export default function AdminLayout() {
             ),
           }}
         />
-        <Tabs.Screen
-          name="classes"
-          options={{
-            href: null,
-          }}
-        />
+        <Tabs.Screen name="classes" options={HIDDEN_TAB_ITEM} />
         <Tabs.Screen
           name="profile"
           options={{
@@ -138,9 +119,9 @@ export default function AdminLayout() {
             ),
           }}
         />
-        <Tabs.Screen name="omr" options={{ href: null, title: 'OMR Results' }} />
-        <Tabs.Screen name="abacus" options={{ href: null, title: 'Abacus' }} />
-        <Tabs.Screen name="period/[id]" options={{ href: null }} />
+        <Tabs.Screen name="omr" options={{ title: 'OMR Results', ...HIDDEN_TAB_ITEM }} />
+        <Tabs.Screen name="abacus" options={{ title: 'Abacus', ...HIDDEN_TAB_ITEM }} />
+        <Tabs.Screen name="period/[id]" options={HIDDEN_TAB_ITEM} />
       </Tabs>
     </>
   );

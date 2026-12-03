@@ -239,5 +239,9 @@ function AbacusLevelVideos({
 }
 
 export function AbacusVideosContent({ role }: { role: Role }) {
-  return <AbacusVideosBrowse role={role} />;
+  return (
+    <div className="viswam-streaming-scope my-programs-desktop-browse w-full">
+      <AbacusVideosBrowse role={role} />
+    </div>
+  );
 }

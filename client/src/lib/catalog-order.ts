@@ -104,3 +104,59 @@ export function sortByCatalogOrder<T extends CatalogOrderRow>(items: T[]): T[] {
 export function sortLearningPathContentRows<T extends CatalogOrderRow>(items: T[]): T[] {
   return [...items].sort(compareLearningPathContentOrder);
 }
+
+function videoChapterLabel(row?: { chapter?: string | null } | null): string {
+  return String(row?.chapter || "").trim().replace(/\s+/g, " ");
+}
+
+function videoChapterSequence(label: string): number | null {
+  if (!label) return null;
+  const named = label.match(/\b(?:chapter|unit|ch)\b[\s:\-–—]*(\d+)/i);
+  const leading = named?.[1] ? null : label.match(/^(\d{1,3})\b/);
+  const raw = named?.[1] || leading?.[1];
+  if (!raw) return null;
+  const n = parseInt(raw, 10);
+  return Number.isNaN(n) ? null : n;
+}
+
+/** Video catalogue: Chapter 1, Chapter 2, … then title inside each chapter. */
+export function compareVideosByChapter(a: CatalogOrderRow, b: CatalogOrderRow): number {
+  const ca = videoChapterLabel(a);
+  const cb = videoChapterLabel(b);
+  if (Boolean(ca) !== Boolean(cb)) return ca ? -1 : 1;
+  if (ca || cb) {
+    const na = videoChapterSequence(ca);
+    const nb = videoChapterSequence(cb);
+    if (na !== null && nb !== null && na !== nb) return na - nb;
+    if (na !== null && nb === null) return -1;
+    if (na === null && nb !== null) return 1;
+    const nameCmp = ca.localeCompare(cb, undefined, { numeric: true, sensitivity: "base" });
+    if (nameCmp !== 0) return nameCmp;
+  }
+  const titleCmp = String(a?.title || "").localeCompare(String(b?.title || ""), undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+  if (titleCmp !== 0) return titleCmp;
+  return compareCatalogOrder(a, b);
+}
+
+export function sortVideosByChapter<T extends CatalogOrderRow>(items: T[]): T[] {
+  return [...items].sort(compareVideosByChapter);
+}
+
+export function videoCatalogChapterLabel(chapter?: string | null): string {
+  const name = String(chapter || "").trim().replace(/\s+/g, " ");
+  return name || "Other videos";
+}
+
+/** True when this row starts a new chapter group. Hidden when no row has a chapter. */
+export function videoCatalogShowsChapterHeader<T extends { chapter?: string | null }>(
+  items: T[],
+  index: number,
+): boolean {
+  if (!items.some((row) => String(row.chapter || "").trim())) return false;
+  const current = videoCatalogChapterLabel(items[index]?.chapter).toLowerCase();
+  if (index <= 0) return true;
+  return current !== videoCatalogChapterLabel(items[index - 1]?.chapter).toLowerCase();
+}

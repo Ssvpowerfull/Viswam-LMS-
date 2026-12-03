@@ -15,6 +15,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  Search,
   Trash2,
   Upload,
   ZoomIn,
@@ -65,8 +66,11 @@ import {
   saGetOmrStorageStats,
   saImportOmrAnswerKeyFile,
   saGetOmrTestReport,
+  saReleaseAllOmrResults,
   saSetOmrRankRelease,
   saListOmrAssessments,
+  saListOmrAssignmentSchools,
+  type OmrAssignmentSchool,
   saListOmrResults,
   saListOmrTestReports,
   saPurgeOmrSubmittedPhotos,
@@ -215,6 +219,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
   const [products, setProducts] = useState<Product[]>([]);
   const [selected, setSelected] = useState<OmrAssessment | null>(null);
   const [results, setResults] = useState<OmrSheetResult[]>([]);
+  const [resultsSchoolQuery, setResultsSchoolQuery] = useState('');
   const [viewingSheet, setViewingSheet] = useState<OmrSheetResult | null>(null);
   const [viewingSheetUrl, setViewingSheetUrl] = useState('');
   const [sheetZoom, setSheetZoom] = useState(100);
@@ -226,6 +231,10 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
   const [report, setReport] = useState<OmrTestReport | null>(null);
   const [reportSchool, setReportSchool] = useState<string>(ALL_SCHOOLS);
   const [releasingRank, setReleasingRank] = useState<'' | 'state' | 'national'>('');
+  const [releasingAll, setReleasingAll] = useState(false);
+  const [assignmentSchools, setAssignmentSchools] = useState<OmrAssignmentSchool[]>([]);
+  const [assignmentSchoolsLoading, setAssignmentSchoolsLoading] = useState(false);
+  const [schoolSearch, setSchoolSearch] = useState('');
   const [form, setForm] = useState<FormState>(() => emptyForm());
   const [editQ, setEditQ] = useState<OmrQuestion | null>(null);
   const [editDraft, setEditDraft] = useState({
@@ -279,6 +288,59 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       );
     }
   }, [cbaProgramme, form.assignmentTag]);
+
+  useEffect(() => {
+    if (mode !== 'form' || !form.productCode) {
+      setAssignmentSchools([]);
+      return;
+    }
+    const tag = form.assignmentTag.trim();
+    const streamCode = !cbaProgramme && isAcademicStreamCode(tag) ? normalizeAcademicStream(tag) : '';
+    const subject = cbaProgramme
+      ? isAcademicStreamCode(tag) || !tag
+        ? 'English'
+        : tag
+      : tag;
+    let cancelled = false;
+    setAssignmentSchoolsLoading(true);
+    void saListOmrAssignmentSchools({
+      productCode: form.productCode,
+      productName: selectedProduct?.name,
+      classNumber: form.classNumber.trim(),
+      stream: streamCode,
+      subject,
+    })
+      .then((rows) => {
+        if (!cancelled) setAssignmentSchools(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setAssignmentSchools([]);
+      })
+      .finally(() => {
+        if (!cancelled) setAssignmentSchoolsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    mode,
+    form.productCode,
+    form.assignmentTag,
+    form.classNumber,
+    cbaProgramme,
+    selectedProduct?.name,
+  ]);
+
+  const visibleAssignmentSchools = useMemo(() => {
+    const query = schoolSearch.trim().toLowerCase();
+    if (!query) return assignmentSchools;
+    return assignmentSchools.filter((school) =>
+      [school.schoolName, school.schoolCode, school.email, school.contactPerson]
+        .join(' ')
+        .toLowerCase()
+        .includes(query),
+    );
+  }, [assignmentSchools, schoolSearch]);
 
   const assignmentFolders = useMemo(() => {
     const nameByCode = new Map(
@@ -356,6 +418,24 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       })
       .sort((a, b) => compareLabels(a.schoolName, b.schoolName));
   }, [results, selected?.classNumber]);
+
+  const visibleGroupedResults = useMemo(() => {
+    const query = resultsSchoolQuery.trim().toLowerCase();
+    if (!query) return groupedResults;
+    return groupedResults.filter((school) =>
+      [school.schoolName, school.schoolCode].join(' ').toLowerCase().includes(query),
+    );
+  }, [groupedResults, resultsSchoolQuery]);
+
+  const visibleResultSheetIds = useMemo(
+    () =>
+      visibleGroupedResults.flatMap((school) =>
+        school.classes.flatMap((classGroup) =>
+          classGroup.sections.flatMap((sectionGroup) => sectionGroup.sheets.map((sheet) => sheet.id)),
+        ),
+      ),
+    [visibleGroupedResults],
+  );
 
   const cbaSubjects = useMemo(
     () => cbaSubjectChoices(selectedProduct, form.classNumber),
@@ -476,6 +556,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     setSelected(null);
     setPendingPaperFile(null);
     setForm(emptyForm(products[0]?.code || ''));
+    setSchoolSearch('');
     setMode('form');
   };
 
@@ -500,6 +581,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       questions: row.questions || [],
       keyFileName: row.questions?.length ? `Saved key (${row.questions.length} Q)` : '',
     });
+    setSchoolSearch('');
     setMode('form');
   };
 
@@ -508,6 +590,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     setBusy(true);
     try {
       setSelectedSheetIds([]);
+      setResultsSchoolQuery('');
       setResults(await saListOmrResults(row.id));
       setMode('results');
     } catch (e) {
@@ -674,8 +757,36 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     }
   };
 
+  const releaseAllResults = async () => {
+    if (releasingAll || releasingRank || reportGroups.length === 0) return;
+    const count = reportGroups.length;
+    if (
+      !window.confirm(
+        `Release State and National ranks for all ${count} OMR test report${count === 1 ? '' : 's'}? Schools will see those ranks. School rank stays visible. You can still hold one report afterwards.`,
+      )
+    ) {
+      return;
+    }
+    setReleasingAll(true);
+    try {
+      const result = await saReleaseAllOmrResults();
+      const flags = { stateRankReleased: true, nationalRankReleased: true };
+      setReportGroups((groups) => groups.map((group) => ({ ...group, ...flags })));
+      setReportGroup((current) => (current ? { ...current, ...flags } : current));
+      setReport((current) => (current ? { ...current, ...flags } : current));
+      toast({
+        title: 'All results released',
+        description: `${result.count} test report${result.count === 1 ? '' : 's'} now show State and National ranks.`,
+      });
+    } catch (e) {
+      failToast('Release all failed', e, 'Could not release all results');
+    } finally {
+      setReleasingAll(false);
+    }
+  };
+
   const releaseRank = async (scope: 'state' | 'national', released: boolean) => {
-    if (!report?.key || releasingRank) return;
+    if (!report?.key || releasingRank || releasingAll) return;
     const label = scope === 'state' ? 'State' : 'National';
     const action = released ? 'Release' : 'Hold';
     if (
@@ -973,13 +1084,15 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
             <Button
               variant="outline"
               onClick={() => {
-                const ids = results.map((row) => row.id);
-                const allSelected = ids.length > 0 && ids.every((id) => selectedSheetIds.includes(id));
-                setSelectedSheetIds(allSelected ? [] : ids);
+                const allSelected =
+                  visibleResultSheetIds.length > 0 &&
+                  visibleResultSheetIds.every((id) => selectedSheetIds.includes(id));
+                setSelectedSheetIds(allSelected ? [] : visibleResultSheetIds);
               }}
-              disabled={!results.length || deletingSheets}
+              disabled={!visibleResultSheetIds.length || deletingSheets}
             >
-              {results.length > 0 && results.every((row) => selectedSheetIds.includes(row.id))
+              {visibleResultSheetIds.length > 0 &&
+              visibleResultSheetIds.every((id) => selectedSheetIds.includes(id))
                 ? 'Clear selection'
                 : 'Select all'}
             </Button>
@@ -1005,7 +1118,13 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                 ? 'Download response sheet'
                 : 'Download CSV'}
             </Button>
-            <Button variant="outline" onClick={() => setMode('list')}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setResultsSchoolQuery('');
+                setMode('list');
+              }}
+            >
               Back to list
             </Button>
           </div>
@@ -1014,7 +1133,26 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
           <p className="text-sm text-slate-500">No scanned sheets yet.</p>
         ) : (
           <div className="space-y-3">
-            {groupedResults.map((school, schoolIndex) => (
+            <div className="relative max-w-md">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                value={resultsSchoolQuery}
+                onChange={(e) => setResultsSchoolQuery(e.target.value)}
+                placeholder="Search schools by name or code"
+                aria-label="Search schools"
+                className="pl-9"
+              />
+            </div>
+            {resultsSchoolQuery.trim() ? (
+              <p className="text-xs text-slate-500">
+                {visibleGroupedResults.length} of {groupedResults.length} school
+                {groupedResults.length === 1 ? '' : 's'}
+              </p>
+            ) : null}
+            {visibleGroupedResults.length === 0 ? (
+              <p className="text-sm text-slate-500">No schools match your search.</p>
+            ) : null}
+            {visibleGroupedResults.map((school, schoolIndex) => (
               <details
                 key={school.key}
                 open={schoolIndex === 0}
@@ -1241,9 +1379,19 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
               {reportGroups.length} total).
             </p>
           </div>
-          <Button variant="outline" onClick={() => setMode('list')}>
-            Back to list
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              disabled={releasingAll || reportGroups.length === 0}
+              onClick={() => void releaseAllResults()}
+            >
+              {releasingAll ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Release All Results
+            </Button>
+            <Button variant="outline" onClick={() => setMode('list')}>
+              Back to list
+            </Button>
+          </div>
         </div>
         {busy ? (
           <div className="flex items-center justify-center py-16 text-slate-500">
@@ -1403,8 +1551,16 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
               <>
             <Button
               type="button"
+              disabled={releasingAll || Boolean(releasingRank) || reportGroups.length === 0}
+              onClick={() => void releaseAllResults()}
+            >
+              {releasingAll ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Release All Results
+            </Button>
+            <Button
+              type="button"
               variant={report?.stateRankReleased ? 'outline' : 'default'}
-              disabled={Boolean(releasingRank)}
+              disabled={Boolean(releasingRank) || releasingAll}
               onClick={() => void releaseRank('state', !report?.stateRankReleased)}
             >
               {releasingRank === 'state' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
@@ -1413,7 +1569,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
             <Button
               type="button"
               variant={report?.nationalRankReleased ? 'outline' : 'default'}
-              disabled={Boolean(releasingRank)}
+              disabled={Boolean(releasingRank) || releasingAll}
               onClick={() => void releaseRank('national', !report?.nationalRankReleased)}
             >
               {releasingRank === 'national' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
@@ -1797,10 +1953,58 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
                 </span>
               </>
             ) : null}{' '}
-            automatically receive this OMR exam when it is published. Teachers and school admins
-            see it in OMR Assignments based on their school&apos;s programs and subjects — no
-            manual school selection.
+            automatically receive this paper when it is published. Search below to find a school.
           </p>
+          {form.productCode ? (
+            <>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  value={schoolSearch}
+                  onChange={(e) => setSchoolSearch(e.target.value)}
+                  placeholder="Search schools by name, code, or email"
+                  aria-label="Search schools"
+                  className="pl-9"
+                />
+              </div>
+              <p className="text-xs text-slate-500">
+                {assignmentSchoolsLoading
+                  ? 'Finding schools…'
+                  : schoolSearch.trim()
+                    ? `${visibleAssignmentSchools.length} of ${assignmentSchools.length} schools`
+                    : `${assignmentSchools.length} school${assignmentSchools.length === 1 ? '' : 's'} will receive this paper`}
+              </p>
+              <div className="max-h-56 overflow-y-auto rounded-xl border">
+                {assignmentSchoolsLoading ? (
+                  <p className="px-3 py-4 text-sm text-slate-500">Loading schools…</p>
+                ) : visibleAssignmentSchools.length === 0 ? (
+                  <p className="px-3 py-4 text-sm text-slate-500">
+                    {schoolSearch.trim()
+                      ? 'No schools match your search.'
+                      : 'No licensed schools match this program, class, and stream yet.'}
+                  </p>
+                ) : (
+                  <ul className="divide-y">
+                    {visibleAssignmentSchools.map((school) => (
+                      <li key={school.id} className="px-3 py-2 text-sm">
+                        <p className="font-semibold text-slate-900">
+                          {school.schoolCode ? `${school.schoolCode} — ` : ''}
+                          {school.schoolName}
+                        </p>
+                        {school.email || school.contactPerson ? (
+                          <p className="text-xs text-slate-500">
+                            {[school.contactPerson, school.email].filter(Boolean).join(' · ')}
+                          </p>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-slate-500">Select a program to search schools for this paper.</p>
+          )}
         </section>
 
         <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">

@@ -364,6 +364,7 @@ export const createStudent = async (req, res) => {
       primaryProductCode: productCode,
       licensedProductCode: productCode,
       studentProductAssignments,
+      schoolId: admin.schoolId || null,
       schoolName: admin.schoolName || '',
       isActive: true,
       assignedAdmin: validAdminId,

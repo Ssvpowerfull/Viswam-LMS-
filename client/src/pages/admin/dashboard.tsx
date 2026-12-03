@@ -33,6 +33,7 @@ import { isDesktopApp } from '@/lib/is-desktop-app';
 import { applyDesktopAppShellClass } from '@/lib/desktop-app-shell';
 import { fetchAuthUser, peekCachedAuthUser } from '@/lib/auth-session';
 import { getUser } from '@/lib/auth-utils';
+import { schoolHasOmrAccess } from '@/lib/product-access';
 import { useUrlTabParam } from '@/lib/desktop/use-url-tab';
 import { ProgramsBrowseLoading } from '@/components/super-admin/StreamingLearningPathsBrowse';
 import { Loader2 } from 'lucide-react';
@@ -261,8 +262,8 @@ const AdminDashboard = () => {
       onLogout={handleLogout}
       showUsage
       ottAudience="admin"
-      omrResultsHref="/admin/omr-results"
-      omrLeaderboardHref="/admin/omr-leaderboard"
+      omrResultsHref={schoolHasOmrAccess(userData) ? "/admin/omr-results" : undefined}
+      omrLeaderboardHref={schoolHasOmrAccess(userData) ? "/admin/omr-leaderboard" : undefined}
     />
   );
 

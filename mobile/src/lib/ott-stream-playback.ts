@@ -83,10 +83,42 @@ export function dedupePlaybackUris(uris: Array<string | null | undefined>): stri
 export function prioritizePlaybackUris(uris: string[]): string[] {
   const score = (url: string) => {
     const lower = url.toLowerCase();
-    if (lower.includes('.mp4') || lower.includes('/original')) return 0;
-    if (lower.includes('content-download')) return 1;
+    if (isBunny720Mp4Url(lower)) return 0;
+    if (isRetiredBunnyPlayUrl(lower)) return 100;
+    if (lower.includes('.mp4') || lower.includes('/original')) return 1;
+    if (lower.includes('content-download')) return 2;
     if (lower.includes('.m3u8')) return 3;
-    return 2;
+    return 4;
   };
   return [...uris].sort((a, b) => score(a) - score(b));
+}
+
+export function isBunny720Mp4Url(url: string): boolean {
+  return /\/play_720p\.mp4/i.test(url);
+}
+
+export function isBunnyHlsUrl(url: string): boolean {
+  return /playlist\.m3u8/i.test(url);
+}
+
+/** Bunny renditions that are no longer published (240p, 360p, 480p, 1080p). */
+export function isRetiredBunnyPlayUrl(url: string): boolean {
+  return /\/play_(240|360|480|1080)p\.mp4/i.test(url);
+}
+
+/**
+ * Bunny Stream native playback is play_720p.mp4, then playlist.m3u8.
+ * Other play_* files and the original upload are not used once a Bunny stream URL is present.
+ */
+export function selectStreamPlaybackUris(uris: Array<string | null | undefined>): string[] {
+  const clean = dedupePlaybackUris(uris).filter((url) => !isRetiredBunnyPlayUrl(url));
+  const bunny720 = clean.find(isBunny720Mp4Url);
+  const bunnyHls = clean.find(isBunnyHlsUrl);
+  if (bunny720 || bunnyHls) {
+    const out: string[] = [];
+    if (bunny720) out.push(bunny720);
+    if (bunnyHls && bunnyHls !== bunny720) out.push(bunnyHls);
+    return out;
+  }
+  return prioritizePlaybackUris(clean);
 }

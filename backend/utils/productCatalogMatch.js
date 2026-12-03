@@ -125,6 +125,36 @@ export function matchPlatformProduct(code, name) {
   return best;
 }
 
+/** Product codes stored on a school admin, including assignment rows. */
+export function collectSchoolProductCodes(entity) {
+  const codes = [];
+  for (const code of entity?.productCodes || []) codes.push(code);
+  if (entity?.primaryProductCode) codes.push(entity.primaryProductCode);
+  for (const row of entity?.productAssignments || []) {
+    if (row?.productCode) codes.push(row.productCode);
+  }
+  return codes;
+}
+
+export function isEelProductCode(code, name = '') {
+  const catalog = matchPlatformProduct(code, name);
+  if (catalog?.key === 'eel') return true;
+  const normalized = normalizeProductCode(code);
+  return normalized === 'EEL' || normalized.startsWith('EEL_');
+}
+
+/**
+ * OMR belongs to schools licensed for a product other than EEL.
+ * Schools with no product codes stay eligible so older accounts are unchanged.
+ */
+export function schoolHasOmrAccess(productCodes) {
+  const codes = [
+    ...new Set((productCodes || []).map((code) => normalizeProductCode(code)).filter(Boolean)),
+  ];
+  if (!codes.length) return true;
+  return codes.some((code) => !isEelProductCode(code));
+}
+
 export function catalogGroupKey(code, name = '') {
   const catalog = matchPlatformProduct(code, name);
   if (catalog) return `catalog:${catalog.key}`;

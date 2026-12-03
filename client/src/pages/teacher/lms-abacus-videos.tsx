@@ -6,7 +6,7 @@ export default function TeacherLmsAbacusVideosPage() {
   usePageTitle('Video Classes');
 
   return (
-    <LmsAbacusModuleLayout title="Video Classes" wide requiredRole="teacher">
+    <LmsAbacusModuleLayout title="Video Classes" wide fullBleed requiredRole="teacher">
       <AbacusVideosContent role="teacher" />
     </LmsAbacusModuleLayout>
   );

@@ -26,9 +26,12 @@ export function parseWatchSession(payload, now = new Date()) {
 const amount = (path) => ({ $ifNull: [`$${path}`, 0] });
 const add = (path) => ({ $add: [amount(path), '$_ottDelta'] });
 
-export async function saveWatchSession(userId, contentId, schoolId, session, fields, mode) {
+const TRACKED_PLATFORMS = new Set(['mobile', 'desktop', 'web']);
+
+export async function saveWatchSession(userId, contentId, schoolId, session, fields, mode, platform = 'unknown', tutorialDayKey = '') {
   const monthPath = `monthlyProgress.${session.monthKey}`;
   const receiptPath = `${monthPath}.sessions.${session.key}`;
+  const clientPlatform = TRACKED_PLATFORMS.has(platform) ? platform : '';
   const latest = { $gte: [session.watchedAt, { $ifNull: ['$lastWatchedAt', new Date(0)] }] };
   const hasPercent = Number.isFinite(Number(fields.progressPercent)) && Number(fields.progressPercent) >= 0
     && fields.durationSeconds > 0;
@@ -60,6 +63,10 @@ export async function saveWatchSession(userId, contentId, schoolId, session, fie
       set[`${mode}.progressPercent`] = { $max: [amount(`${mode}.progressPercent`), fields.progressPercent] };
     }
   }
+  if (clientPlatform) {
+    set[`platformSeconds.${clientPlatform}`] = add(`platformSeconds.${clientPlatform}`);
+    set[`${monthPath}.platformSeconds.${clientPlatform}`] = add(`${monthPath}.platformSeconds.${clientPlatform}`);
+  }
   const update = [
     { $set: { _ottDelta: { $max: [0, { $subtract: [session.seconds, amount(receiptPath)] }] } } },
     { $set: set }, { $unset: '_ottDelta' },
@@ -76,11 +83,20 @@ export async function saveWatchSession(userId, contentId, schoolId, session, fie
   // write succeeded and the daily write or response failed previously.
   if (schoolId && session.seconds > 0) {
     const dailyReceipt = `sessions.${session.key}`;
-    const dailyUpdate = [{ $set: {
+    const dailyDelta = { $max: [0, { $subtract: [session.seconds, amount(dailyReceipt)] }] };
+    const dailySet = {
       schoolId: new mongoose.Types.ObjectId(String(schoolId)),
-      watchSeconds: { $add: [amount('watchSeconds'), { $max: [0, { $subtract: [session.seconds, amount(dailyReceipt)] }] }] },
+      watchSeconds: { $add: [amount('watchSeconds'), dailyDelta] },
       [dailyReceipt]: { $max: [amount(dailyReceipt), session.seconds] },
-    } }];
+    };
+    if (clientPlatform) {
+      dailySet[`platformSeconds.${clientPlatform}`] = { $add: [amount(`platformSeconds.${clientPlatform}`), dailyDelta] };
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(tutorialDayKey || ''))) {
+      const tutorialPath = `tutorialWatchByDay.${tutorialDayKey}`;
+      dailySet[tutorialPath] = { $add: [amount(tutorialPath), dailyDelta] };
+    }
+    const dailyUpdate = [{ $set: dailySet }];
     const dailyQuery = { userId, dayKey: session.dayKey };
     try { await Daily.updateOne(dailyQuery, dailyUpdate, { upsert: true }); }
     catch (error) { if (error?.code !== 11000) throw error; await Daily.updateOne(dailyQuery, dailyUpdate); }

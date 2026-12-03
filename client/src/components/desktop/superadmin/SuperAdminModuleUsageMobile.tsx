@@ -434,6 +434,9 @@ export function SuperAdminModuleUsageMobile() {
                     <p className="truncate text-xs" style={{ color: "var(--m-text-muted)" }}>
                       {u.userRole} · {u.schoolName || "—"} · {u.mostUsedModule?.moduleName || "—"}
                     </p>
+                    <p className="truncate text-xs" style={{ color: "var(--m-text-muted)" }}>
+                      {modulePlatformDurations(u)}
+                    </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <span className="font-extrabold" style={{ color: "#0F8A5F" }}>

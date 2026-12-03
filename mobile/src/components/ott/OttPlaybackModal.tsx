@@ -77,8 +77,6 @@ export function OttPlaybackModal({ visible, onClose, children }: Props) {
     if (Platform.OS === 'android') {
       try {
         StatusBar.setHidden(true, 'fade');
-        StatusBar.setTranslucent(true);
-        StatusBar.setBackgroundColor('transparent', true);
       } catch {
         /* ignore */
       }

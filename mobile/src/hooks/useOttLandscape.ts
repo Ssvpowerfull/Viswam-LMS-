@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { InteractionManager, Platform, StatusBar } from 'react-native';
+import { Platform, StatusBar } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import {
   beginLandscapePlayback,
@@ -31,7 +31,6 @@ export function useOttLandscape(enabled: boolean) {
     void lockLandscapePlayback();
 
     let cancelled = false;
-    let interactionFinished = false;
     void (async () => {
       for (let attempt = 0; attempt < 8 && !cancelled; attempt += 1) {
         if (await isDeviceLandscape()) return;
@@ -40,16 +39,13 @@ export function useOttLandscape(enabled: boolean) {
       }
     })();
 
-    const interaction = InteractionManager.runAfterInteractions(() => {
-      interactionFinished = true;
+    const frame = requestAnimationFrame(() => {
       if (cancelled) return;
       void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
 
       if (Platform.OS === 'android') {
         try {
           StatusBar.setHidden(true, 'fade');
-          StatusBar.setTranslucent(true);
-          StatusBar.setBackgroundColor('transparent', true);
         } catch {
           /* ignore */
         }
@@ -58,9 +54,7 @@ export function useOttLandscape(enabled: boolean) {
 
     return () => {
       cancelled = true;
-      if (!interactionFinished) {
-        interaction.cancel?.();
-      }
+      cancelAnimationFrame(frame);
 
       if (Platform.OS === 'android') {
         try {

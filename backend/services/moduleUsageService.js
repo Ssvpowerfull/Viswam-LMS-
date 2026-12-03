@@ -4,6 +4,7 @@ import { resolvePortalProductAccess, resolvePortalProductsForUserId } from './us
 import ModuleUsageSession from '../models/ModuleUsageSession.js';
 import ModuleDailyUsage from '../models/ModuleDailyUsage.js';
 import User from '../models/User.js';
+import Teacher from '../models/Teacher.js';
 import {
   DEFAULT_MODULE_USAGE_TIMEZONE,
   MODULE_USAGE_CLIENT_CONFIG,
@@ -28,10 +29,15 @@ function isAbacusModule(moduleId) {
 
 async function canUseAbacus(userId) {
   const user = await User.findById(userId).select('role isActive productCodes').lean();
-  if (!user || user.isActive === false) return false;
-  if (user.role === 'super-admin') return true;
-  if (user.role === 'admin') return resolvePortalProductAccess(user.productCodes).abacus;
-  return (await resolvePortalProductsForUserId(userId, user.role)).abacus;
+  if (user) {
+    if (user.isActive === false) return false;
+    if (user.role === 'super-admin') return true;
+    if (user.role === 'admin') return resolvePortalProductAccess(user.productCodes).abacus;
+    return (await resolvePortalProductsForUserId(userId, user.role)).abacus;
+  }
+  const teacher = await Teacher.findById(userId).select('isActive').lean();
+  if (!teacher || teacher.isActive === false) return false;
+  return (await resolvePortalProductsForUserId(userId, 'teacher')).abacus;
 }
 
 function toObjectId(value) {
@@ -62,20 +68,49 @@ export async function resolveUserScope(userId) {
   const user = await User.findById(id)
     .select('role schoolId assignedAdmin fullName username email schoolName')
     .lean();
-  if (!user) return null;
+  if (user) {
+    let adminId = null;
+    if (user.role === 'admin') adminId = user._id;
+    else if (user.assignedAdmin) adminId = user.assignedAdmin;
 
-  let adminId = null;
-  if (user.role === 'admin') adminId = user._id;
-  else if (user.assignedAdmin) adminId = user.assignedAdmin;
+    let schoolId = user.schoolId || null;
+    if (!schoolId && (user.role === 'student' || user.assignedAdmin)) {
+      const { resolveSchoolForStudent } = await import('../utils/studentOttAccess.js');
+      const { rememberStudentSchool } = await import('../utils/accountSchool.js');
+      const school = await resolveSchoolForStudent(user);
+      schoolId = school?._id || null;
+      if (schoolId && user.role === 'student') rememberStudentSchool(user._id, schoolId);
+    } else if (!schoolId && user.role === 'admin') {
+      const { findSchoolForAdminId } = await import('../utils/accountSchool.js');
+      const school = await findSchoolForAdminId(user._id);
+      schoolId = school?._id || null;
+    }
 
+    return {
+      userId: user._id,
+      userRole: user.role || '',
+      schoolId,
+      adminId: adminId || null,
+      fullName: user.fullName || '',
+      username: user.username || '',
+      email: user.email || '',
+    };
+  }
+
+  const teacher = await Teacher.findById(id)
+    .select('adminId fullName username email isActive')
+    .lean();
+  if (!teacher || teacher.isActive === false) return null;
+  const { findSchoolForAdminId } = await import('../utils/accountSchool.js');
+  const school = await findSchoolForAdminId(teacher.adminId);
   return {
-    userId: user._id,
-    userRole: user.role || '',
-    schoolId: user.schoolId || null,
-    adminId: adminId || null,
-    fullName: user.fullName || '',
-    username: user.username || '',
-    email: user.email || '',
+    userId: teacher._id,
+    userRole: 'teacher',
+    schoolId: school?._id || null,
+    adminId: teacher.adminId || null,
+    fullName: teacher.fullName || '',
+    username: teacher.username || '',
+    email: teacher.email || '',
   };
 }
 

@@ -7,6 +7,11 @@ const playbackProgressSchema = new mongoose.Schema({
   watchTimeSeconds: { type: Number, default: 0, min: 0 },
   lastWatchedAt: { type: Date },
   sessions: { type: Map, of: Number, default: undefined },
+  platformSeconds: {
+    mobile: { type: Number, default: 0, min: 0 },
+    desktop: { type: Number, default: 0, min: 0 },
+    web: { type: Number, default: 0, min: 0 },
+  },
 }, { _id: false });
 
 const ottWatchProgressSchema = new mongoose.Schema(
@@ -39,6 +44,12 @@ const ottWatchProgressSchema = new mongoose.Schema(
     stream: { type: playbackProgressSchema, default: undefined },
     download: { type: playbackProgressSchema, default: undefined },
     monthlyProgress: { type: Map, of: playbackProgressSchema, default: undefined },
+    /** Watch seconds split by the app that played the video. Older rows leave these at 0. */
+    platformSeconds: {
+      mobile: { type: Number, default: 0, min: 0 },
+      desktop: { type: Number, default: 0, min: 0 },
+      web: { type: Number, default: 0, min: 0 },
+    },
   },
   { timestamps: true },
 );

@@ -1,5 +1,3 @@
-import School from '../models/School.js';
-import User from '../models/User.js';
 import { DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB } from '../constants/ottDefaults.js';
 import { getOttPlanPreset } from '../constants/ottPlans.js';
 import {
@@ -13,9 +11,8 @@ import {
 
 export async function resolveSchoolForAdminId(adminId) {
   if (!adminId) return null;
-  const admin = await User.findById(adminId).select('schoolId role').lean();
-  if (!admin?.schoolId) return null;
-  return School.findById(admin.schoolId).lean();
+  const { findSchoolForAdminId } = await import('../utils/accountSchool.js');
+  return findSchoolForAdminId(adminId);
 }
 
 export function mergeOttRestrictions(school) {

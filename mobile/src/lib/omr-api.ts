@@ -498,6 +498,32 @@ function idOf(row: Partial<OmrAssessment> | null | undefined): string {
   return String(row?.id || row?._id || '');
 }
 
+export type OmrAssignmentSchool = {
+  id: string;
+  schoolName: string;
+  schoolCode?: string;
+  email?: string;
+  contactPerson?: string;
+};
+
+export async function saListOmrAssignmentSchools(params: {
+  productCode: string;
+  productName?: string;
+  classNumber?: string;
+  stream?: string;
+  subject?: string;
+}): Promise<OmrAssignmentSchool[]> {
+  const q = new URLSearchParams();
+  q.set('productCode', params.productCode);
+  if (params.productName) q.set('productName', params.productName);
+  if (params.classNumber) q.set('classNumber', params.classNumber);
+  if (params.stream) q.set('stream', params.stream);
+  if (params.subject) q.set('subject', params.subject);
+  const res = await saFetch<OmrAssignmentSchool[]>(`${SA}/omr/assignment-schools?${q.toString()}`);
+  if (!res.ok) throw new Error(res.message || 'Failed to list schools for this paper');
+  return Array.isArray(res.data) ? res.data : [];
+}
+
 export async function saListOmrAssessments(params?: {
   productCode?: string;
   classNumber?: string;
@@ -696,6 +722,16 @@ export async function saSetOmrRankRelease(input: {
     { method: 'POST', body: JSON.stringify(input) },
   );
   if (!res.ok || !res.data) throw new Error(res.message || 'Failed to update rank release');
+  return res.data;
+}
+
+/** Releases State and National ranks for every OMR test report. */
+export async function saReleaseAllOmrResults(): Promise<{ count: number }> {
+  const res = await saFetch<{ count: number }>(`${SA}/omr/test-reports/release-all`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+  if (!res.ok || !res.data) throw new Error(res.message || 'Failed to release all results');
   return res.data;
 }
 

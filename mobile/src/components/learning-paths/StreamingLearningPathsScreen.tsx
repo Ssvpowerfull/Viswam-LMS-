@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, memo, startTransition } from 'react';
-import { BackHandler, FlatList, InteractionManager, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -717,7 +717,7 @@ export function StreamingLearningPathsScreen({
         });
 
     if (hasPeekCatalog || hasPeekFolders) {
-      InteractionManager.runAfterInteractions(() => {
+      requestIdleCallback(() => {
         void refreshNetwork();
       });
       return;
@@ -738,18 +738,14 @@ export function StreamingLearningPathsScreen({
       if (!initialLoadDoneRef.current) return;
       if (catalogIsFresh()) return;
 
-      let finished = false;
       let cancelled = false;
-      const task = InteractionManager.runAfterInteractions(() => {
-        finished = true;
+      const idleId = requestIdleCallback(() => {
         if (cancelled) return;
         void refreshPathsData({ background: true });
       });
       return () => {
         cancelled = true;
-        // Calling cancel() after the task already ran spam-warns:
-        // "This task was already canceled."
-        if (!finished) task.cancel();
+        cancelIdleCallback(idleId);
       };
     }, [catalogIsFresh, refreshPathsData]),
   );

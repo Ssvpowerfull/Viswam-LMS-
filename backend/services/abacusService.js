@@ -251,9 +251,11 @@ export async function upsertSchoolForLmsAdmin(lmsAdminId, body) {
     throw new Error('Set a school code on the LMS school before configuring Abacus');
   }
 
+  // Include deactivated rows. Removing Abacus sets isActive false but keeps
+  // schoolCode, and the unique index still rejects a second insert.
   let school =
-    (await AbacusSchool.findOne({ lmsAdminId: admin._id, isActive: { $ne: false } })) ||
-    (await AbacusSchool.findOne({ schoolCode, isActive: { $ne: false } }));
+    (await AbacusSchool.findOne({ lmsAdminId: admin._id })) ||
+    (await AbacusSchool.findOne({ schoolCode }));
 
   if (school) {
     school.lmsAdminId = admin._id;
@@ -261,22 +263,33 @@ export async function upsertSchoolForLmsAdmin(lmsAdminId, body) {
     school.schoolCode = schoolCode;
     school.category = catCheck.category;
     school.level = catCheck.level;
+    school.isActive = true;
     await school.save();
     return getSchoolById(school._id);
   }
 
-  const codeTaken = await AbacusSchool.findOne({ schoolCode, isActive: { $ne: false } });
-  if (codeTaken) throw new Error('School code already used by another Abacus school');
-
-  const created = await AbacusSchool.create({
-    name: String(admin.schoolName || 'School').trim(),
-    schoolCode,
-    category: catCheck.category,
-    level: catCheck.level,
-    lmsAdminId: admin._id,
-    isActive: true,
-  });
-  return getSchoolById(created._id);
+  try {
+    const created = await AbacusSchool.create({
+      name: String(admin.schoolName || 'School').trim(),
+      schoolCode,
+      category: catCheck.category,
+      level: catCheck.level,
+      lmsAdminId: admin._id,
+      isActive: true,
+    });
+    return getSchoolById(created._id);
+  } catch (err) {
+    if (err?.code !== 11000) throw err;
+    const existing = await AbacusSchool.findOne({ schoolCode });
+    if (!existing) throw err;
+    existing.lmsAdminId = admin._id;
+    existing.name = String(admin.schoolName || existing.name || 'School').trim();
+    existing.category = catCheck.category;
+    existing.level = catCheck.level;
+    existing.isActive = true;
+    await existing.save();
+    return getSchoolById(existing._id);
+  }
 }
 
 async function resolveSchoolTeacherIdentity(school, body) {

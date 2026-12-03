@@ -250,6 +250,32 @@ function idOf(row: Partial<OmrAssessment> | null | undefined): string {
   return String(row?.id || row?._id || '');
 }
 
+export type OmrAssignmentSchool = {
+  id: string;
+  schoolName: string;
+  schoolCode?: string;
+  email?: string;
+  contactPerson?: string;
+};
+
+export async function saListOmrAssignmentSchools(params: {
+  productCode: string;
+  productName?: string;
+  classNumber?: string;
+  stream?: string;
+  subject?: string;
+}): Promise<OmrAssignmentSchool[]> {
+  const q = new URLSearchParams();
+  q.set('productCode', params.productCode);
+  if (params.productName) q.set('productName', params.productName);
+  if (params.classNumber) q.set('classNumber', params.classNumber);
+  if (params.stream) q.set('stream', params.stream);
+  if (params.subject) q.set('subject', params.subject);
+  const res = await apiFetch(`/api/super-admin/omr/assignment-schools?${q.toString()}`);
+  const rows = await parseJson<OmrAssignmentSchool[]>(res);
+  return Array.isArray(rows) ? rows : [];
+}
+
 export async function saListOmrAssessments(): Promise<OmrAssessment[]> {
   const res = await apiFetch('/api/super-admin/omr/assessments');
   const rows = await parseJson<OmrAssessment[]>(res);
@@ -424,6 +450,15 @@ export async function saSetOmrRankRelease(input: {
   const res = await apiFetch('/api/super-admin/omr/test-reports/rank-release', {
     method: 'POST',
     body: JSON.stringify(input),
+  });
+  return parseJson(res);
+}
+
+/** Releases State and National ranks for every OMR test report. */
+export async function saReleaseAllOmrResults(): Promise<{ count: number }> {
+  const res = await apiFetch('/api/super-admin/omr/test-reports/release-all', {
+    method: 'POST',
+    body: JSON.stringify({}),
   });
   return parseJson(res);
 }

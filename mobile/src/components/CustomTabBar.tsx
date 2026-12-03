@@ -10,8 +10,8 @@ import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { type BottomTabBarProps, BottomTabBarHeightCallbackContext } from "expo-router/js-tabs";
-import { StackActions } from "expo-router/react-navigation";
-import { useRouter, type Href } from 'expo-router';
+import { useNavigation, useRouter, type Href } from 'expo-router';
+import { activateBottomTab, tabDescriptorNav } from '@/src/navigation/activate-tab';
 import { emitTabReset } from '@/src/navigation/tab-reset';
 import { useAuth } from '@/src/lib/auth';
 import {
@@ -57,6 +57,7 @@ export function customTabBarTotalHeight(bottomInset: number): number {
 
 function isVisibleTab(options: BottomTabBarProps['descriptors'][string]['options']): boolean {
   if ((options as { href?: string | null }).href === null) return false;
+  if ((options as { hidden?: boolean }).hidden) return false;
   if (options.tabBarButton === null) return false;
   return Boolean(options.tabBarIcon);
 }
@@ -129,13 +130,15 @@ const MemoTabSlot = memo(TabSlot);
 export function CustomTabBar({
   state,
   descriptors,
-  navigation,
+  emitter,
+  navigateToTab,
   center = 'none',
 }: CustomTabBarProps) {
   const insets = useSafeAreaInsets();
   const onHeightChange = useContext(BottomTabBarHeightCallbackContext);
   const lastReportedHeightRef = useRef<number | null>(null);
   const router = useRouter();
+  const navigation = useNavigation();
   const { user } = useAuth();
   const { colors, isDark } = useAppAppearance();
 
@@ -187,28 +190,15 @@ export function CustomTabBar({
             : route.name;
 
       const onPress = () => {
-        const event = navigation.emit({
-          type: 'tabPress',
-          target: route.key,
-          canPreventDefault: true,
+        activateBottomTab({
+          route,
+          isFocused,
+          emitter,
+          navigateToTab,
+          navigation: tabDescriptorNav(descriptors, route.key) ?? navigation,
+          routerNavigate: (href) => router.navigate(href),
+          resetTab: emitTabReset,
         });
-        if (event.defaultPrevented) return;
-
-        if (!isFocused) {
-          navigation.navigate(route.name, route.params);
-        }
-
-        // Always land on the tab's first page: pop any nested stack back to its
-        // root and let screens with internal drill-down state reset themselves.
-        const nested = route.state;
-        if (
-          nested?.key &&
-          typeof nested.index === 'number' &&
-          nested.index > 0
-        ) {
-          navigation.dispatch({ ...StackActions.popToTop(), target: nested.key });
-        }
-        emitTabReset(route.name);
       };
 
       const color = isFocused ? activeColor : inactiveColor;
@@ -232,8 +222,11 @@ export function CustomTabBar({
       compact,
       cuboidBg,
       descriptors,
+      emitter,
       inactiveColor,
+      navigateToTab,
       navigation,
+      router,
       state.index,
       state.routes,
       visibleRoutes,

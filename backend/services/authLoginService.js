@@ -11,9 +11,12 @@ import {
 import { rotateActiveSession } from './sessionAuthService.js';
 import {
   attachPortalProductsToUserPayload,
+  resolvePortalProductAccess,
   resolveStudentPortalProducts,
   resolveTeacherPortalProducts,
 } from './userProductAccessService.js';
+import { collectSchoolProductCodes } from '../utils/productCatalogMatch.js';
+import { recordLoginEvent } from './loginEventService.js';
 
 function jwtSecret() {
   return process.env.JWT_SECRET || 'your-secret-key';
@@ -208,6 +211,7 @@ export async function authenticateWithUsernamePassword(reqBody) {
     }
     teacher.lastLogin = new Date();
     await touchLastLogin(teacher);
+    await recordLoginEvent(teacher, 'teacher');
       let subjects = [];
       try {
         const withSubjects = await Teacher.findById(teacher._id).populate('subjects');
@@ -291,11 +295,14 @@ export async function authenticateWithUsernamePassword(reqBody) {
     });
   }
   await touchLastLogin(user);
+  await recordLoginEvent(user, user.role);
 
   const access =
     user.role === 'student'
       ? await resolveStudentPortalProducts(user)
-      : { viswam: true, abacus: false, productCodes: [] };
+      : user.role === 'admin'
+        ? resolvePortalProductAccess(collectSchoolProductCodes(user))
+        : { viswam: true, abacus: false, productCodes: [] };
 
   const token = await signAccountToken({
     userId: user._id.toString(),

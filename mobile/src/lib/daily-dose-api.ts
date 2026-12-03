@@ -55,7 +55,7 @@ export async function saveDailyDoseEntry(
     method: 'POST',
     body: JSON.stringify(payload),
   });
-  if (!res.ok) return null;
+  if (!res.ok) throw new Error(res.message || 'Could not save Daily Dose');
   return unwrapApiData<DailyDoseEntry>(res.data);
 }
 
@@ -66,10 +66,25 @@ export async function deleteDailyDoseEntry(id: string): Promise<boolean> {
   return res.ok;
 }
 
+export const DAILY_DOSE_ADVANCE_DAYS = 15;
+
+/** India calendar day, matching when a Daily Dose entry goes live. */
 export function todayDateKey(): string {
-  const now = new Date();
-  const y = now.getUTCFullYear();
-  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(now.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+export function addDoseDays(dateKey: string, days: number): string {
+  const start = new Date(`${dateKey}T00:00:00+05:30`);
+  start.setTime(start.getTime() + days * 24 * 60 * 60 * 1000);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(start);
 }

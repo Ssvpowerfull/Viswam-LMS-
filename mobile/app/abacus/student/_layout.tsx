@@ -5,8 +5,9 @@ import { useAuth } from '@/src/lib/auth';
 import { isLmsAbacusEmbed } from '@/src/lib/product-access';
 import { useTheme } from '@/src/design-system';
 import { useCurvedTabBarOptions } from '@/src/navigation/useCurvedTabBarOptions';
+import { HIDDEN_TAB_ITEM } from '@/src/navigation/hidden-tab-screen';
 
-const hidden = { href: null as const };
+const hidden = HIDDEN_TAB_ITEM;
 
 export default function AbacusStudentLayout() {
   const { user } = useAuth();

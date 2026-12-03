@@ -44,7 +44,9 @@ export async function upsertDailyDoseHandler(req, res) {
     return res.json({ success: true, data });
   } catch (error) {
     console.error('Upsert daily dose error:', error);
-    return res.status(500).json({ success: false, message: 'Failed to save daily dose entry' });
+    const message = error instanceof Error ? error.message : 'Failed to save daily dose entry';
+    const status = /publish date|15 days|required|open day/i.test(message) ? 400 : 500;
+    return res.status(status).json({ success: false, message });
   }
 }
 
@@ -105,7 +107,7 @@ export async function uploadDailyDoseCsvHandler(req, res) {
     return res.json({
       success: true,
       data,
-      message: `Imported ${data.length} ${type === 'question' ? 'questions' : 'words'} into the 24h queue`,
+      message: `Scheduled ${data.length} ${type === 'question' ? 'question' : 'word'}${data.length === 1 ? '' : 's'}. Each one publishes automatically on its date.`,
     });
   } catch (error) {
     console.error('Daily dose CSV upload error:', error);

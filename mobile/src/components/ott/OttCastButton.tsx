@@ -20,6 +20,8 @@ type Props = {
   visible?: boolean;
   embedMode?: boolean;
   mediaUrl?: string | null;
+  /** Tried when mediaUrl fails to load on the TV (Bunny HLS playlist). */
+  fallbackUrl?: string | null;
   title?: string;
   posterUrl?: string;
   /** True when playing a downloaded offline file (enables LAN cast help text). */
@@ -100,12 +102,14 @@ function CastSessionNoMediaHint({
  */
 function GoogleCastControl({
   castUrl,
+  fallbackUrl,
   title,
   posterUrl,
   offlineDownload,
   castPreparing,
 }: {
   castUrl: string | null;
+  fallbackUrl?: string | null;
   title?: string;
   posterUrl?: string;
   offlineDownload: boolean;
@@ -175,7 +179,13 @@ function GoogleCastControl({
 
   return (
     <>
-      <OttCastMediaLoader mediaUrl={castUrl} title={title} posterUrl={posterUrl} offlineDownload={offlineDownload} />
+      <OttCastMediaLoader
+        mediaUrl={castUrl}
+        fallbackUrl={fallbackUrl}
+        title={title}
+        posterUrl={posterUrl}
+        offlineDownload={offlineDownload}
+      />
       <CastSessionNoMediaHint
         hasStream={Boolean(castUrl)}
         offlineDownload={offlineDownload}
@@ -204,6 +214,7 @@ export function OttCastButton({
   visible = true,
   embedMode = false,
   mediaUrl,
+  fallbackUrl = null,
   title,
   posterUrl,
   offlineDownload = false,
@@ -248,6 +259,7 @@ export function OttCastButton({
   const googleCastControl = googleCastReady ? (
     <GoogleCastControl
       castUrl={castUrl}
+      fallbackUrl={fallbackUrl}
       title={title}
       posterUrl={posterUrl}
       offlineDownload={offlineDownload}

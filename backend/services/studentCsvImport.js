@@ -180,7 +180,7 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
   }
 
   const admin = await User.findById(adminId)
-    .select('board schoolName role productCodes primaryProductCode')
+    .select('board schoolName role productCodes primaryProductCode schoolId')
     .lean();
   if (!admin || admin.role !== 'admin') {
     throw new Error('Admin not found');
@@ -348,6 +348,7 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
         primaryProductCode: productCode,
         licensedProductCode: productCode,
         schoolName: admin.schoolName || '',
+        schoolId: admin.schoolId || null,
       });
 
       createdUsers.push({

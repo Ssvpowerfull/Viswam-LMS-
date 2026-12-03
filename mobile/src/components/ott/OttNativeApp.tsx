@@ -95,7 +95,11 @@ import {
   type TeacherProductScope,
 } from '@/src/lib/teacher-api';
 import { classFilterValuesMatch, catalogItemMatchesSubjectFilter, resolveCatalogSubjectName, uniqueCatalogSubjectFilterLabels } from '@/src/lib/subject-names';
-import { sortByCatalogOrder } from '@/src/lib/catalog-order';
+import {
+  sortVideosByChapter,
+  videoCatalogChapterLabel,
+  videoCatalogShowsChapterHeader,
+} from '@/src/lib/catalog-order';
 import {
   STREAMING_BG,
   STREAMING_BORDER,
@@ -128,7 +132,8 @@ type OttDownloadPayload = {
   download?: { title?: string };
 };
 
-type OttListItem = OttCatalogItem | OfflineOttFile;
+type OttChapterHeader = { kind: 'chapter'; _id: string; label: string };
+type OttListItem = OttCatalogItem | OfflineOttFile | OttChapterHeader;
 
 /** Viswam OTT - browse catalog, Watch now (stream) and/or Download (offline) per school mode. */
 export function OttNativeApp({
@@ -582,7 +587,7 @@ export function OttNativeApp({
       }
     }
 
-    return sortByCatalogOrder(items);
+    return sortVideosByChapter(items);
   }, [catalog, query, productFilter, classFilter, subjectFilter, videoFocusMode, initialContentId]);
 
   const productOptions = useMemo(() => {
@@ -955,7 +960,20 @@ export function OttNativeApp({
     playSavedOrAlert,
   ]);
 
-  const listData: OttListItem[] = tab === 'browse' ? filteredCatalog : [];
+  const listData: OttListItem[] = tab === 'browse'
+    ? (streamingUi || !gridMode
+        ? filteredCatalog.flatMap((item, index) => {
+            const header: OttChapterHeader[] = videoCatalogShowsChapterHeader(filteredCatalog, index)
+              ? [{
+                  kind: 'chapter',
+                  _id: `chapter:${videoCatalogChapterLabel(item.chapter)}:${index}`,
+                  label: videoCatalogChapterLabel(item.chapter),
+                }]
+              : [];
+            return [...header, item];
+          })
+        : filteredCatalog)
+    : [];
 
   useEffect(() => {
     if (!highlightContentId || tab !== 'browse') return;
@@ -1333,6 +1351,9 @@ export function OttNativeApp({
           ) : null
         }
         renderItem={({ item }) => {
+          if ('kind' in item && item.kind === 'chapter') {
+            return <Text style={styles.chapterSection}>{item.label}</Text>;
+          }
           const vid = item as OttCatalogItem;
           const id = String(vid._id);
           const highlighted = highlightContentId === id;
@@ -1658,6 +1679,16 @@ const styles = StyleSheet.create({
   newBadgeText: { fontSize: 9, fontWeight: '700', color: Colors.accent },
   videoBody: { flex: 1, gap: 6 },
   videoChapter: { fontSize: 12, fontWeight: '700', color: Colors.muted },
+  chapterSection: {
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    color: Colors.text,
+    marginTop: 16,
+    marginBottom: 6,
+    width: '100%',
+  },
   videoTitle: { fontWeight: '700', fontSize: 15, color: Colors.text },
   btnSaved: { backgroundColor: Colors.primary },
   btnDisabled: { opacity: 0.55 },

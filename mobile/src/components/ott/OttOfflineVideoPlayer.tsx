@@ -241,7 +241,6 @@ export function OttOfflineVideoPlayer({
     if (Platform.OS !== 'android') return;
     try {
       StatusBar.setHidden(true, 'fade');
-      StatusBar.setTranslucent(true);
     } catch {
       /* ignore */
     }

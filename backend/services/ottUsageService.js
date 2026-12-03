@@ -10,6 +10,7 @@ import Product from '../models/Product.js';
 import School from '../models/School.js';
 import { currentMonthKey } from './ottDownloadService.js';
 import { resolveCatalogDisplayName } from '../utils/productCatalogMatch.js';
+import { adminIdsForSchool, studentRosterFilter } from '../utils/accountSchool.js';
 
 /** Same threshold as school-level engagement reports (OttDailyActivity). */
 const ACTIVE_DAY_SECONDS = 10 * 60;
@@ -205,6 +206,8 @@ function watchFieldsFromAgg(
   // time. Prefer whichever is higher so a download-only daily row cannot hide
   // streamed minutes that were saved on OttWatchProgress.
   const monthWatchSeconds = Math.max(recordedMonthSeconds, progressMonthSeconds);
+  const platformSource = recordedMonthSeconds >= progressMonthSeconds ? monthWatch : legacyMonthWatch;
+  const platformMinutes = (key) => Math.round((Number(platformSource?.[key]) || 0) / 60);
   const activeDays =
     Number(daysActiveOver10Min) > 0
       ? Number(daysActiveOver10Min)
@@ -215,6 +218,9 @@ function watchFieldsFromAgg(
   return {
     lastLoginAt: null,
     totalWatchMinutes: Math.round(monthWatchSeconds / 60),
+    apkWatchMinutes: platformMinutes('mobileSeconds'),
+    exeWatchMinutes: platformMinutes('desktopSeconds'),
+    webWatchMinutes: platformMinutes('webSeconds'),
     videosStarted,
     videosCompleted,
     completionRate: videosStarted > 0 ? Math.round((videosCompleted / videosStarted) * 100) : 0,
@@ -235,14 +241,17 @@ function monthKeyDateRange(monthKey) {
 async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
   const sid = new mongoose.Types.ObjectId(String(schoolId));
   const { start: monthStart, end: monthEnd } = monthKeyDateRange(monthKey);
+  const { adminIds } = await adminIdsForSchool(sid);
+  const resolvedAdminId = adminId || adminIds[0] || null;
+  const studentQuery = studentRosterFilter(sid, adminIds.length ? adminIds : (resolvedAdminId ? [resolvedAdminId] : []));
 
   const [students, teachers, downloadAgg, streamAgg, monthDownloadAgg, adminAccess, school, products] = await Promise.all([
-    User.find({ schoolId: sid, role: 'student', isActive: { $ne: false } })
+    User.find(studentQuery)
       .select('fullName username email lastLogin assignedClass productCodes productAssignments licensedProductCode primaryProductCode')
       .populate('assignedClass', 'classNumber section name')
       .lean(),
-    adminId
-      ? Teacher.find({ adminId, isActive: { $ne: false } })
+    resolvedAdminId
+      ? Teacher.find({ adminId: resolvedAdminId, isActive: { $ne: false } })
           .select('fullName username email lastLogin subjects productAssignments')
           .populate('subjects', 'name')
           .lean()
@@ -323,8 +332,8 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
         },
       },
     ]),
-    adminId
-      ? User.findById(adminId)
+    resolvedAdminId
+      ? User.findById(resolvedAdminId)
           .select('fullName username email lastLogin productCodes productAssignments primaryProductCode')
           .lean()
       : Promise.resolve(null),
@@ -413,6 +422,9 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
           $group: {
             _id: '$userId',
             watchSeconds: { $sum: '$watchSeconds' },
+          mobileSeconds: { $sum: '$platformSeconds.mobile' },
+          desktopSeconds: { $sum: '$platformSeconds.desktop' },
+          webSeconds: { $sum: '$platformSeconds.web' },
           },
         },
       ]),
@@ -446,6 +458,9 @@ async function loadSchoolUsersOttUsageRows(schoolId, adminId, monthKey) {
           $group: {
             _id: '$userId',
             watchSeconds: { $sum: `$monthlyProgress.${monthKey}.watchTimeSeconds` },
+            mobileSeconds: { $sum: `$monthlyProgress.${monthKey}.platformSeconds.mobile` },
+            desktopSeconds: { $sum: `$monthlyProgress.${monthKey}.platformSeconds.desktop` },
+            webSeconds: { $sum: `$monthlyProgress.${monthKey}.platformSeconds.web` },
           },
         },
       ]),
@@ -802,13 +817,16 @@ export async function getSchoolUsersOttWatchLog(schoolId, opts = {}) {
   }
 
   const sid = new mongoose.Types.ObjectId(String(schoolId));
+  const { adminIds } = await adminIdsForSchool(sid);
   const admin =
     opts.adminId
       ? { _id: opts.adminId }
-      : await User.findOne({ schoolId: sid, role: 'admin' }).select('_id').lean();
+      : adminIds[0]
+        ? { _id: adminIds[0] }
+        : null;
 
   const [students, teachers, schoolLogin] = await Promise.all([
-    User.find({ schoolId: sid, role: 'student', isActive: { $ne: false } })
+    User.find(studentRosterFilter(sid, adminIds))
       .select('fullName username email')
       .lean(),
     admin?._id

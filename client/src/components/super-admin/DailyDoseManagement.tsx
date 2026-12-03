@@ -8,6 +8,8 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import {
+  addDoseDays,
+  DAILY_DOSE_ADVANCE_DAYS,
   deleteDailyDoseEntry,
   downloadDailyDoseCsvTemplate,
   listDailyDoseEntries,
@@ -52,26 +54,35 @@ export default function DailyDoseManagement() {
     setLoading(true);
     const rows = await listDailyDoseEntries(tab);
     setEntries(rows);
-    const today = rows.find((r) => r.publishDate === (tab === "word" ? wordForm.publishDate : questionForm.publishDate));
-    if (tab === "word" && today) {
-      setWordForm({
-        publishDate: today.publishDate,
-        heading: today.heading || "",
-        word: today.word || "",
-        detailFields: today.detailFields?.length
-          ? today.detailFields
-          : [{ label: "", details: "" }],
-        isActive: today.isActive,
-      });
+    const selectedDate = tab === "word" ? wordForm.publishDate : questionForm.publishDate;
+    const match = rows.find((r) => r.publishDate === selectedDate);
+    if (tab === "word") {
+      setWordForm(
+        match
+          ? {
+              publishDate: match.publishDate,
+              heading: match.heading || "",
+              word: match.word || "",
+              detailFields: match.detailFields?.length
+                ? match.detailFields
+                : [{ label: "", details: "" }],
+              isActive: match.isActive,
+            }
+          : emptyWordForm(selectedDate),
+      );
     }
-    if (tab === "question" && today) {
-      setQuestionForm({
-        publishDate: today.publishDate,
-        question: today.question || "",
-        answer: today.answer || "",
-        thinkSeconds: today.thinkSeconds ?? 30,
-        isActive: today.isActive,
-      });
+    if (tab === "question") {
+      setQuestionForm(
+        match
+          ? {
+              publishDate: match.publishDate,
+              question: match.question || "",
+              answer: match.answer || "",
+              thinkSeconds: match.thinkSeconds ?? 30,
+              isActive: match.isActive,
+            }
+          : emptyQuestionForm(selectedDate),
+      );
     }
     setLoading(false);
   }, [tab, wordForm.publishDate, questionForm.publishDate]);
@@ -80,7 +91,14 @@ export default function DailyDoseManagement() {
     void load();
   }, [load]);
 
-  const recent = useMemo(() => entries.slice(0, 12), [entries]);
+  const scheduleEnd = addDoseDays(todayDateKey(), DAILY_DOSE_ADVANCE_DAYS - 1);
+  const recent = useMemo(
+    () =>
+      [...entries]
+        .filter((row) => row.publishDate >= todayDateKey() && row.publishDate <= scheduleEnd)
+        .sort((a, b) => a.publishDate.localeCompare(b.publishDate)),
+    [entries, scheduleEnd],
+  );
 
   const saveWord = async () => {
     if (!wordForm.word.trim()) {
@@ -88,21 +106,25 @@ export default function DailyDoseManagement() {
       return;
     }
     setSaving(true);
-    const data = await saveDailyDoseEntry({
-      type: "word",
-      publishDate: wordForm.publishDate,
-      heading: wordForm.heading,
-      word: wordForm.word,
-      detailFields: wordForm.detailFields.filter((f) => f.label.trim()),
-      isActive: wordForm.isActive,
-    });
-    setSaving(false);
-    if (!data) {
-      toast({ title: "Could not save Word a Day", variant: "destructive" });
-      return;
+    try {
+      await saveDailyDoseEntry({
+        type: "word",
+        publishDate: wordForm.publishDate,
+        heading: wordForm.heading,
+        word: wordForm.word,
+        detailFields: wordForm.detailFields.filter((f) => f.label.trim()),
+        isActive: wordForm.isActive,
+      });
+      toast({ title: "Word a Day scheduled", description: `Publishes on ${wordForm.publishDate}` });
+      void load();
+    } catch (error) {
+      toast({
+        title: error instanceof Error ? error.message : "Could not save Word a Day",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
     }
-    toast({ title: "Word a Day saved" });
-    void load();
   };
 
   const saveQuestion = async () => {
@@ -111,21 +133,28 @@ export default function DailyDoseManagement() {
       return;
     }
     setSaving(true);
-    const data = await saveDailyDoseEntry({
-      type: "question",
-      publishDate: questionForm.publishDate,
-      question: questionForm.question,
-      answer: questionForm.answer,
-      thinkSeconds: questionForm.thinkSeconds,
-      isActive: questionForm.isActive,
-    });
-    setSaving(false);
-    if (!data) {
-      toast({ title: "Could not save Question of the Day", variant: "destructive" });
-      return;
+    try {
+      await saveDailyDoseEntry({
+        type: "question",
+        publishDate: questionForm.publishDate,
+        question: questionForm.question,
+        answer: questionForm.answer,
+        thinkSeconds: questionForm.thinkSeconds,
+        isActive: questionForm.isActive,
+      });
+      toast({
+        title: "Question of the Day scheduled",
+        description: `Publishes on ${questionForm.publishDate}`,
+      });
+      void load();
+    } catch (error) {
+      toast({
+        title: error instanceof Error ? error.message : "Could not save Question of the Day",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
     }
-    toast({ title: "Question of the Day saved" });
-    void load();
   };
 
   const handleCsvUpload = async (file: File) => {
@@ -155,7 +184,7 @@ export default function DailyDoseManagement() {
       <div>
         <h2 className="text-xl font-bold text-slate-900">Daily Dose</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          Each entry runs for 24 hours, then the next queued item appears for all schools.
+          Upload Word a Day and Question of the Day for the next 15 days. Each item stays hidden until its date, then publishes automatically for all schools.
         </p>
       </div>
 
@@ -177,11 +206,11 @@ export default function DailyDoseManagement() {
           />
           <span className="inline-flex h-9 items-center justify-center rounded-md bg-secondary px-3 text-sm font-medium">
             {uploading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Upload className="h-4 w-4 mr-2" />}
-            Upload CSV queue
+            Upload next 15 days
           </span>
         </label>
         <p className="text-xs text-muted-foreground w-full sm:w-auto">
-          Rows are scheduled back-to-back in 24-hour slots.
+          Add a publish_date column (YYYY-MM-DD) to choose each day. Blank dates fill the next open days, up to 15.
         </p>
       </div>
 
@@ -198,6 +227,8 @@ export default function DailyDoseManagement() {
                 <Label>Publish date</Label>
                 <Input
                   type="date"
+                  min={todayDateKey()}
+                  max={scheduleEnd}
                   value={wordForm.publishDate}
                   onChange={(e) => setWordForm((f) => ({ ...f, publishDate: e.target.value }))}
                 />
@@ -210,7 +241,7 @@ export default function DailyDoseManagement() {
                       checked={wordForm.isActive}
                       onCheckedChange={(c) => setWordForm((f) => ({ ...f, isActive: c }))}
                     />
-                    <span className="text-sm text-muted-foreground">Visible to users</span>
+                    <span className="text-sm text-muted-foreground">Publish on this date</span>
                   </div>
                 </div>
               </div>
@@ -308,6 +339,8 @@ export default function DailyDoseManagement() {
                 <Label>Publish date</Label>
                 <Input
                   type="date"
+                  min={todayDateKey()}
+                  max={scheduleEnd}
                   value={questionForm.publishDate}
                   onChange={(e) => setQuestionForm((f) => ({ ...f, publishDate: e.target.value }))}
                 />
@@ -333,7 +366,7 @@ export default function DailyDoseManagement() {
                 checked={questionForm.isActive}
                 onCheckedChange={(c) => setQuestionForm((f) => ({ ...f, isActive: c }))}
               />
-              <span className="text-sm text-muted-foreground">Visible to users</span>
+              <span className="text-sm text-muted-foreground">Publish on this date</span>
             </div>
             <div className="space-y-2">
               <Label>Question</Label>
@@ -362,7 +395,7 @@ export default function DailyDoseManagement() {
       </Tabs>
 
       <div className="rounded-2xl border bg-slate-50 p-4">
-        <h3 className="text-sm font-bold text-slate-800 mb-3">Recent entries</h3>
+        <h3 className="text-sm font-bold text-slate-800 mb-3">Next 15 days</h3>
         {loading ? (
           <div className="flex justify-center py-6">
             <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
@@ -378,7 +411,11 @@ export default function DailyDoseManagement() {
               >
                 <div className="min-w-0">
                   <span className="font-semibold capitalize">{row.type}</span>
-                  <span className="text-muted-foreground"> · {row.publishDate}</span>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {row.publishDate}
+                    {row.publishDate === todayDateKey() ? " · Live" : " · Scheduled"}
+                  </span>
                   <p className="truncate text-slate-700">
                     {row.type === "word" ? row.word : row.question}
                   </p>

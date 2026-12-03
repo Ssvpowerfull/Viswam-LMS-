@@ -7,7 +7,6 @@ import {
   BackHandler,
   FlatList,
   Image,
-  InteractionManager,
   Modal,
   Pressable,
   ScrollView,
@@ -15,6 +14,7 @@ import {
   Text,
   TextInput,
   View,
+  type TextInputInstance,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -181,7 +181,7 @@ function RollDigitStrip({
     return Array.from({ length: count }, (_, i) => chars[i] ?? '');
   };
   const [boxes, setBoxes] = useState<string[]>(seed);
-  const refs = useRef<Array<TextInput | null>>([]);
+  const refs = useRef<Array<TextInputInstance | null>>([]);
 
   useEffect(() => {
     setBoxes((prev) => {
@@ -1342,7 +1342,7 @@ export function TeacherOmrScannerScreen() {
       // frame made the whole screen visibly judder on some low-end Android
       // phones (reported on Infinix).
       await new Promise<void>((resolve) => {
-        InteractionManager.runAfterInteractions(() => setTimeout(resolve, 250));
+        requestAnimationFrame(() => setTimeout(resolve, 250));
       });
 
       // Hardware back while this alert is open was previously treated as

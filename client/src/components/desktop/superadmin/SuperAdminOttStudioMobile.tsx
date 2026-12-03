@@ -36,6 +36,11 @@ import {
   type Product,
 } from "@/lib/products";
 import { API_BASE_URL } from "@/lib/api-config";
+import {
+  sortVideosByChapter,
+  videoCatalogChapterLabel,
+  videoCatalogShowsChapterHeader,
+} from "@/lib/catalog-order";
 import { formatFileSize } from "@/lib/format-bytes";
 import { uploadOttVideoFile } from "@/lib/ott/upload-video-file";
 import { useToast } from "@/hooks/use-toast";
@@ -353,21 +358,20 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
     setCatalogSubjectFilter("all");
   }, [catalogClassFilter, productCode]);
 
-  const filtered = useMemo(
-    () =>
-      videos.filter((v) => {
-        if (productCode && String(v.productCode) !== productCode) return false;
-        if (
-          catalogClassFilter !== "all" &&
-          !classFilterValuesMatch(String(v.classNumber || ""), catalogClassFilter)
-        ) {
-          return false;
-        }
-        if (!catalogItemMatchesSubjectFilter(v, catalogSubjectFilter)) return false;
-        return true;
-      }),
-    [videos, productCode, catalogClassFilter, catalogSubjectFilter],
-  );
+  const filtered = useMemo(() => {
+    const rows = videos.filter((v) => {
+      if (productCode && String(v.productCode) !== productCode) return false;
+      if (
+        catalogClassFilter !== "all" &&
+        !classFilterValuesMatch(String(v.classNumber || ""), catalogClassFilter)
+      ) {
+        return false;
+      }
+      if (!catalogItemMatchesSubjectFilter(v, catalogSubjectFilter)) return false;
+      return true;
+    });
+    return isAbacusProduct ? rows : sortVideosByChapter(rows);
+  }, [videos, productCode, catalogClassFilter, catalogSubjectFilter, isAbacusProduct]);
 
   const catalogClassChips = useMemo(() => {
     const nums = new Set<string>();
@@ -937,10 +941,13 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
                 </div>
               ))
             ) : (
-              filtered.map((v) => (
+              filtered.map((v, index) => (
+                <div key={v._id}>
+                  {videoCatalogShowsChapterHeader(filtered, index) ? (
+                    <SaSectionTitle>{videoCatalogChapterLabel(v.chapter)}</SaSectionTitle>
+                  ) : null}
                 <SaCatalogRow
-                  key={v._id}
-                  overline={v.chapter?.trim() || undefined}
+                  overline={undefined}
                   title={v.title || "Untitled"}
                   subtitle={`${v.classNumber != null && v.classNumber !== "" ? `${formatSlotLabel(String(v.classNumber))} · ` : ""}${extractPlainSubjectName(resolveCatalogSubjectName(v)) || "—"} · ${v.productCode}${v.maxStreamQuality ? ` · ${v.maxStreamQuality}` : ""} · ${ottDeliverySubtitle(v)}`}
                   actions={[
@@ -964,6 +971,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
                     { icon: Trash2, label: "Delete", onClick: () => void remove(v), danger: true },
                   ]}
                 />
+                </div>
               ))
             )}
           </>

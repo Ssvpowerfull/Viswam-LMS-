@@ -5,7 +5,12 @@ import * as DocumentPicker from 'expo-document-picker';
 import { OttCatalogPreviewModal } from '@/src/components/super-admin/OttCatalogPreviewModal';
 import { OttFilterDropdown } from '@/src/components/ott/OttFilterDropdown';
 import { LoadingView } from '@/src/components/LoadingView';
-import { sortByCatalogOrder } from '@/src/lib/catalog-order';
+import {
+  sortByCatalogOrder,
+  sortVideosByChapter,
+  videoCatalogChapterLabel,
+  videoCatalogShowsChapterHeader,
+} from '@/src/lib/catalog-order';
 import {
   classFilterValuesMatch,
   extractPlainSubjectName,
@@ -428,7 +433,7 @@ export function SuperAdminOttStudioManager() {
       }
       return true;
     });
-    const ordered = sortByCatalogOrder(rows);
+    const ordered = isAbacusProduct ? sortByCatalogOrder(rows) : sortVideosByChapter(rows);
     if (!isAbacusProduct) return ordered;
     return groupAbacusVideos(ordered, abacusCatalog).flatMap((group) =>
       group.levels.flatMap((level) => level.items),
@@ -928,10 +933,8 @@ export function SuperAdminOttStudioManager() {
             {showLevel && section ? (
               <Text style={styles.levelTitle}>{section.level}</Text>
             ) : null}
-            {v.chapter?.trim() ? (
-              <Text style={styles.chapterLabel} numberOfLines={1}>
-                {v.chapter.trim()}
-              </Text>
+            {!isAbacusProduct && videoCatalogShowsChapterHeader(filtered, index) ? (
+              <Text style={styles.sectionTitle}>{videoCatalogChapterLabel(v.chapter)}</Text>
             ) : null}
             <SaCatalogRow
             title={v.title || 'Untitled'}

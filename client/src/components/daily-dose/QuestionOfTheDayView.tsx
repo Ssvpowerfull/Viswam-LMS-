@@ -153,7 +153,7 @@ export function QuestionOfTheDayView({ role, className }: Props) {
                   <Brain className="h-3.5 w-3.5" />
                   Question of the Day
                 </div>
-                <p className="mt-6 text-xl sm:text-2xl font-bold leading-snug text-white">
+                <p className="mt-6 whitespace-pre-line text-xl sm:text-2xl font-bold leading-snug text-white">
                   {question.question}
                 </p>
               </div>
@@ -211,7 +211,7 @@ export function QuestionOfTheDayView({ role, className }: Props) {
                       <Lightbulb className="h-5 w-5" />
                       <span className="text-xs font-bold uppercase tracking-wide">Answer</span>
                     </div>
-                    <p className="text-lg font-semibold leading-relaxed" style={{ color: "var(--m-text)" }}>
+                    <p className="whitespace-pre-line text-lg font-semibold leading-relaxed" style={{ color: "var(--m-text)" }}>
                       {revealedAnswer || "Loading answer…"}
                     </p>
                     <Button type="button" variant="outline" size="sm" className="mt-5 gap-2 rounded-full" onClick={reset}>

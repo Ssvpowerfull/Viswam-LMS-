@@ -1,5 +1,7 @@
 import express from 'express';
 import { getSuperAdminOttUserDetailHandler } from '../controllers/ottUsageController.js';
+import { superAdminDailyLoginsHandler } from '../controllers/loginReportController.js';
+import { superAdminAbacusUsageHandler } from '../controllers/abacusUsageReportController.js';
 import multer from 'multer';
 import fs from 'fs';
 import path from 'path';
@@ -21,6 +23,7 @@ import { superAdminOttAnalyticsHandler, superAdminSchoolsOttUsageHandler, superA
 import productRoutes, { superAdminProductRouter } from './products.js';
 import {
   superAdminModuleUsageExportHandler,
+  superAdminModuleUsageSchoolsHandler,
   superAdminModuleUsageSummaryHandler,
   superAdminModuleUsageUserDetailHandler,
   superAdminModuleUsageUsersHandler,
@@ -90,6 +93,7 @@ import {
   updateDashboardBannerHandler,
   uploadDashboardBannerImageHandler,
 } from '../controllers/dashboardBannerController.js';
+import { getServerStorage } from '../services/serverStorage.js';
 import {
   superAdminLogin,
   getDashboardStats,
@@ -151,6 +155,7 @@ import {
 import {
   createOmrAssessment,
   listOmrAssessments,
+  listOmrAssignmentSchools,
   getOmrAssessment,
   updateOmrAssessment,
   deleteOmrAssessment,
@@ -160,6 +165,7 @@ import {
   listOmrTestReports,
   getOmrTestReport,
   setOmrRankRelease,
+  releaseAllOmrResults,
   getOmrAnalytics,
   updateOmrSheetResult,
   deleteOmrSheetResult,
@@ -601,12 +607,15 @@ router.get('/ott/analytics', requireAnalytics, superAdminOttAnalyticsHandler);
 router.get('/ott/schools/:schoolId/usage-detail', requireAnalytics, superAdminSchoolOttUsageDetailHandler);
 router.get('/ott/schools/:schoolId/users-usage', requireAnalytics, superAdminSchoolUsersOttUsageHandler);
 router.get('/ott/schools/:schoolId/watch-log', requireAnalytics, superAdminSchoolOttWatchLogHandler);
+router.get('/analytics/logins', requireAnalytics, noStoreJson, superAdminDailyLoginsHandler);
+router.get('/analytics/abacus', requireAnalytics, noStoreJson, superAdminAbacusUsageHandler);
 router.get('/analytics', requireAnalytics, getAnalytics);
 router.get('/analytics/realtime', requireAnalytics, getRealTimeAnalytics);
 
 // Module Usage report — lives under the Analytics module gate like the OTT
 // usage reports above, so analytics-only operators can open it.
 router.get('/module-usage/summary', requireAnalytics, noStoreJson, superAdminModuleUsageSummaryHandler);
+router.get('/module-usage/schools', requireAnalytics, noStoreJson, superAdminModuleUsageSchoolsHandler);
 router.get('/module-usage/users', requireAnalytics, noStoreJson, superAdminModuleUsageUsersHandler);
 router.get('/module-usage/export', requireAnalytics, superAdminModuleUsageExportHandler);
 router.get('/module-usage/users/:userId', requireAnalytics, noStoreJson, superAdminModuleUsageUserDetailHandler);
@@ -717,6 +726,7 @@ router.post('/calendar/events', createCalendarEvent);
 
 // Dashboard
 router.get('/dashboard/stats', getDashboardStats);
+router.get('/dashboard/storage', noStoreJson, getServerStorage);
 router.use('/ai-studio', aiContentStudioRouter);
 
 router.post('/products/upload-poster', (req, res, next) => {
@@ -1682,6 +1692,7 @@ router.post('/omr/rosters/:schoolAdminId/import', (req, res, next) => omrRosterU
   next();
 }), importSuperAdminOmrRoster);
 router.get('/omr/assessments', listOmrAssessments);
+router.get('/omr/assignment-schools', listOmrAssignmentSchools);
 router.get('/omr/assessments/:id', getOmrAssessment);
 router.put('/omr/assessments/:id', updateOmrAssessment);
 router.delete('/omr/assessments/:id', deleteOmrAssessment);
@@ -1699,6 +1710,7 @@ router.get('/omr/assessments/:id/results', listOmrResults);
 router.get('/omr/test-reports', listOmrTestReports);
 router.get('/omr/test-report', getOmrTestReport);
 router.post('/omr/test-reports/rank-release', setOmrRankRelease);
+router.post('/omr/test-reports/release-all', releaseAllOmrResults);
 router.get('/omr/assessments/:id/analytics', getOmrAnalytics);
 router.put('/omr/sheets/:sheetId', updateOmrSheetResult);
 router.post('/omr/sheets/bulk-delete', deleteOmrSheetResults);

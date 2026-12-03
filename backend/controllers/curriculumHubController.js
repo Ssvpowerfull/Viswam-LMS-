@@ -84,6 +84,8 @@ export async function listChannelContentHandler(req, res) {
       const { enrichContentsWithFileSize } = await import('../utils/contentFileSize.js');
       rows = await enrichContentsWithFileSize(rows, { persist: false, probeRemote: false });
       rows = attachOttPublishState(rows);
+      const { compareVideosByChapter } = await import('../utils/catalogOrder.js');
+      rows.sort(compareVideosByChapter);
     }
     res.json({ success: true, data: rows });
   } catch (err) {
@@ -176,6 +178,8 @@ export async function listAdminChannelContentHandler(req, res) {
         productCode: row.productCode || row.subject?.productCode || '',
       }));
     rows = attachOttPublishState(rows);
+    const { compareVideosByChapter } = await import('../utils/catalogOrder.js');
+    rows.sort(compareVideosByChapter);
     const { attachStreamViewStatsToCatalog } = await import('../services/ottUsageService.js');
     const { getOttDeliverySettings } = await import('../services/ottStreamService.js');
     const delivery = getOttDeliverySettings(restrictions);
@@ -662,6 +666,8 @@ export async function listSchoolOttAccessVideosHandler(req, res) {
     const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
     rows = await enrichContentsWithFileSize(rows, { persist: false, probeRemote: false });
     rows = rows.map((row) => mapContentMediaUrls(row));
+    const { compareVideosByChapter } = await import('../utils/catalogOrder.js');
+    rows.sort(compareVideosByChapter);
 
     res.json({
       success: true,

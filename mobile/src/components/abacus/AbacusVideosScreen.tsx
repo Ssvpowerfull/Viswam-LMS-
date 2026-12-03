@@ -10,7 +10,7 @@ import { useLearningPathPreview } from '@/src/hooks/useLearningPathPreview';
 import type { AdminLearningPathRow } from '@/src/lib/admin-api';
 import { fetchAbacusCatalog, sanitizeAbacusCatalog } from '@/src/lib/abacus/admin';
 import type { AbacusCategory } from '@/src/lib/abacus/types';
-import { groupAbacusVideos } from '@/src/lib/abacus-video-groups';
+import { abacusLearnerFolders } from '@/src/lib/abacus-video-groups';
 import { lmsAbacusHubPath } from '@/src/lib/abacus-navigation';
 import { fetchAdminLearningPaths } from '@/src/lib/admin-api';
 import {
@@ -26,6 +26,7 @@ import { isAbacusLearningPathRow } from '@/src/lib/school-abacus';
 import { fetchStudentLearningPathRows } from '@/src/lib/student';
 import { fetchTeacherLearningPaths } from '@/src/lib/teacher-api';
 import { radius, spacing } from '@/src/theme';
+import { STREAMING_GOLD, STREAMING_SURFACE, STREAMING_TEXT_MUTED } from '@/src/theme/streaming';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 type Role = 'student' | 'teacher' | 'admin';
@@ -86,7 +87,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
     void load();
   }, [load]);
 
-  const groups = useMemo(() => groupAbacusVideos(rows, catalog), [rows, catalog]);
+  const groups = useMemo(() => abacusLearnerFolders(rows, catalog), [rows, catalog]);
   const selectedCategory = groups.find((group) => group.key === categoryKey) ?? null;
   const selectedLevel = selectedCategory?.levels.find((level) => level.key === levelKey) ?? null;
 
@@ -124,60 +125,65 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
     }, [categoryKey, levelKey]),
   );
 
-  const renderContentCard = (row: AdminLearningPathRow) => {
+  const renderContentCard = (row: AdminLearningPathRow, index: number) => {
     const item = toLearningItem(row);
     const kind = learningPathContentDisplayKind(item);
     const typeLabel = learningPathContentTypeLabel(item);
-    const icon =
-      kind === 'ott'
-        ? 'download-outline'
-        : kind === 'video'
-          ? 'play-circle-outline'
-          : 'document-text-outline';
+    const isVideo = kind === 'ott' || kind === 'video' || isOttVideoContent(item) || isLearningPathVideoContent(item);
+    const icon = isVideo ? 'play' : isDocumentContent(item) ? 'document-text' : 'layers';
 
     return (
       <Pressable
         key={String(row._id)}
-        style={[styles.rowCard, { backgroundColor: c.surface, borderColor: c.border }]}
+        style={styles.lessonCard}
         onPress={() => openLearningPathItem(item)}
       >
-        <View style={[styles.rowIconWrap, { backgroundColor: c.accentMuted }]}>
-          <Ionicons name={icon} size={20} color={c.accent} />
-        </View>
-        <View style={styles.rowBody}>
-          <Text style={[styles.rowTitle, { color: c.text }]}>{row.title || 'Untitled'}</Text>
-          <Text style={[styles.rowSub, { color: c.textMuted }]}>
-            {kind === 'ott' || isOttVideoContent(item) || isLearningPathVideoContent(item)
-              ? `Video · ${typeLabel}`
-              : isDocumentContent(item)
-                ? `Document · ${typeLabel}`
-                : typeLabel}
+        <LinearGradient
+          colors={['#102743', '#1C4A76', '#0B1F3A']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.lessonArtwork}
+        >
+          <View style={styles.lessonPlay}>
+            <Ionicons name={icon} size={22} color="#132A45" />
+          </View>
+          <Text style={styles.lessonArtworkNumber}>{String(index + 1).padStart(2, '0')}</Text>
+        </LinearGradient>
+        <View style={styles.lessonBody}>
+          <Text style={styles.lessonEyebrow}>
+            {isVideo ? 'VIDEO LESSON' : typeLabel.toUpperCase()}
+            {`  ·  ${String(index + 1).padStart(2, '0')}`}
           </Text>
+          <Text style={styles.lessonTitle} numberOfLines={2}>
+            {row.title || 'Untitled lesson'}
+          </Text>
+          <View style={styles.watchRow}>
+            <Text style={styles.watchText}>{isVideo ? 'WATCH NOW' : 'OPEN LESSON'}</Text>
+            <Ionicons name="arrow-forward" size={14} color="#F6D98D" />
+          </View>
         </View>
-        <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
       </Pressable>
     );
   };
 
   const renderBrowseCard = (card: BrowseCard, onPress: () => void) => (
-    <Pressable
-      key={card.key}
-      style={[styles.folderCard, { backgroundColor: c.surface, borderColor: c.border }]}
-      onPress={onPress}
-    >
+    <Pressable key={card.key} style={styles.topicCard} onPress={onPress}>
       <LinearGradient
-        colors={['#047857', '#059669']}
+        colors={['#1A3557', '#254A73']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={styles.folderIcon}
+        style={styles.topicIcon}
       >
         <Ionicons name="folder-open-outline" size={22} color="#fff" />
       </LinearGradient>
       <View style={styles.rowBody}>
-        <Text style={[styles.folderTitle, { color: c.text }]}>{card.label}</Text>
-        <Text style={[styles.rowSub, { color: c.textMuted }]}>{card.subtitle}</Text>
+        <Text style={styles.topicEyebrow}>LEARNING FOLDER</Text>
+        <Text style={styles.topicTitle}>{card.label}</Text>
+        <Text style={styles.topicSub}>{card.subtitle}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
+      <View style={styles.cardArrow}>
+        <Ionicons name="arrow-forward" size={16} color="#fff" />
+      </View>
     </Pressable>
   );
 
@@ -229,7 +235,7 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
               No videos in this level yet.
             </Text>
           }
-          renderItem={({ item }) => renderContentCard(item)}
+          renderItem={({ item, index }) => renderContentCard(item, index)}
         />
         {previewModal}
       </SafeAreaView>
@@ -237,17 +243,41 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
   }
 
   if (selectedCategory) {
+    if (!selectedCategory.levels.length) {
+      return (
+        <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
+          {renderHeader(
+            'Video Classes',
+            selectedCategory.label,
+            countLabel(selectedCategory.items.length, 'video'),
+          )}
+          <FlatList
+            data={selectedCategory.items}
+            keyExtractor={(item) => String(item._id)}
+            contentContainerStyle={styles.list}
+            ListEmptyComponent={
+              <Text style={[styles.empty, { color: c.textMuted, borderColor: c.border }]}>
+                No videos in this folder yet.
+              </Text>
+            }
+            renderItem={({ item, index }) => renderContentCard(item, index)}
+          />
+          {previewModal}
+        </SafeAreaView>
+      );
+    }
     const cards: BrowseCard[] = selectedCategory.levels.map((level) => ({
       key: level.key,
       label: level.label,
       subtitle: countLabel(level.items.length, 'video'),
     }));
+    const videoCount = selectedCategory.levels.reduce((sum, level) => sum + level.items.length, 0);
     return (
       <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
         {renderHeader(
-          'Categories',
+          'Video Classes',
           selectedCategory.label,
-          `${countLabel(selectedCategory.levels.length, 'level')} · ${countLabel(selectedCategory.videoCount, 'video')}`,
+          `${countLabel(selectedCategory.levels.length, 'level')} · ${countLabel(videoCount, 'video')}`,
         )}
         <FlatList
           data={cards}
@@ -260,11 +290,18 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
     );
   }
 
-  const categoryCards: BrowseCard[] = groups.map((group) => ({
-    key: group.key,
-    label: group.label,
-    subtitle: `${countLabel(group.levels.length, 'level')} · ${countLabel(group.videoCount, 'video')}`,
-  }));
+  const categoryCards: BrowseCard[] = groups.map((group) => {
+    const videoCount = group.levels.length
+      ? group.levels.reduce((sum, level) => sum + level.items.length, 0)
+      : group.items.length;
+    return {
+      key: group.key,
+      label: group.label,
+      subtitle: group.levels.length
+        ? `${countLabel(group.levels.length, 'level')} · ${countLabel(videoCount, 'video')}`
+        : countLabel(videoCount, 'video'),
+    };
+  });
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top']}>
@@ -272,8 +309,8 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
         'Back to Abacus',
         'Video Classes',
         groups.length
-          ? `${countLabel(groups.length, 'category')} · ${countLabel(rows.length, 'video')}`
-          : 'Practice category, then level.',
+          ? `${countLabel(groups.length, 'folder')} · ${countLabel(rows.length, 'video')}`
+          : 'Videos in the folder you created.',
       )}
       {categoryCards.length === 0 ? (
         <Text style={[styles.empty, { color: c.textMuted, borderColor: c.border }]}>
@@ -337,40 +374,82 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
   },
-  folderCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    gap: spacing.sm,
-  },
-  folderIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  folderTitle: { fontSize: 16, fontWeight: '700' },
-  rowCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    gap: spacing.sm,
-  },
-  rowIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   rowBody: { flex: 1, minWidth: 0 },
-  rowTitle: { fontSize: 16, fontWeight: '700' },
-  rowSub: { fontSize: 12, marginTop: 4 },
+  topicCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 16,
+    marginBottom: 12,
+    borderRadius: 18,
+    backgroundColor: STREAMING_SURFACE,
+    borderWidth: 1,
+    borderColor: 'rgba(212,175,90,0.18)',
+  },
+  topicIcon: {
+    width: 54,
+    height: 54,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topicEyebrow: {
+    color: STREAMING_GOLD,
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 1.1,
+  },
+  topicTitle: { color: '#fff', fontSize: 17, fontWeight: '900', marginTop: 2 },
+  topicSub: { color: STREAMING_TEXT_MUTED, fontSize: 12, marginTop: 2 },
+  cardArrow: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.09)',
+  },
+  lessonCard: {
+    minHeight: 124,
+    flexDirection: 'row',
+    borderRadius: 21,
+    overflow: 'hidden',
+    marginBottom: 12,
+    backgroundColor: STREAMING_SURFACE,
+    borderWidth: 1,
+    borderColor: 'rgba(212,175,90,0.18)',
+  },
+  lessonArtwork: {
+    width: 116,
+    minHeight: 124,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lessonPlay: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F6D98D',
+  },
+  lessonArtworkNumber: {
+    position: 'absolute',
+    left: 10,
+    bottom: 8,
+    color: 'rgba(255,255,255,0.78)',
+    fontSize: 10,
+    fontWeight: '900',
+  },
+  lessonBody: { flex: 1, paddingHorizontal: 14, paddingVertical: 13, justifyContent: 'center' },
+  lessonEyebrow: {
+    color: STREAMING_GOLD,
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 1,
+    marginBottom: 5,
+  },
+  lessonTitle: { color: '#fff', fontSize: 15, lineHeight: 19, fontWeight: '800' },
+  watchRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+  watchText: { color: '#F6D98D', fontSize: 8, fontWeight: '900', letterSpacing: 1 },
 });

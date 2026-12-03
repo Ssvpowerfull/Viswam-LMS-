@@ -1,15 +1,8 @@
 import { Pause, Play, RotateCcw, RotateCw } from "lucide-react";
 
-function formatTime(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const remainder = String(total % 60).padStart(2, "0");
-  return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${remainder}` : `${minutes}:${remainder}`;
-}
-
+/** Skip buttons only. The video or stream player already shows the timeline. */
 export function OttPlaybackControls({
-  playing, ready, position, duration, onToggle, onSkip, onSeek,
+  playing, ready, duration, onToggle, onSkip,
 }: {
   playing: boolean;
   ready: boolean;
@@ -34,12 +27,6 @@ export function OttPlaybackControls({
       <button type="button" className={buttonClass} disabled={!canSeek} onClick={() => onSkip(10)} aria-label="Forward 10 seconds">
         <RotateCw className="h-5 w-5" aria-hidden /> 10s
       </button>
-      <input type="range" min={0} max={duration || 1} step={0.1}
-        value={Math.min(position, duration || 0)} disabled={!canSeek}
-        onChange={(event) => onSeek(Number(event.currentTarget.value))}
-        aria-label="Seek video" aria-valuetext={`${formatTime(position)} of ${formatTime(duration)}`}
-        className="h-6 min-w-24 flex-1 cursor-pointer accent-emerald-400 disabled:cursor-default disabled:opacity-40" />
-      <span className="text-xs tabular-nums text-white/80">{formatTime(position)} / {formatTime(duration)}</span>
     </div>
   );
 }

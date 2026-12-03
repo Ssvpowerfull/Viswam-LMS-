@@ -61,23 +61,29 @@ export function isHlsCastUrl(url: string): boolean {
   return lower.includes('.m3u8') || lower.includes('playlist.m3u8');
 }
 
+function isRetiredBunnyPlayUrl(url: string): boolean {
+  return /\/play_(240|360|480|1080)p\.mp4/i.test(url);
+}
+
 function castUrlScore(url: string): number {
   const lower = url.toLowerCase();
   if (isLmsProxyPlaybackUrl(url)) return 100;
-  if (lower.includes('.mp4') || lower.includes('/original') || lower.includes('play_')) return 0;
-  if (lower.includes('.b-cdn.net') || lower.includes('cdn.viswam.com')) return 1;
-  if (lower.includes('mediadelivery.net/')) return 2;
-  if (lower.includes('/uploads/')) return 3;
-  if (lower.includes('.m3u8') || lower.includes('playlist.m3u8')) return 4;
-  if (url.startsWith('https://')) return 5;
-  return 6;
+  if (isRetiredBunnyPlayUrl(lower)) return 100;
+  if (/\/play_720p\.mp4/i.test(lower)) return 0;
+  if (lower.includes('.mp4') || lower.includes('/original') || lower.includes('play_')) return 1;
+  if (lower.includes('.b-cdn.net') || lower.includes('cdn.viswam.com')) return 2;
+  if (lower.includes('mediadelivery.net/')) return 3;
+  if (lower.includes('/uploads/')) return 4;
+  if (lower.includes('.m3u8') || lower.includes('playlist.m3u8')) return 5;
+  if (url.startsWith('https://')) return 6;
+  return 7;
 }
 
-/** Prefer direct HTTPS media streams Chromecast can load (MP4/HLS/CDN). */
+/** Prefer direct HTTPS media streams Chromecast can load (720p MP4, then HLS). */
 export function pickCastMediaUrl(candidates: Array<string | null | undefined>): string | null {
   const urls = candidates
     .map((u) => String(u || '').trim())
-    .filter((url) => isCastableStreamUrl(url));
+    .filter((url) => isCastableStreamUrl(url) && !isRetiredBunnyPlayUrl(url));
 
   if (urls.length === 0) return null;
 

@@ -1,7 +1,7 @@
 import { apiFetch, unwrapApiData, withCacheBust } from '@/src/lib/api';
 import { compareCatalogOrder, sortByCatalogOrder } from '@/src/lib/catalog-order';
 import { getOttContentDownloadProxyUrl, resolveMediaUrl } from '@/src/lib/media-url';
-import { dedupePlaybackUris, prioritizePlaybackUris } from '@/src/lib/ott-stream-playback';
+import { dedupePlaybackUris, prioritizePlaybackUris, selectStreamPlaybackUris } from '@/src/lib/ott-stream-playback';
 import { inferSubjectFromVideoTitle } from '@/src/lib/subject-names';
 import { fetchTeacherLearningPaths } from '@/src/lib/teacher-api';
 
@@ -274,18 +274,16 @@ export async function resolveOttStreamSession(
     ? await getOttContentDownloadProxyUrl(resolveMediaUrl(String(raw)), title)
     : null;
 
-  const nativePlaybackUris = prioritizePlaybackUris(
-    dedupePlaybackUris([
-      ...(payload.mp4Urls || []),
-      payload.mp4Url,
-      payload.downloadUrl,
-      payload.hlsUrl,
-      payload.nativePlaybackUrl,
-      proxyPlaybackUrl,
-      item.downloadUrl ? resolveMediaUrl(item.downloadUrl) : null,
-      item.fileUrl ? resolveMediaUrl(item.fileUrl) : null,
-    ]),
-  );
+  const nativePlaybackUris = selectStreamPlaybackUris([
+    ...(payload.mp4Urls || []),
+    payload.mp4Url,
+    payload.hlsUrl,
+    payload.nativePlaybackUrl,
+    payload.downloadUrl,
+    proxyPlaybackUrl,
+    item.downloadUrl ? resolveMediaUrl(item.downloadUrl) : null,
+    item.fileUrl ? resolveMediaUrl(item.fileUrl) : null,
+  ]);
 
   const castUrl =
     payload.castUrl && !String(payload.castUrl).includes('iframe.mediadelivery.net')
@@ -805,15 +803,17 @@ export async function postOttWatchProgress(
     playbackMode?: 'stream' | 'download';
     title?: string;
     subjectId?: string;
+    clientPlatform?: 'mobile' | 'desktop' | 'web';
   },
   capturedOwner?: string | null,
 ): Promise<void> {
   const path = ottProgressPath(audience);
   if (!path) return;
+  const body = { ...payload, clientPlatform: 'mobile' as const };
   const owner = capturedOwner === undefined ? await ottProgressOwner() : capturedOwner;
-  if (owner && payload.watchSessionId && payload.sessionWatchSeconds !== undefined && payload.watchedAt) {
+  if (owner && body.watchSessionId && body.sessionWatchSeconds !== undefined && body.watchedAt) {
     try {
-      await ottProgressOutbox.enqueue({ owner, audience, payload: payload as import('./ott/progress-outbox').QueuedWatch['payload'] });
+      await ottProgressOutbox.enqueue({ owner, audience, payload: body });
       return;
     } catch (error) {
       // AsyncStorage unavailable: still deliver this heartbeat directly.
@@ -822,7 +822,7 @@ export async function postOttWatchProgress(
   }
   await apiFetch(path, {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
   });
 }
 

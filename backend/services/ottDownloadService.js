@@ -450,13 +450,14 @@ export async function requestAdminDownload(adminId, contentId) {
     });
   }
 
+  const hasStream = Boolean(String(content.streamVideoId || '').trim());
   const rawUrl = String(content.fileUrl || '');
-  if (!rawUrl || rawUrl.includes('youtube.com') || rawUrl.includes('youtu.be')) {
+  if ((!rawUrl || rawUrl.includes('youtube.com') || rawUrl.includes('youtu.be')) && !hasStream) {
     throw Object.assign(new Error('No downloadable file for this video'), { status: 400 });
   }
 
   const bytes = await resolveOttContentBytes(mapped);
-  if (!bytes) {
+  if (!bytes && !hasStream) {
     throw Object.assign(
       new Error(
         'Video file is missing on the server. Re-upload it in Super Admin → Viswam OTT Studio.',
@@ -595,7 +596,8 @@ export async function requestDownload(userId, contentId) {
   const { mapContentMediaUrls } = await import('../utils/mediaUrl.js');
   const mapped = mapContentMediaUrls(content);
   const actualBytes = await resolveOttContentBytes(mapped);
-  if (!actualBytes) {
+  const hasStream = Boolean(String(mapped.streamVideoId || content.streamVideoId || '').trim());
+  if (!actualBytes && !hasStream) {
     throw Object.assign(
       new Error(
         'Video file is missing on the server. Re-upload it in Super Admin → Viswam OTT Studio.',
@@ -926,8 +928,8 @@ export async function loadTeacherOttCatalog(teacherId, { videosOnly = false } = 
     });
   }
 
-  const { compareContentCatalogOrder } = await import('../utils/catalogOrder.js');
-  const sorted = items.sort(compareContentCatalogOrder);
+  const { compareVideosByChapter } = await import('../utils/catalogOrder.js');
+  const sorted = items.sort(compareVideosByChapter);
   const { attachStreamViewStatsToCatalog } = await import('./ottUsageService.js');
   const { getOttDeliverySettings } = await import('./ottStreamService.js');
   const delivery = getOttDeliverySettings(restrictions);

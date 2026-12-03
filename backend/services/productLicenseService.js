@@ -208,6 +208,17 @@ export async function getProductAssignmentsForAdmin(adminId) {
  * Merging admin User.productAssignments used to union leftover MPC tags back in
  * after a school was narrowed to MBIPC-only.
  */
+/** School assignment rows win. Admin rows are used only when the school has none. */
+export function explicitAssignmentsFromStored(schoolAssignments, adminAssignments) {
+  const schoolMapped = dedupeAssignmentsByCatalog(
+    (schoolAssignments || []).map(mapRawProductAssignmentRow).filter((a) => a.productCode),
+  );
+  if (schoolMapped.length) return schoolMapped;
+  return dedupeAssignmentsByCatalog(
+    (adminAssignments || []).map(mapRawProductAssignmentRow).filter((a) => a.productCode),
+  );
+}
+
 export async function getExplicitProductAssignmentsForAdmin(adminId) {
   const admin = await User.findById(adminId)
     .select('schoolId productAssignments')
@@ -222,14 +233,7 @@ export async function getExplicitProductAssignmentsForAdmin(adminId) {
     school = await School.findOne({ adminUserId: adminId }).select('productAssignments').lean();
   }
 
-  const schoolMapped = dedupeAssignmentsByCatalog(
-    (school?.productAssignments || []).map(mapRawProductAssignmentRow).filter((a) => a.productCode),
-  );
-  if (schoolMapped.length) return schoolMapped;
-
-  return dedupeAssignmentsByCatalog(
-    (admin.productAssignments || []).map(mapRawProductAssignmentRow).filter((a) => a.productCode),
-  );
+  return explicitAssignmentsFromStored(school?.productAssignments, admin.productAssignments);
 }
 
 async function loadProductAssignmentsForAdmin(adminId) {

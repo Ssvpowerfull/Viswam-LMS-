@@ -24,7 +24,7 @@ import type { ViswamNativeVideoHandle } from '@/src/components/ViswamNativeVideo
 import { useAndroidTvRemote } from '@/tv/useAndroidTvRemote';
 import { getToken } from '@/src/lib/api';
 import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-orientation';
-import { pickCastMediaUrl } from '@/src/lib/ott-cast-media';
+import { isHlsCastUrl, pickCastMediaUrl } from '@/src/lib/ott-cast-media';
 import { ensureOttCastDiscovery } from '@/src/lib/ott-cast-discovery';
 import { shouldUseWebVideoFallback } from '@/src/lib/viswam-video-playback';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
@@ -35,9 +35,8 @@ import type { OttProgressAudience } from '@/src/lib/ott-api';
 import { SubtitleOverlay, useSubtitleCues, useSubtitlePreference } from './SubtitleOverlay';
 import {
   buildBunnyEmbedHtml,
-  dedupePlaybackUris,
   isNativePlayableStreamUrl,
-  prioritizePlaybackUris,
+  selectStreamPlaybackUris,
   shouldAttachPlaybackAuthHeaders,
 } from '@/src/lib/ott-stream-playback';
 
@@ -139,13 +138,11 @@ export function OttStreamPlayer({
 
   const nativeUris = useMemo(
     () =>
-      prioritizePlaybackUris(
-        dedupePlaybackUris([
-          ...(playbackUris || []),
-          nativePlaybackUrl,
-          ...(hlsUrl ? [hlsUrl] : []),
-        ]),
-      ),
+      selectStreamPlaybackUris([
+        ...(playbackUris || []),
+        nativePlaybackUrl,
+        ...(hlsUrl ? [hlsUrl] : []),
+      ]),
     [playbackUris, nativePlaybackUrl, hlsUrl],
   );
 
@@ -192,6 +189,8 @@ export function OttStreamPlayer({
       ]),
     [castUrlProp, nativeUris, hlsUrl, nativePlaybackUrl, embedUrl, playbackUrl],
   );
+  const castFallbackUrl =
+    hlsUrl && castMediaUrl && !isHlsCastUrl(castMediaUrl) ? hlsUrl : null;
   // When protection is on the Cast control is hidden; when off, pre-warm discovery.
   useEffect(() => {
     if (!castingAllowed) return;
@@ -240,7 +239,6 @@ export function OttStreamPlayer({
     if (Platform.OS !== 'android') return;
     try {
       StatusBar.setHidden(true, 'fade');
-      StatusBar.setTranslucent(true);
     } catch {
       /* ignore */
     }
@@ -537,6 +535,7 @@ export function OttStreamPlayer({
                   <OttCastButton
                     visible
                     mediaUrl={castMediaUrl}
+                    fallbackUrl={castFallbackUrl}
                     title={title}
                   />
                 ) : null
@@ -554,6 +553,7 @@ export function OttStreamPlayer({
             visible={castingAllowed}
             embedMode={playerMode === 'embed'}
             mediaUrl={castMediaUrl}
+            fallbackUrl={castFallbackUrl}
             title={title}
           />
           <VideoPlayerTopChrome title={title} onClose={onClose} compact />

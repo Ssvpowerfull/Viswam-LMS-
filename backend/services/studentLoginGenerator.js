@@ -336,6 +336,7 @@ export async function generateStudentAccounts({
       primaryProductCode: productCode,
       licensedProductCode: productCode,
       schoolName: admin.schoolName || '',
+      schoolId: admin.schoolId || null,
       assignedAdmin: validAdminId,
       assignedClass: classDoc._id,
       registrationNumber,

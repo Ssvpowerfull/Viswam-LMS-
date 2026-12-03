@@ -11,6 +11,7 @@ import {
   extractTeacherId
 } from '../middleware/auth.js';
 import { noStoreJson } from '../middleware/noCache.js';
+import { requireSchoolOmrAccess } from '../middleware/omrSchoolAccess.js';
 import { listLicensedPathTopicFoldersHandler } from '../controllers/pathTopicFolderController.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -2141,6 +2142,7 @@ const omrSheetUploadTeacher = multer({
   },
 });
 
+router.use('/omr', requireSchoolOmrAccess);
 router.get('/omr/assessments', listTeacherOmrAssessments);
 const omrRosterUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, cb) => cb(/\.(xlsx|xls|csv)$/i.test(file.originalname) ? null : new Error('Choose an Excel or CSV file'), /\.(xlsx|xls|csv)$/i.test(file.originalname)),

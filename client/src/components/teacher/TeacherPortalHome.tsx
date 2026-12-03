@@ -30,7 +30,7 @@ import { classFilterValuesMatch, subjectNameMatchesFilter } from "@/lib/subject-
 import { SwitchProductCard } from "@/components/product/SwitchProductCard";
 import { PortalNavButton } from "@/components/portal/PortalNavButton";
 import { getUser } from "@/lib/auth-utils";
-import { shouldShowAbacusPortalEntry, showTeacherLmsAbacusFeatures, switchToAbacusPortal } from "@/lib/product-access";
+import { schoolHasOmrAccess, shouldShowAbacusPortalEntry, showTeacherLmsAbacusFeatures, switchToAbacusPortal } from "@/lib/product-access";
 import { isDesktopApp } from "@/lib/is-desktop-app";
 import { applyDesktopAppShellClass } from "@/lib/desktop-app-shell";
 import { useUrlTabParam } from "@/lib/desktop/use-url-tab";
@@ -115,6 +115,7 @@ export function TeacherPortalHome() {
   const classCascadeReady = useRef(false);
 
   const storedUser = getUser();
+  const omrEnabled = schoolHasOmrAccess(storedUser);
   const teacherEmail = storedUser?.email || localStorage.getItem("userEmail") || "Teacher";
   const teacherFullName = storedUser?.fullName || undefined;
   const teacherDisplayName = teacherFullName?.trim() || teacherEmail;
@@ -279,9 +280,9 @@ export function TeacherPortalHome() {
                 ? LMS_ABACUS_ROUTES.teacher.practiceResults
                 : undefined
             }
-            omrScannerHref="/teacher/omr"
-            omrResultsHref="/teacher/omr-results"
-            omrLeaderboardHref="/teacher/omr-leaderboard"
+            omrScannerHref={omrEnabled ? "/teacher/omr" : undefined}
+            omrResultsHref={omrEnabled ? "/teacher/omr-results" : undefined}
+            omrLeaderboardHref={omrEnabled ? "/teacher/omr-leaderboard" : undefined}
           />
         ) : tab === "content" ? (
           <Suspense fallback={
@@ -522,9 +523,9 @@ export function TeacherPortalHome() {
                   ? LMS_ABACUS_ROUTES.teacher.practiceResults
                   : undefined
               }
-              omrScannerHref="/teacher/omr"
-            omrResultsHref="/teacher/omr-results"
-              omrLeaderboardHref="/teacher/omr-leaderboard"
+              omrScannerHref={omrEnabled ? "/teacher/omr" : undefined}
+              omrResultsHref={omrEnabled ? "/teacher/omr-results" : undefined}
+              omrLeaderboardHref={omrEnabled ? "/teacher/omr-leaderboard" : undefined}
             />
           </TabsContent>
         </Tabs>

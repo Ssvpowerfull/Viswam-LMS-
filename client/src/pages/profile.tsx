@@ -31,6 +31,7 @@ import {
   hasAbacusAccess,
   isLmsAbacusEmbed,
   isStandaloneAbacusPortal,
+  schoolHasOmrAccess,
   showStudentLmsAbacusFeatures,
 } from "@/lib/product-access";
 import { ABACUS_ROUTES } from "@/lib/abacus-routes";
@@ -454,8 +455,8 @@ export default function Profile() {
         roleLabel="Student"
         onLogout={signOut}
         myReportsHref={studentAbacusMyResultsHref(user)}
-        omrResultsHref="/student/omr-results"
-        omrLeaderboardHref="/student/omr-leaderboard"
+        omrResultsHref={schoolHasOmrAccess(user) ? "/student/omr-results" : undefined}
+        omrLeaderboardHref={schoolHasOmrAccess(user) ? "/student/omr-leaderboard" : undefined}
       />
     );
   }

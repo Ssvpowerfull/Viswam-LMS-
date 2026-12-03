@@ -25,6 +25,7 @@ import {
   addAdminIdToBody
 } from '../middleware/auth.js';
 import { noStoreJson } from '../middleware/noCache.js';
+import { requireSchoolOmrAccess } from '../middleware/omrSchoolAccess.js';
 import { listLicensedPathTopicFoldersHandler } from '../controllers/pathTopicFolderController.js';
 import {
   listAdminOmrAssessments,
@@ -490,6 +491,7 @@ router.get('/teacher-work-diary', async (req, res) => {
   }
 });
 
+router.use('/omr', requireSchoolOmrAccess);
 router.get('/omr/assessments', listAdminOmrAssessments);
 router.get('/omr/assessments/:id/results', noStoreJson, listAdminOmrResults);
 router.get('/omr/assessments/:id/leaderboard', getAdminOmrLeaderboard);

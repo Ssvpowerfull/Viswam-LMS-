@@ -19,6 +19,7 @@ import StudentRemark from '../models/StudentRemark.js';
 import TeacherWorkDiary from '../models/TeacherWorkDiary.js';
 import RiskAnalysisReport from '../models/RiskAnalysisReport.js';
 import { verifyToken } from '../middleware/auth.js';
+import { requireSchoolOmrAccess } from '../middleware/omrSchoolAccess.js';
 import { noStoreJson } from '../middleware/noCache.js';
 import { listLicensedPathTopicFoldersHandler } from '../controllers/pathTopicFolderController.js';
 import {
@@ -1796,7 +1797,10 @@ router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
       );
     }
 
-    if (useCatalogOrder) {
+    if (channel === 'ott') {
+      const { compareVideosByChapter } = await import('../utils/catalogOrder.js');
+      contents.sort(compareVideosByChapter);
+    } else if (useCatalogOrder) {
       const { compareContentCatalogOrder } = await import('../utils/catalogOrder.js');
       contents.sort(compareContentCatalogOrder);
     }
@@ -4500,6 +4504,7 @@ router.get('/content-preview', async (req, res) => {
   }
 });
 
+router.use('/omr', requireSchoolOmrAccess);
 router.get('/omr/results', listStudentOmrResults);
 router.get('/omr/assessments', listStudentOmrAssessments);
 router.get('/omr/assessments/:id/leaderboard', getStudentOmrLeaderboard);

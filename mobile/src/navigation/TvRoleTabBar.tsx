@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { TvFocusablePressable } from '@/src/components/tv/TvFocusablePressable';
+import { useNavigation } from 'expo-router';
 import type { BottomTabBarProps } from "expo-router/js-tabs";
+import { activateBottomTab, tabDescriptorNav } from '@/src/navigation/activate-tab';
 import { Colors } from '@/constants/Colors';
 
 const TV_FOCUS = '#34d399';
@@ -9,6 +11,7 @@ const TV_FOCUS = '#34d399';
 /** Matches CustomTabBar - hide Expo Router stack screens marked with href: null. */
 function isVisibleTab(options: BottomTabBarProps['descriptors'][string]['options']): boolean {
   if ((options as { href?: string | null }).href === null) return false;
+  if ((options as { hidden?: boolean }).hidden) return false;
   if (options.tabBarButton === null) return false;
   return Boolean(options.tabBarIcon);
 }
@@ -21,7 +24,8 @@ export function tvTabBarBottomInset(_bottomInset = 0): number {
 /**
  * Bottom tab bar for Android TV - shows a clear D-pad focus ring (not just the active route).
  */
-export function TvRoleTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+export function TvRoleTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
+  const navigation = useNavigation();
   const [focusIndex, setFocusIndex] = useState(state.index);
 
   const visibleRoutes = state.routes.filter((route) =>
@@ -50,13 +54,13 @@ export function TvRoleTabBar({ state, descriptors, navigation }: BottomTabBarPro
           const iconColor = isSelected || isTvFocused ? '#FFFFFF' : Colors.muted;
 
           const onPress = () => {
-            const event = navigation.emit({
-              type: 'tabPress',
-              target: route.key,
-              canPreventDefault: true,
+            activateBottomTab({
+              route,
+              isFocused: isSelected,
+              emitter,
+              navigateToTab,
+              navigation: tabDescriptorNav(descriptors, route.key) ?? navigation,
             });
-            if (event.defaultPrevented) return;
-            navigation.navigate(route.name, route.params);
           };
 
           return (

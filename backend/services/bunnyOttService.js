@@ -197,6 +197,7 @@ export function pickOttCastPlaybackUrl(payload) {
     if (lower.includes('/embed/')) continue;
     if (lower.includes('/content-download?')) continue;
     if (/\/api\/(student|teacher|admin)\//i.test(lower)) continue;
+    if (/\/play_(240|360|480|1080)p\.mp4/i.test(lower)) continue;
     if (
       lower.includes('.b-cdn.net') ||
       lower.includes('cdn.viswam.com') ||
@@ -217,12 +218,8 @@ function buildBunnyStreamMediaUrls(videoId, streamCdn, tokenQuery = '') {
     return { hlsUrl: '', mp4Urls: [] };
   }
   const hlsUrl = `https://${streamCdn}/${id}/playlist.m3u8${tokenQuery}`;
-  const mp4Urls = [
-    ...['720p', '480p', '360p'].map(
-      (quality) => `https://${streamCdn}/${id}/play_${quality}.mp4${tokenQuery}`,
-    ),
-    `https://${streamCdn}/${id}/original${tokenQuery}`,
-  ];
+  // The library keeps one MP4 fallback: 720p. Lower and higher play_* files are not published.
+  const mp4Urls = [`https://${streamCdn}/${id}/play_720p.mp4${tokenQuery}`];
   return { hlsUrl, mp4Urls };
 }
 

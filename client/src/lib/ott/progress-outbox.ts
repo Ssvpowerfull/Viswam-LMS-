@@ -7,6 +7,7 @@ export type QueuedWatch = {
     durationSeconds: number;
     watchTimeDelta?: number;
     playbackMode?: 'stream' | 'download';
+    clientPlatform?: 'mobile' | 'desktop' | 'web';
     title?: string;
     subjectId?: string;
     watchSessionId: string;

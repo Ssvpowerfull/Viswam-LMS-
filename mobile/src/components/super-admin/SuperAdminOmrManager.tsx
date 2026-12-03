@@ -33,9 +33,12 @@ import {
   saGetOmrSchoolLeaderboard,
   saGetOmrStorageStats,
   saGetOmrTestReport,
+  saReleaseAllOmrResults,
   saSetOmrRankRelease,
   saImportOmrAnswerKey,
   saListOmrAssessments,
+  saListOmrAssignmentSchools,
+  type OmrAssignmentSchool,
   saListOmrResults,
   saListOmrTestReports,
   saPurgeOmrSubmittedPhotos,
@@ -248,6 +251,10 @@ export function SuperAdminOmrManager() {
   const [reportSchool, setReportSchool] = useState<string>(ALL_SCHOOLS);
   const [reportDownloading, setReportDownloading] = useState(false);
   const [releasingRank, setReleasingRank] = useState<'' | 'state' | 'national'>('');
+  const [releasingAll, setReleasingAll] = useState(false);
+  const [assignmentSchools, setAssignmentSchools] = useState<OmrAssignmentSchool[]>([]);
+  const [assignmentSchoolsLoading, setAssignmentSchoolsLoading] = useState(false);
+  const [schoolSearch, setSchoolSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [purgingStorage, setPurgingStorage] = useState(false);
   const [omrStorage, setOmrStorage] = useState<OmrStorageStats | null>(null);
@@ -323,6 +330,52 @@ export function SuperAdminOmrManager() {
     if (hit) return hit.label;
     return isAcademicStreamCode(value) ? academicStreamLabel(value) : value;
   };
+
+  useEffect(() => {
+    if ((mode !== 'create' && mode !== 'detail') || !productCode) {
+      setAssignmentSchools([]);
+      return;
+    }
+    const tag = assignmentTag.trim();
+    const streamCode = !cbaProgramme && isAcademicStreamCode(tag) ? normalizeAcademicStream(tag) : '';
+    const subject = cbaProgramme
+      ? isAcademicStreamCode(tag) || !tag
+        ? 'English'
+        : tag
+      : tag;
+    let cancelled = false;
+    setAssignmentSchoolsLoading(true);
+    void saListOmrAssignmentSchools({
+      productCode,
+      productName: selectedProduct?.name,
+      classNumber: classNumber.trim(),
+      stream: streamCode,
+      subject,
+    })
+      .then((rows) => {
+        if (!cancelled) setAssignmentSchools(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setAssignmentSchools([]);
+      })
+      .finally(() => {
+        if (!cancelled) setAssignmentSchoolsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, productCode, assignmentTag, classNumber, cbaProgramme, selectedProduct?.name]);
+
+  const visibleAssignmentSchools = useMemo(() => {
+    const query = schoolSearch.trim().toLowerCase();
+    if (!query) return assignmentSchools;
+    return assignmentSchools.filter((school) =>
+      [school.schoolName, school.schoolCode, school.email, school.contactPerson]
+        .join(' ')
+        .toLowerCase()
+        .includes(query),
+    );
+  }, [assignmentSchools, schoolSearch]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -461,6 +514,7 @@ export function SuperAdminOmrManager() {
     setSelected(null);
     setEditDraft(null);
     setPendingPaper(null);
+    setSchoolSearch('');
   };
 
   const openCreate = () => {
@@ -498,6 +552,7 @@ export function SuperAdminOmrManager() {
       setKeyOptions([]);
       setSelectedKeyId('');
     }
+    setSchoolSearch('');
     setMode('detail');
   };
 
@@ -808,8 +863,44 @@ export function SuperAdminOmrManager() {
     }
   };
 
+  const applyReleasedFlags = () => {
+    const flags = { stateRankReleased: true, nationalRankReleased: true };
+    setReportGroups((groups) => groups.map((group) => ({ ...group, ...flags })));
+    setReportGroup((current) => (current ? { ...current, ...flags } : current));
+    setReport((current) => (current ? { ...current, ...flags } : current));
+  };
+
+  const releaseAllResults = () => {
+    if (releasingAll || releasingRank || reportGroups.length === 0) return;
+    const count = reportGroups.length;
+    Alert.alert(
+      'Release All Results',
+      `Release State and National ranks for all ${count} OMR test report${count === 1 ? '' : 's'}? Schools will see those ranks. School rank stays visible. You can still hold one report afterwards.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Release all',
+          onPress: () => {
+            void (async () => {
+              setReleasingAll(true);
+              try {
+                await saReleaseAllOmrResults();
+                applyReleasedFlags();
+                Alert.alert('All results released', 'Schools can now see State and National ranks for every OMR test report.');
+              } catch (e) {
+                Alert.alert('Error', e instanceof Error ? e.message : 'Could not release all results');
+              } finally {
+                setReleasingAll(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
+
   const releaseRank = (scope: 'state' | 'national', released: boolean) => {
-    if (!report?.key || releasingRank) return;
+    if (!report?.key || releasingRank || releasingAll) return;
     const label = scope === 'state' ? 'State' : 'National';
     const action = released ? 'Release' : 'Hold';
     Alert.alert(
@@ -1165,6 +1256,13 @@ export function SuperAdminOmrManager() {
               else setMode('list');
             }}
           />
+          <View style={{ height: 8 }} />
+          <SaButton
+            label={releasingAll ? 'Releasing…' : 'Release All Results'}
+            disabled={releasingAll || Boolean(releasingRank) || reportGroups.length === 0}
+            loading={releasingAll}
+            onPress={releaseAllResults}
+          />
           <View style={{ height: 12 }} />
           <Text style={styles.meta}>
             From your assignments only — {reportGroups.length} stream reports
@@ -1256,15 +1354,21 @@ export function SuperAdminOmrManager() {
             {report?.resultFormat === 'responses' ? null : (
               <>
             <SaButton
+              label={releasingAll ? 'Releasing…' : 'Release All Results'}
+              disabled={releasingAll || Boolean(releasingRank) || reportGroups.length === 0}
+              loading={releasingAll}
+              onPress={releaseAllResults}
+            />
+            <SaButton
               label={releasingRank === 'state' ? 'Saving…' : report?.stateRankReleased ? 'Hold State Rank' : 'Release State Rank'}
               variant={report?.stateRankReleased ? 'outline' : 'primary'}
-              disabled={Boolean(releasingRank) || !report}
+              disabled={Boolean(releasingRank) || releasingAll || !report}
               onPress={() => releaseRank('state', !report?.stateRankReleased)}
             />
             <SaButton
               label={releasingRank === 'national' ? 'Saving…' : report?.nationalRankReleased ? 'Hold National Rank' : 'Release National Rank'}
               variant={report?.nationalRankReleased ? 'outline' : 'primary'}
-              disabled={Boolean(releasingRank) || !report}
+              disabled={Boolean(releasingRank) || releasingAll || !report}
               onPress={() => releaseRank('national', !report?.nationalRankReleased)}
             />
               </>
@@ -1512,9 +1616,49 @@ export function SuperAdminOmrManager() {
           <Text style={styles.meta}>
             Schools licensed for {selectedProgramLabel}
             {assignmentTag ? ` with ${assignmentLabel(assignmentTag)}` : ''} automatically receive
-            this OMR exam when published. Teachers and school admins see it in OMR Assignments based
-            on their school's programs and subjects — no manual school selection.
+            this paper when it is published. Search to find a school.
           </Text>
+          {productCode ? (
+            <>
+              <SaField
+                label="Search schools"
+                value={schoolSearch}
+                onChangeText={setSchoolSearch}
+                placeholder="Name, code, or email"
+                autoCapitalize="none"
+              />
+              <Text style={styles.meta}>
+                {assignmentSchoolsLoading
+                  ? 'Finding schools…'
+                  : schoolSearch.trim()
+                    ? `${visibleAssignmentSchools.length} of ${assignmentSchools.length} schools`
+                    : `${assignmentSchools.length} school${assignmentSchools.length === 1 ? '' : 's'} will receive this paper`}
+              </Text>
+              {assignmentSchoolsLoading ? null : visibleAssignmentSchools.length === 0 ? (
+                <Text style={styles.meta}>
+                  {schoolSearch.trim()
+                    ? 'No schools match your search.'
+                    : 'No licensed schools match this program, class, and stream yet.'}
+                </Text>
+              ) : (
+                visibleAssignmentSchools.map((school) => (
+                  <View key={school.id} style={styles.row}>
+                    <Text style={styles.cardTitle}>
+                      {school.schoolCode ? `${school.schoolCode} — ` : ''}
+                      {school.schoolName}
+                    </Text>
+                    {school.email || school.contactPerson ? (
+                      <Text style={styles.meta}>
+                        {[school.contactPerson, school.email].filter(Boolean).join(' · ')}
+                      </Text>
+                    ) : null}
+                  </View>
+                ))
+              )}
+            </>
+          ) : (
+            <Text style={styles.meta}>Select a program to search schools for this paper.</Text>
+          )}
 
           <SectionTitle>Key Uploading</SectionTitle>
           <Text style={styles.meta}>

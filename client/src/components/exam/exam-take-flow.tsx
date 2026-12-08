@@ -7,9 +7,10 @@ import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
 import {
+  fetchExamDraft,
+  saveExamDraft,
   submitExamResult,
   type Exam,
-  type ExamQuestion,
   type SubmitExamResponse,
 } from '@/lib/exam-api';
 import {
@@ -46,6 +47,8 @@ export function ExamTakeFlow({ exam, onSubmitted }: Props) {
   const [remaining, setRemaining] = useState(durationSec);
   const [submitting, setSubmitting] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [clockReady, setClockReady] = useState(false);
   const startedAt = useRef(Date.now());
   const questionStartedAt = useRef(Date.now());
   const timings = useRef<Record<string, number>>({});
@@ -106,13 +109,48 @@ export function ExamTakeFlow({ exam, onSubmitted }: Props) {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const draft = await fetchExamDraft(exam._id);
+        if (cancelled || !draft) return;
+        if (draft.answers) setAnswers(draft.answers);
+        if (draft.startedAt) {
+          startedAt.current = new Date(draft.startedAt).getTime();
+          setRemaining(Math.max(0, Number(draft.remainingSeconds) || 0));
+        }
+      } catch {
+        // A missing saved copy starts a fresh countdown.
+      } finally {
+        if (!cancelled) setClockReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [exam._id]);
+
+  useEffect(() => {
+    if (!clockReady) return;
+    const timer = window.setTimeout(() => {
+      void saveExamDraft({
+        examId: exam._id,
+        answers,
+        questionTimings: timings.current,
+      }).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [answers, clockReady, exam._id]);
+
+  useEffect(() => {
+    if (!clockReady) return;
     if (remaining <= 0) {
       void doSubmit();
       return;
     }
     const t = window.setInterval(() => setRemaining((r) => r - 1), 1000);
     return () => clearInterval(t);
-  }, [remaining, doSubmit]);
+  }, [remaining, doSubmit, clockReady]);
 
   const setMcqAnswer = (qId: string, value: string) => {
     setAnswers((a) => ({ ...a, [qId]: value }));
@@ -161,7 +199,10 @@ export function ExamTakeFlow({ exam, onSubmitted }: Props) {
           <Clock className="h-4 w-4" />
           {formatTime(remaining)}
         </div>
-        <Button
+          <Button type="button" size="sm" variant="outline" onClick={() => setReviewing(true)} disabled={submitting}>
+            Review
+          </Button>
+          <Button
           type="button"
           size="sm"
           className="shrink-0 bg-emerald-600 hover:bg-emerald-700"
@@ -203,7 +244,13 @@ export function ExamTakeFlow({ exam, onSubmitted }: Props) {
                 </Button>
               </div>
 
-              <p className="text-base leading-relaxed text-slate-900 sm:text-lg">{current.questionText}</p>
+              {exam.paperUrl ? (
+                <a href={exam.paperUrl} target="_blank" rel="noreferrer" className="text-sm font-medium text-indigo-700 underline">
+                  Open the question paper
+                </a>
+              ) : null}
+
+              <p className="whitespace-pre-line text-base leading-relaxed text-slate-900 sm:text-lg">{current.questionText}</p>
 
               {current.questionImage ? (
                 <img src={current.questionImage} alt="Question" className="max-h-64 rounded-lg object-contain" />
@@ -216,6 +263,21 @@ export function ExamTakeFlow({ exam, onSubmitted }: Props) {
                   value={String(answers[qId] ?? '')}
                   onChange={(e) => setMcqAnswer(qId, e.target.value)}
                   className="max-w-xs text-lg"
+                />
+              ) : qType === 'fill_blank' ? (
+                <Input
+                  placeholder="Fill in the blank"
+                  value={String(answers[qId] ?? '')}
+                  onChange={(e) => setMcqAnswer(qId, e.target.value)}
+                  className="max-w-md text-lg"
+                />
+              ) : qType === 'descriptive' ? (
+                <textarea
+                  rows={6}
+                  placeholder="Write your answer"
+                  value={String(answers[qId] ?? '')}
+                  onChange={(e) => setMcqAnswer(qId, e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 p-3 text-base"
                 />
               ) : qType === 'multiple' ? (
                 <div className="space-y-2">
@@ -322,6 +384,46 @@ export function ExamTakeFlow({ exam, onSubmitted }: Props) {
           </Button>
         </aside>
       </div>
+
+      {reviewing && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
+          <Card className="max-h-[85vh] w-full max-w-lg overflow-y-auto">
+            <CardContent className="space-y-3 p-5">
+              <h3 className="font-bold">Review your answers</h3>
+              <p className="text-sm text-slate-600">
+                {answeredCount} of {total} answered. You can still change an answer before time runs out.
+              </p>
+              {questions.map((q, i) => {
+                const id = String(q._id);
+                const ans = answers[id];
+                const text = Array.isArray(ans) ? ans.join(', ') : String(ans ?? '');
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className="block w-full rounded-xl border p-3 text-left"
+                    onClick={() => {
+                      goTo(i);
+                      setReviewing(false);
+                    }}
+                  >
+                    <div className="text-xs font-semibold text-slate-500">Question {i + 1}</div>
+                    <div className="text-sm text-slate-800">{text.trim() ? text : 'Not answered'}</div>
+                  </button>
+                );
+              })}
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" className="flex-1" onClick={() => setReviewing(false)}>
+                  Back to paper
+                </Button>
+                <Button type="button" className="flex-1" onClick={() => { setReviewing(false); setConfirmSubmit(true); }}>
+                  Submit
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {confirmSubmit && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">

@@ -3,6 +3,9 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
+  Image,
+  Linking,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,8 +22,10 @@ import {
   examWindowStatus,
   fetchExamAdvancedAnalytics,
   fetchExamRanking,
+  fetchExamDraft,
   fetchExamReview,
   fetchStudentExam,
+  saveExamDraft,
   fetchStudentExamsBootstrap,
   getCachedStudentExamsBootstrap,
   submitExamResult,
@@ -31,6 +36,7 @@ import {
   type ExamRanking,
 } from '@/src/lib/exam-api';
 import { radius, spacing } from '@/src/theme';
+import { setExamTaking } from '@/src/lib/exam-taking';
 import { useAppAppearance } from '@/src/theme/useAppAppearance';
 
 type Tab = 'available' | 'upcoming' | 'attempted' | 'rankings';
@@ -60,6 +66,7 @@ export function StudentExamsNative() {
   const { colors: c } = useAppAppearance();
   const cached = getCachedStudentExamsBootstrap();
   const [tab, setTab] = useState<Tab>('available');
+  const [programme, setProgramme] = useState('all');
   const [phase, setPhase] = useState<Phase>('list');
   const [loading, setLoading] = useState(!cached);
   const [exams, setExams] = useState<Exam[]>(() => cached?.exams ?? []);
@@ -97,6 +104,11 @@ export function StudentExamsNative() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    setExamTaking(phase === 'take');
+    return () => setExamTaking(false);
+  }, [phase]);
+
   const attemptsByExam = useMemo(() => {
     const m = new Map<string, number>();
     results.forEach((r) => {
@@ -106,16 +118,28 @@ export function StudentExamsNative() {
     return m;
   }, [results]);
 
+  const programmes = useMemo(() => {
+    const codes = new Set<string>();
+    exams.forEach((exam) => {
+      if (exam.productCode) codes.add(exam.productCode);
+    });
+    return [...codes];
+  }, [exams]);
+
   const available = useMemo(
     () =>
       exams.filter((e) => {
+        if (programme !== 'all' && e.productCode !== programme) return false;
         if (examWindowStatus(e) !== 'available') return false;
         return (attemptsByExam.get(e._id) || 0) < (e.maxAttempts || 1);
       }),
-    [exams, attemptsByExam],
+    [exams, attemptsByExam, programme],
   );
 
-  const upcoming = useMemo(() => exams.filter((e) => examWindowStatus(e) === 'upcoming'), [exams]);
+  const upcoming = useMemo(
+    () => exams.filter((e) => (programme === 'all' || e.productCode === programme) && examWindowStatus(e) === 'upcoming'),
+    [exams, programme],
+  );
 
   const startExam = async (exam: Exam) => {
     try {
@@ -245,6 +269,22 @@ export function StudentExamsNative() {
             ))}
           </View>
         </View>
+
+        {programmes.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.programmeRow}>
+            {['all', ...programmes].map((code) => (
+              <Pressable
+                key={code}
+                onPress={() => setProgramme(code)}
+                style={[styles.programmeChip, programme === code && styles.programmeChipOn]}
+              >
+                <Text style={[styles.programmeChipText, programme === code && styles.programmeChipTextOn]}>
+                  {code === 'all' ? 'All programmes' : code}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
 
         {loading ? (
           <LoadingView label="Loading exams…" />
@@ -508,6 +548,8 @@ function ExamTakeNative({
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
   const [remaining, setRemaining] = useState(durationSec);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [clockReady, setClockReady] = useState(false);
   const startedAt = useRef(Date.now());
   const submittedRef = useRef(false);
 
@@ -535,6 +577,32 @@ function ExamTakeNative({
   };
 
   useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const draft = await fetchExamDraft(exam._id).catch(() => null);
+      if (cancelled) return;
+      if (draft?.answers) setAnswers(draft.answers);
+      if (draft?.startedAt) {
+        startedAt.current = new Date(draft.startedAt).getTime();
+        setRemaining(Math.max(0, Number(draft.remainingSeconds) || 0));
+      }
+      setClockReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [exam._id]);
+
+  useEffect(() => {
+    if (!clockReady) return;
+    const timer = setTimeout(() => {
+      void saveExamDraft({ examId: exam._id, answers }).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [answers, clockReady, exam._id]);
+
+  useEffect(() => {
+    if (!clockReady) return;
     if (remaining <= 0) {
       void doSubmit();
       return;
@@ -542,7 +610,7 @@ function ExamTakeNative({
     const t = setInterval(() => setRemaining((r) => r - 1), 1000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remaining]);
+  }, [remaining, clockReady]);
 
   const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
   const ss = String(remaining % 60).padStart(2, '0');
@@ -553,14 +621,8 @@ function ExamTakeNative({
   }).length;
 
   const promptSubmit = () => {
-    Alert.alert(
-      'Submit exam?',
-      `You answered ${answeredCount} of ${questions.length} questions. Unanswered questions will be marked as not attempted.`,
-      [
-        { text: 'Continue', style: 'cancel' },
-        { text: 'Submit', style: 'default', onPress: () => void doSubmit() },
-      ],
-    );
+    if (submitting || submittedRef.current) return;
+    setConfirmOpen(true);
   };
 
   return (
@@ -585,9 +647,17 @@ function ExamTakeNative({
           )}
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={styles.pad}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.pad}>
+        {exam.paperUrl ? (
+          <Pressable onPress={() => void Linking.openURL(exam.paperUrl || '')}>
+            <Text style={{ color: c.primary, fontWeight: '700', marginBottom: 8 }}>Open the question paper</Text>
+          </Pressable>
+        ) : null}
         <Text style={[styles.qText, { color: c.text }]}>{current?.questionText}</Text>
-        {current?.questionType === 'integer' ? (
+        {current?.questionImage ? (
+          <Image source={{ uri: current.questionImage }} style={{ width: '100%', height: 180, marginBottom: 12 }} resizeMode="contain" />
+        ) : null}
+        {current?.questionType === 'integer' || current?.questionType === 'fill_blank' || current?.questionType === 'descriptive' ? (
           <TextInput
             style={[
               styles.input,
@@ -597,8 +667,9 @@ function ExamTakeNative({
                 color: c.text,
               },
             ]}
-            keyboardType="numeric"
-            placeholder="Your answer"
+            keyboardType={current?.questionType === 'integer' ? 'numeric' : 'default'}
+            multiline={current?.questionType === 'descriptive'}
+            placeholder={current?.questionType === 'fill_blank' ? 'Fill in the blank' : current?.questionType === 'descriptive' ? 'Write your answer' : 'Your answer'}
             placeholderTextColor={c.textMuted}
             value={String(answers[qId] ?? '')}
             onChangeText={(t) => setAnswers((a) => ({ ...a, [qId]: t }))}
@@ -641,32 +712,56 @@ function ExamTakeNative({
           })
         )}
       </ScrollView>
-      <View style={[styles.takeFooter, { borderTopColor: c.border }]}>
+      <View style={[styles.takeFooter, { borderTopColor: c.border, backgroundColor: c.surface }]}>
         <Pressable
-          style={[styles.outlineBtn, { borderColor: c.border }]}
+          style={[styles.outlineBtn, { borderColor: c.border, marginTop: 0 }, index === 0 && styles.btnDisabled]}
           disabled={index === 0}
           onPress={() => setIndex((i) => Math.max(0, i - 1))}
         >
-          <Text style={[styles.outlineBtnText, { color: c.primary }]}>Previous</Text>
+          <Text style={[styles.outlineBtnText, { color: index === 0 ? c.textMuted : c.primary }]}>Previous</Text>
         </Pressable>
         {index < questions.length - 1 ? (
-          <Pressable style={[styles.primaryBtn, { backgroundColor: c.primary }]} onPress={() => setIndex((i) => i + 1)}>
+          <Pressable
+            style={[styles.primaryBtn, { backgroundColor: c.primary, marginTop: 0 }]}
+            onPress={() => setIndex((i) => Math.min(questions.length - 1, i + 1))}
+          >
             <Text style={styles.primaryBtnText}>Next</Text>
           </Pressable>
         ) : (
           <Pressable
-            style={[styles.primaryBtn, { backgroundColor: c.primary }]}
+            style={[styles.primaryBtn, { backgroundColor: '#059669', marginTop: 0 }]}
             disabled={submitting}
             onPress={promptSubmit}
           >
-            {submitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.primaryBtnText}>Submit exam</Text>
-            )}
+            <Text style={styles.primaryBtnText}>Submit</Text>
           </Pressable>
         )}
       </View>
+      <Modal visible={confirmOpen} transparent animationType="fade" onRequestClose={() => setConfirmOpen(false)}>
+        <View style={styles.confirmBackdrop}>
+          <View style={[styles.confirmCard, { backgroundColor: c.surface }]}>
+            <Text style={[styles.confirmTitle, { color: c.text }]}>Submit exam?</Text>
+            <Text style={[styles.confirmBody, { color: c.textSecondary }]}>
+              You answered {answeredCount} of {questions.length} questions. Unanswered questions will be marked as not attempted. You can go back and change any answer before you confirm.
+            </Text>
+            <View style={styles.confirmActions}>
+              <Pressable style={[styles.outlineBtn, { borderColor: c.border, marginTop: 0 }]} onPress={() => setConfirmOpen(false)}>
+                <Text style={[styles.outlineBtnText, { color: c.primary }]}>Continue</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.primaryBtn, { backgroundColor: '#059669', marginTop: 0 }]}
+                disabled={submitting}
+                onPress={() => {
+                  setConfirmOpen(false);
+                  void doSubmit();
+                }}
+              >
+                {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>Submit</Text>}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -697,6 +792,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.18)',
   },
+  programmeRow: { paddingHorizontal: spacing['4'], gap: 8, paddingBottom: spacing['2'] },
+  programmeChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#c7d2fe',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: '#fff',
+  },
+  programmeChipOn: { backgroundColor: '#4f46e5', borderColor: '#4f46e5' },
+  programmeChipText: { fontSize: 12, fontWeight: '700', color: '#4338ca' },
+  programmeChipTextOn: { color: '#fff' },
   tabPanel: {
     paddingHorizontal: spacing['4'],
     paddingBottom: spacing['3'],
@@ -917,4 +1024,21 @@ const styles = StyleSheet.create({
     padding: spacing['4'],
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  confirmBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  confirmCard: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: radius.xl,
+    padding: 20,
+    gap: 12,
+  },
+  confirmTitle: { fontSize: 18, fontWeight: '800' },
+  confirmBody: { fontSize: 14, lineHeight: 20 },
+  confirmActions: { flexDirection: 'row', gap: 12 },
 });

@@ -29,15 +29,18 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ExamPerformanceReports } from '@/components/super-admin/exam-performance-reports';
 import { useToast } from '@/hooks/use-toast';
-import { CLASS_FILTER_OPTIONS, getExamClassStrings } from '@/lib/exam-classes';
+import { getExamClassStrings } from '@/lib/exam-classes';
 import { normalizeQuestionOptions } from '@/lib/exam-question-display';
 import {
   EXAM_SUBJECTS,
   EXAM_TYPES,
+  examSubjectKey,
   addExamQuestion,
   bulkUploadExamQuestions,
   convertPdfToQuestions,
+  uploadExamPaper,
   createExam,
   deleteExam,
   deleteExamQuestion,
@@ -76,13 +79,34 @@ import {
 import { cn } from '@/lib/utils';
 import { isDesktopApp } from '@/lib/is-desktop-app';
 import { downloadExamQuestionsCsvTemplate } from '@/lib/exam-questions-csv';
+import {
+  fetchProducts,
+  getProductClassNumbers,
+  getSubjectsForClass,
+  productStructureSlotLabel,
+  type Product,
+} from '@/lib/products';
+
+function subjectChoices(product: Product | null, classes: string[]) {
+  const labels = new Map<string, string>();
+  if (!product) return [] as { key: string; label: string }[];
+  const slots = classes.length ? classes : getProductClassNumbers(product);
+  for (const cls of slots) {
+    for (const name of getSubjectsForClass(product, cls)) {
+      const key = examSubjectKey(name);
+      if (key && !labels.has(key)) labels.set(key, name);
+    }
+  }
+  return [...labels.entries()].map(([key, label]) => ({ key, label }));
+}
 
 const emptyForm = (): CreateExamInput => ({
   title: '',
   description: '',
   examType: 'weekend',
-  assignedClasses: ['10'],
-  subjects: ['maths'],
+  productCode: '',
+  assignedClasses: [],
+  subjects: [],
   maxAttempts: 1,
   duration: 60,
   totalQuestions: 0,
@@ -116,6 +140,7 @@ export default function ExamManagement() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [questions, setQuestions] = useState<ExamQuestion[]>([]);
   const [questionsLoading, setQuestionsLoading] = useState(false);
+  const [products, setProducts] = useState<Product[]>([]);
   const [schools, setSchools] = useState<SchoolAdminOption[]>([]);
   const [schoolSearch, setSchoolSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
@@ -134,9 +159,11 @@ export default function ExamManagement() {
     correctIndex: 0,
     correctIndices: [] as number[],
     integerAnswer: '',
+    blankAnswer: '',
   });
   const csvRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
+  const paperRef = useRef<HTMLInputElement>(null);
   const [csvImportSubjects, setCsvImportSubjects] = useState<ExamSubject[]>([]);
 
   const selectedExam = useMemo(
@@ -203,6 +230,9 @@ export default function ExamManagement() {
     void fetchSchoolAdmins()
       .then(setSchools)
       .catch(() => {});
+    void fetchProducts()
+      .then((list) => setProducts(list.filter((p) => p.isActive !== false)))
+      .catch(() => {});
   }, [loadExams]);
 
   useEffect(() => {
@@ -224,6 +254,7 @@ export default function ExamManagement() {
         title: full.title,
         description: full.description || '',
         examType: full.examType,
+        productCode: full.productCode || '',
         assignedClasses: getExamClassStrings(full),
         subjects: (full.subjects?.length ? full.subjects : [full.subject || 'maths']) as ExamSubject[],
         maxAttempts: full.maxAttempts,
@@ -249,6 +280,14 @@ export default function ExamManagement() {
   const saveExam = async () => {
     if (!form.title.trim()) {
       toast({ title: 'Title is required', variant: 'destructive' });
+      return;
+    }
+    if (!form.productCode) {
+      toast({ title: 'Select a product', variant: 'destructive' });
+      return;
+    }
+    if (!form.assignedClasses.length || !form.subjects.length) {
+      toast({ title: 'Select a class and a subject', variant: 'destructive' });
       return;
     }
     setSaving(true);
@@ -286,12 +325,36 @@ export default function ExamManagement() {
     }
   };
 
+  const selectedProduct = products.find((p) => p.code === form.productCode) || null;
+  const classOptions = getProductClassNumbers(selectedProduct);
+  const subjectOptions = subjectChoices(selectedProduct, form.assignedClasses);
+
+  const chooseProduct = (code: string) => {
+    const product = products.find((p) => p.code === code) || null;
+    const classes = getProductClassNumbers(product);
+    const first = classes[0] ? [classes[0]] : [];
+    const subjects = subjectChoices(product, first);
+    setForm((f) => ({
+      ...f,
+      productCode: code,
+      assignedClasses: first,
+      subjects: subjects[0] ? [subjects[0].key] : [],
+    }));
+  };
+
   const toggleClass = (cls: string) => {
     setForm((f) => {
       const set = new Set(f.assignedClasses);
       if (set.has(cls)) set.delete(cls);
       else set.add(cls);
-      return { ...f, assignedClasses: [...set] };
+      const assignedClasses = [...set];
+      const allowed = new Set(subjectChoices(selectedProduct, assignedClasses).map((s) => s.key));
+      const subjects = f.subjects.filter((s) => allowed.has(s));
+      return {
+        ...f,
+        assignedClasses,
+        subjects: subjects.length ? subjects : subjectChoices(selectedProduct, assignedClasses).slice(0, 1).map((s) => s.key),
+      };
     });
   };
 
@@ -300,21 +363,24 @@ export default function ExamManagement() {
       const set = new Set(f.subjects);
       if (set.has(sub)) set.delete(sub);
       else set.add(sub);
-      const next = [...set] as ExamSubject[];
-      return { ...f, subjects: next.length ? next : ['maths'] };
+      const next = [...set];
+      return { ...f, subjects: next.length ? next : [sub] };
     });
   };
 
   const saveQuestion = async () => {
     if (!selectedId) return;
+    const written = qForm.questionType === 'fill_blank' || qForm.questionType === 'descriptive' || qForm.questionType === 'integer';
     const opts = qForm.options.filter((o) => o.trim());
-    if (qForm.questionType !== 'integer' && opts.length < 2) {
+    if (!written && opts.length < 2) {
       toast({ title: 'At least 2 options required', variant: 'destructive' });
       return;
     }
     let correctAnswer: string | string[] = '';
-    if (qForm.questionType === 'integer') {
-      correctAnswer = qForm.integerAnswer.trim();
+    if (qForm.questionType === 'integer' || qForm.questionType === 'fill_blank') {
+      correctAnswer = (qForm.questionType === 'fill_blank' ? qForm.blankAnswer : qForm.integerAnswer).trim();
+    } else if (qForm.questionType === 'descriptive') {
+      correctAnswer = '';
     } else if (qForm.questionType === 'multiple') {
       correctAnswer = qForm.correctIndices.map((i) => opts[i]).filter(Boolean);
     } else {
@@ -393,6 +459,17 @@ export default function ExamManagement() {
     });
   };
 
+  const handlePaperUpload = async (file: File) => {
+    if (!selectedId) return;
+    try {
+      await uploadExamPaper(selectedId, file);
+      toast({ title: 'Question paper uploaded', description: 'Students can open it during the exam.' });
+      await loadExams();
+    } catch (e) {
+      toast({ title: 'Paper upload failed', description: String(e), variant: 'destructive' });
+    }
+  };
+
   const handlePdfUpload = async (file: File) => {
     if (!selectedId) return;
     try {
@@ -408,11 +485,12 @@ export default function ExamManagement() {
 
   return (
     <SuperAdminInnerPage>
+      <ExamPerformanceReports />
       <div className={cn('mb-4 flex flex-col gap-3 sm:flex-row sm:items-center', desktopApp ? 'sm:justify-end' : 'sm:justify-between')}>
         {!desktopApp ? (
           <div>
             <h2 className="text-lg font-bold text-slate-900">Exam management</h2>
-            <p className="text-sm text-slate-500">Create platform exams, add questions, assign by school and class.</p>
+            <p className="text-sm text-slate-500">Create an exam for a product, class, and subject. Only students with that product can take it.</p>
           </div>
         ) : null}
         <div className="flex flex-wrap gap-2">
@@ -475,7 +553,8 @@ export default function ExamManagement() {
                           <Badge variant="secondary">{examTypeLabel(exam.examType)}</Badge>
                         </TableCell>
                         <TableCell className="hidden md:table-cell text-xs text-slate-600">
-                          {getExamClassStrings(exam).join(', ')}
+                          <div>{exam.productCode || 'No product'}</div>
+                          <div>{getExamClassStrings(exam).join(', ')}</div>
                         </TableCell>
                         <TableCell className="text-right">
                           <Button
@@ -600,7 +679,17 @@ export default function ExamManagement() {
                     onClick={() => pdfRef.current?.click()}
                   >
                     <FileText className="mr-1 h-4 w-4" />
-                    PDF (AI)
+                    PDF questions
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className={SA_BTN_OUTLINE}
+                    onClick={() => paperRef.current?.click()}
+                  >
+                    <FileText className="mr-1 h-4 w-4" />
+                    Question paper
                   </Button>
                   <input
                     ref={csvRef}
@@ -621,6 +710,17 @@ export default function ExamManagement() {
                     onChange={(e) => {
                       const f = e.target.files?.[0];
                       if (f) void handlePdfUpload(f);
+                      e.target.value = '';
+                    }}
+                  />
+                  <input
+                    ref={paperRef}
+                    type="file"
+                    accept=".pdf,image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handlePaperUpload(f);
                       e.target.value = '';
                     }}
                   />
@@ -752,26 +852,51 @@ export default function ExamManagement() {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Classes</Label>
-              <div className="flex flex-wrap gap-2">
-                {CLASS_FILTER_OPTIONS.map((c) => (
-                  <label key={c} className="flex items-center gap-1.5 text-sm">
-                    <Checkbox checked={form.assignedClasses.includes(c)} onCheckedChange={() => toggleClass(c)} />
-                    Class {c}
-                  </label>
-                ))}
-              </div>
+              <Label>Product</Label>
+              <Select value={form.productCode || undefined} onValueChange={chooseProduct}>
+                <SelectTrigger><SelectValue placeholder="Select a product" /></SelectTrigger>
+                <SelectContent>
+                  {products.map((product) => (
+                    <SelectItem key={product.code} value={product.code}>
+                      {product.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>{selectedProduct && productStructureSlotLabel(selectedProduct, '1').startsWith('Level') ? 'Levels' : 'Classes'}</Label>
+              {!form.productCode ? (
+                <p className="text-sm text-slate-500">Select a product to see its classes.</p>
+              ) : classOptions.length === 0 ? (
+                <p className="text-sm text-slate-500">This product has no classes or levels yet.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {classOptions.map((c) => (
+                    <label key={c} className="flex items-center gap-1.5 text-sm">
+                      <Checkbox checked={form.assignedClasses.includes(c)} onCheckedChange={() => toggleClass(c)} />
+                      {productStructureSlotLabel(selectedProduct, c)}
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="space-y-2">
               <Label>Subjects</Label>
-              <div className="flex flex-wrap gap-2">
-                {EXAM_SUBJECTS.map((s) => (
-                  <label key={s.value} className="flex items-center gap-1.5 text-sm">
-                    <Checkbox checked={form.subjects.includes(s.value)} onCheckedChange={() => toggleSubject(s.value)} />
-                    {s.label}
-                  </label>
-                ))}
-              </div>
+              {!form.productCode ? (
+                <p className="text-sm text-slate-500">Select a product and class to see its subjects.</p>
+              ) : subjectOptions.length === 0 ? (
+                <p className="text-sm text-slate-500">This class has no subjects yet.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {subjectOptions.map((s) => (
+                    <label key={s.key} className="flex items-center gap-1.5 text-sm">
+                      <Checkbox checked={form.subjects.includes(s.key)} onCheckedChange={() => toggleSubject(s.key)} />
+                      {s.label}
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
@@ -791,11 +916,12 @@ export default function ExamManagement() {
                 <Input type="number" min={0} value={form.totalMarks} onChange={(e) => setForm({ ...form, totalMarks: Number(e.target.value) })} />
               </div>
               <div className="space-y-2">
-                <Label>Start</Label>
+                <Label>Start date and time</Label>
                 <Input type="datetime-local" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
+                <p className="text-xs text-slate-500">Students are notified one day before this time, and again when the exam starts.</p>
               </div>
               <div className="space-y-2">
-                <Label>End</Label>
+                <Label>End date and time</Label>
                 <Input type="datetime-local" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
               </div>
             </div>
@@ -897,7 +1023,9 @@ export default function ExamManagement() {
                     <SelectContent>
                       <SelectItem value="mcq">MCQ</SelectItem>
                       <SelectItem value="multiple">Multiple select</SelectItem>
-                      <SelectItem value="integer">Integer</SelectItem>
+                      <SelectItem value="integer">Numerical</SelectItem>
+                      <SelectItem value="fill_blank">Fill in the blanks</SelectItem>
+                      <SelectItem value="descriptive">Descriptive</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -906,21 +1034,27 @@ export default function ExamManagement() {
                   <Select value={qForm.subject} onValueChange={(v) => setQForm({ ...qForm, subject: v as ExamSubject })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {EXAM_SUBJECTS.map((s) => (
-                        <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+                      {examSubjectList.map((sub) => (
+                        <SelectItem key={sub} value={sub}>
+                          {EXAM_SUBJECTS.find((s) => s.value === sub)?.label ?? sub}
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
-              {qForm.questionType === 'integer' ? (
+              {qForm.questionType === 'integer' || qForm.questionType === 'fill_blank' ? (
                 <div className="space-y-2">
-                  <Label>Correct integer answer</Label>
+                  <Label>{qForm.questionType === 'fill_blank' ? 'Correct answer' : 'Correct numerical answer'}</Label>
                   <Input
-                    value={qForm.integerAnswer}
-                    onChange={(e) => setQForm({ ...qForm, integerAnswer: e.target.value })}
+                    value={qForm.questionType === 'fill_blank' ? qForm.blankAnswer : qForm.integerAnswer}
+                    onChange={(e) => setQForm(qForm.questionType === 'fill_blank'
+                      ? { ...qForm, blankAnswer: e.target.value }
+                      : { ...qForm, integerAnswer: e.target.value })}
                   />
                 </div>
+              ) : qForm.questionType === 'descriptive' ? (
+                <p className="text-sm text-slate-500">Descriptive answers are marked by an admin after the exam.</p>
               ) : (
                 <div className="space-y-2">
                   <Label>Options</Label>

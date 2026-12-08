@@ -153,6 +153,12 @@ import {
   normalizeExamClassFields
 } from '../controllers/superAdminExamController.js';
 import {
+  getExamPerformanceReport,
+  gradeDescriptiveResult,
+  listPendingExamEvaluations,
+  uploadExamPaper,
+} from '../controllers/examModuleController.js';
+import {
   createOmrAssessment,
   listOmrAssessments,
   listOmrAssignmentSchools,
@@ -421,6 +427,29 @@ const csvUpload = multer({
       cb(new Error('Only CSV, XLSX, or XLS files are allowed'), false);
     }
   }
+});
+
+const examPaperStorage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    const uploadDir = path.join(__dirname, '../uploads/exam-papers');
+    if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+    cb(null, uploadDir);
+  },
+  filename: function (req, file, cb) {
+    const ext = path.extname(file.originalname || '').toLowerCase() || '.pdf';
+    cb(null, `paper-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
+  },
+});
+
+const examPaperUpload = multer({
+  storage: examPaperStorage,
+  limits: { fileSize: 25 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const mime = String(file.mimetype || '').toLowerCase();
+    const name = String(file.originalname || '').toLowerCase();
+    if (mime.startsWith('image/') || mime.includes('pdf') || name.endsWith('.pdf')) cb(null, true);
+    else cb(new Error('Upload a PDF or image of the question paper'), false);
+  },
 });
 
 const pdfUpload = multer({
@@ -1623,8 +1652,12 @@ router.delete('/iq-rank-activities/:id', async (req, res) => {
 // Exam Management (Super Admin only)
 // Note: Order matters - specific routes before parameterized ones
 router.post('/exams/bulk-upload', csvUpload.single('file'), bulkUploadExams);
+router.get('/exams/reports', getExamPerformanceReport);
+router.get('/exams/pending-evaluation', listPendingExamEvaluations);
+router.post('/exams/results/:resultId/grade', gradeDescriptiveResult);
 router.post('/exams', createExam);
 router.get('/exams', getAllExams);
+router.post('/exams/:examId/paper', examPaperUpload.single('file'), uploadExamPaper);
 router.get('/boards/:boardCode/exams', getExamsByBoard);
 router.get('/exams/:examId', async (req, res) => {
   try {

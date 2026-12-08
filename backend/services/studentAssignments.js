@@ -37,6 +37,13 @@ export function intersectStudentAssignments(rows, schoolAssignments) {
   });
 }
 
+/** True when the student is licensed for this catalog product. An empty exam product is legacy and stays open. */
+export function studentHasProductAccess(assignments, productCode) {
+  const want = normalizeProductCode(productCode);
+  if (!want) return true;
+  return (assignments || []).some((row) => productCodesMatchCatalog(row.productCode, want));
+}
+
 export async function getStudentProductAssignments(student, classDoc) {
   const adminId = student?.assignedAdmin?._id || student?.assignedAdmin;
   if (!adminId) return [];

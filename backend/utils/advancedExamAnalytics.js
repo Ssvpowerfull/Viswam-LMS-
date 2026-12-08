@@ -187,7 +187,8 @@ export const buildPerQuestionAttemptAnalytics = ({
     const questionId = String(question?._id || `q-${index}`);
     const userAnswer = safeAnswers[questionId];
     const hasAnswer = !(userAnswer === undefined || userAnswer === null || userAnswer === '');
-    const correct = hasAnswer ? Boolean(isAnswerCorrect(question, userAnswer)) : false;
+    const descriptive = String(question?.questionType || '') === 'descriptive';
+    const correct = hasAnswer && !descriptive ? Boolean(isAnswerCorrect(question, userAnswer)) : false;
     const difficulty = normalizeDifficulty(question?.difficulty, question?.marks);
     const timeTaken = Math.max(
       0,
@@ -199,7 +200,11 @@ export const buildPerQuestionAttemptAnalytics = ({
       )
     );
     const timeBucket = classifyTimeBucket(timeTaken, difficulty);
-    const status = hasAnswer ? (correct ? 'correct' : 'wrong') : 'not_answered';
+    const status = descriptive
+      ? (hasAnswer ? 'pending' : 'not_answered')
+      : hasAnswer
+        ? (correct ? 'correct' : 'wrong')
+        : 'not_answered';
 
     return {
       questionId,

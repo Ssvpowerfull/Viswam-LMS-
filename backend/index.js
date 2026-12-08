@@ -295,6 +295,21 @@ mongoose.connect(MONGO_URI, {
   } catch (omrPhotoErr) {
     console.warn('⚠️ OMR photo sweeper not started:', omrPhotoErr?.message || omrPhotoErr);
   }
+  try {
+    const { sendDueExamReminders } = await import('./services/examReminderService.js');
+    const runExamReminders = async () => {
+      try {
+        await sendDueExamReminders();
+      } catch (reminderErr) {
+        console.warn('⚠️ Exam reminders:', reminderErr?.message || reminderErr);
+      }
+    };
+    await runExamReminders();
+    setInterval(runExamReminders, 60_000).unref?.();
+    console.log('✅ Exam reminder sweeper started');
+  } catch (examReminderErr) {
+    console.warn('⚠️ Exam reminder sweeper not started:', examReminderErr?.message || examReminderErr);
+  }
 })
 .catch(async (err) => {
   console.error('❌ MongoDB connection error:', err?.message || err);

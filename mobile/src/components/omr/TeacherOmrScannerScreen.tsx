@@ -1960,7 +1960,7 @@ export function TeacherOmrScannerScreen() {
 
                         {programMismatch || testNameMismatch ? (
                           <View style={styles.instructionsBox}>
-                            <Text style={[styles.instructionsText, { color: colors.danger }]}>
+                            <Text style={[styles.instructionsText, { color: isDark ? '#FFFFFF' : colors.text }]}>
                               {programMismatch
                                 ? `Scanned Program "${detectedProgramHeader}" doesn't match the selected paper${
                                     selectedAssessment?.program ? ` (${selectedAssessment.program})` : ''

@@ -69,6 +69,7 @@ export default function StudentExamsPage() {
   const userClass = user?.classNumber || user?.assignedClass;
 
   const [tab, setTab] = useState('available');
+  const [programme, setProgramme] = useState('all');
   const [exams, setExams] = useState<Exam[]>([]);
   const [results, setResults] = useState<ExamResult[]>([]);
   const [rankings, setRankings] = useState<ExamRanking[]>([]);
@@ -116,18 +117,32 @@ export default function StudentExamsPage() {
     return map;
   }, [results]);
 
+  const programmes = useMemo(() => {
+    const codes = new Set<string>();
+    exams.forEach((exam) => {
+      if (exam.productCode) codes.add(exam.productCode);
+    });
+    return [...codes];
+  }, [exams]);
+
+  const inProgramme = (exam: Exam) => programme === 'all' || exam.productCode === programme;
+
   const availableExams = useMemo(
     () =>
       exams.filter((e) => {
+        if (!inProgramme(e)) return false;
         const st = examStatus(e);
         if (st !== 'available') return false;
         const attempts = attemptsByExam.get(e._id) || 0;
         return attempts < (e.maxAttempts || 1);
       }),
-    [exams, attemptsByExam],
+    [exams, attemptsByExam, programme],
   );
 
-  const upcomingExams = useMemo(() => exams.filter((e) => examStatus(e) === 'upcoming'), [exams]);
+  const upcomingExams = useMemo(
+    () => exams.filter((e) => inProgramme(e) && examStatus(e) === 'upcoming'),
+    [exams, programme],
+  );
 
   const startExam = async (exam: Exam) => {
     try {
@@ -252,6 +267,19 @@ export default function StudentExamsPage() {
           </div>
         </div>
 
+        {programmes.length > 0 ? (
+          <div className="mb-4 flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant={programme === 'all' ? 'default' : 'outline'} onClick={() => setProgramme('all')}>
+              All programmes
+            </Button>
+            {programmes.map((code) => (
+              <Button key={code} type="button" size="sm" variant={programme === code ? 'default' : 'outline'} onClick={() => setProgramme(code)}>
+                {code}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+
         {loading ? (
           <div className="flex justify-center py-20">
             <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
@@ -308,6 +336,7 @@ export default function StudentExamsPage() {
                           </span>
                           <span>·</span>
                           <span>Attempt {r.attemptNumber ?? 1}</span>
+                          {r.evaluationStatus === 'pending_manual' ? <span>· Descriptive answers are being marked</span> : null}
                         </div>
                       </div>
                       <Button
@@ -391,6 +420,7 @@ function ExamCard({
     <Card className="overflow-hidden border-slate-200/80 shadow-sm transition-shadow hover:shadow-md">
       <CardContent className="p-4 sm:p-5">
         <div className="mb-2 flex flex-wrap items-center gap-2">
+          {exam.productCode ? <Badge>{exam.productCode}</Badge> : null}
           <Badge className={examTypeBadge(exam.examType)}>{exam.examType}</Badge>
           {labels.map((l) => (
             <Badge key={l} variant="outline">

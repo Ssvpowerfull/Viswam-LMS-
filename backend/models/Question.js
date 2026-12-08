@@ -15,7 +15,7 @@ const questionSchema = new mongoose.Schema({
   },
   questionType: {
     type: String,
-    enum: ['mcq', 'multiple', 'integer'],
+    enum: ['mcq', 'multiple', 'integer', 'fill_blank', 'descriptive'],
     required: true
   },
   options: [{
@@ -24,7 +24,9 @@ const questionSchema = new mongoose.Schema({
   }],
   correctAnswer: {
     type: mongoose.Schema.Types.Mixed, // Can be string, number, or array
-    required: true
+    required: function requiredAnswer() {
+      return this.questionType !== 'descriptive';
+    },
   },
   marks: {
     type: Number,
@@ -41,8 +43,9 @@ const questionSchema = new mongoose.Schema({
   },
   subject: {
     type: String,
-    enum: ['maths', 'physics', 'chemistry', 'biology'],
     required: true,
+    trim: true,
+    lowercase: true,
     default: 'maths'
   },
   chapter: {

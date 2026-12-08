@@ -10,6 +10,7 @@ import { useRoleTabBarOptions } from '@/src/navigation/useRoleTabBarOptions';
 import { MY_CLASSES_LABEL } from '@/src/lib/paths-navigation';
 import { needsProfileCompletion } from '@/src/lib/product-access';
 import { HIDDEN_TAB_ITEM } from '@/src/navigation/hidden-tab-screen';
+import { useExamTaking } from '@/src/lib/exam-taking';
 
 export default function StudentLayout() {
   const { user, loading } = useAuth();
@@ -17,7 +18,8 @@ export default function StudentLayout() {
   const { useGlassBar, screenOptions, tvTabBar, center, safeAreaInsets } = useRoleTabBarOptions();
 
   const onCompleteProfile = pathname.includes('complete-profile');
-  const hideTabBar = onCompleteProfile || pathname.includes('/omr');
+  const examTaking = useExamTaking();
+  const hideTabBar = onCompleteProfile || pathname.includes('/omr') || examTaking;
 
   const renderTabBar = useCallback(
     (props: ComponentProps<typeof CustomTabBar>) => {

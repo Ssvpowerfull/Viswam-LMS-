@@ -1,8 +1,8 @@
 import { API_BASE_URL, apiFetch, resolveLargeUploadApiBaseUrl } from '@/lib/api-config';
 
 export type ExamType = 'weekend' | 'mains' | 'advanced' | 'practice';
-export type ExamSubject = 'maths' | 'physics' | 'chemistry' | 'biology';
-export type QuestionType = 'mcq' | 'multiple' | 'integer';
+export type ExamSubject = string;
+export type QuestionType = 'mcq' | 'multiple' | 'integer' | 'fill_blank' | 'descriptive';
 
 export type ExamQuestion = {
   _id: string;
@@ -24,6 +24,7 @@ export type Exam = {
   title: string;
   description?: string;
   examType: ExamType;
+  productCode?: string;
   classNumber?: string;
   assignedClasses?: string[];
   subject?: string;
@@ -36,6 +37,7 @@ export type Exam = {
   isActive?: boolean;
   startDate: string;
   endDate: string;
+  paperUrl?: string;
   board: string;
   targetSchools?: Array<{ _id: string; schoolName?: string; fullName?: string } | string>;
   isSchoolSpecific?: boolean;
@@ -59,6 +61,8 @@ export type ExamResult = {
   timeTaken: number;
   attemptNumber?: number;
   completedAt: string;
+  pendingManual?: number;
+  evaluationStatus?: 'complete' | 'pending_manual';
   answers?: Record<string, unknown>;
   subjectWiseScore?: Record<string, { correct: number; total: number; marks: number }>;
   questionAnalytics?: Array<{
@@ -91,6 +95,7 @@ export type CreateExamInput = {
   title: string;
   description?: string;
   examType: ExamType;
+  productCode: string;
   assignedClasses: string[];
   subjects: ExamSubject[];
   maxAttempts: number;
@@ -126,6 +131,19 @@ export const EXAM_TYPES: { value: ExamType; label: string }[] = [
   { value: 'weekend', label: 'Weekend' },
   { value: 'practice', label: 'Practice' },
 ];
+
+/** Stable exam subject id from a catalog name (Mathematics → maths). */
+export function examSubjectKey(name: string): string {
+  const compact = String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
+  if (compact === 'math' || compact === 'maths' || compact === 'mathematics') return 'maths';
+  if (compact === 'physics') return 'physics';
+  if (compact === 'chemistry') return 'chemistry';
+  if (compact === 'biology') return 'biology';
+  return compact.slice(0, 40);
+}
 
 export const EXAM_SUBJECTS: { value: ExamSubject; label: string }[] = [
   { value: 'maths', label: 'Maths' },
@@ -353,6 +371,88 @@ export type SubmitExamInput = {
 };
 
 export type SubmitExamResponse = ExamResult & { questions?: ExamQuestion[] };
+
+export type ExamDraft = {
+  answers: Record<string, string | string[]>;
+  questionTimings?: Record<string, number>;
+  startedAt: string;
+  remainingSeconds: number;
+};
+
+export async function fetchExamDraft(examId: string): Promise<ExamDraft | null> {
+  const res = await apiFetch(`/api/student/exam-drafts/${examId}`);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((body as { message?: string }).message || 'Could not load saved answers');
+  return ((body as { data?: ExamDraft | null }).data ?? null) as ExamDraft | null;
+}
+
+export async function saveExamDraft(input: {
+  examId: string;
+  answers: Record<string, string | string[] | number>;
+  questionTimings?: Record<string, number>;
+}): Promise<{ remainingSeconds: number; startedAt: string }> {
+  const res = await apiFetch(`/api/student/exam-drafts/${input.examId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ answers: input.answers, questionTimings: input.questionTimings }),
+  });
+  return parseJson(res);
+}
+
+export type ExamReportRow = {
+  key: string;
+  label: string;
+  className?: string;
+  school?: string;
+  programme?: string;
+  attempts: number;
+  students: number;
+  averagePercentage: number;
+  obtainedMarks: number;
+  totalMarks: number;
+  pendingManual: number;
+};
+
+export async function fetchExamPerformanceReport(groupBy: 'student' | 'class' | 'school' | 'programme') {
+  const res = await apiFetch(`/api/super-admin/exams/reports?groupBy=${groupBy}`);
+  return parseJson<{ groupBy: string; rows: ExamReportRow[] }>(res);
+}
+
+export type PendingEvaluation = {
+  _id: string;
+  examId: string;
+  examTitle: string;
+  studentName: string;
+  className?: string;
+  answers: Record<string, unknown>;
+  manualMarks: Record<string, number>;
+  questions: Array<{ _id: string; questionText?: string; marks: number }>;
+};
+
+export async function fetchPendingEvaluations(): Promise<PendingEvaluation[]> {
+  const res = await apiFetch('/api/super-admin/exams/pending-evaluation');
+  return parseJson<PendingEvaluation[]>(res);
+}
+
+export async function gradeDescriptiveAnswers(resultId: string, scores: Record<string, number>) {
+  const res = await apiFetch(`/api/super-admin/exams/results/${resultId}/grade`, {
+    method: 'POST',
+    body: JSON.stringify({ scores }),
+  });
+  return parseJson(res);
+}
+
+export async function uploadExamPaper(examId: string, file: File): Promise<string> {
+  const form = new FormData();
+  form.append('file', file);
+  const base = resolveLargeUploadApiBaseUrl() || API_BASE_URL;
+  const res = await fetch(`${base}/api/super-admin/exams/${examId}/paper`, {
+    method: 'POST',
+    headers: authHeaders(false),
+    body: form,
+  });
+  const data = await parseJson<{ paperUrl?: string }>(res);
+  return data.paperUrl || '';
+}
 
 export async function submitExamResult(input: SubmitExamInput): Promise<SubmitExamResponse> {
   const res = await apiFetch('/api/student/exam-results', {

@@ -15,6 +15,7 @@ import { SuperAdminPageShell } from './SuperAdminPageShell';
 import { openSuperAdminNativeModule } from '@/src/lib/super-admin-navigation';
 import { superAdminCanAccessModule } from '@/src/lib/super-admin-access';
 import { useAuth } from '@/src/lib/auth';
+import { ServerStoragePanel } from './ServerStoragePanel';
 
 const QUICK_MODULE_IDS = [
   'admins',
@@ -75,6 +76,8 @@ export function SuperAdminHomeHub() {
           </View>
         </View>
       </LinearGradient>
+
+      <ServerStoragePanel />
 
       {quickModules.length > 0 ? (
         <>

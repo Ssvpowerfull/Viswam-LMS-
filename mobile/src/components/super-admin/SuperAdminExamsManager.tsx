@@ -1,10 +1,10 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LoadingView } from '@/src/components/LoadingView';
 import { SaButton, SaMessage } from '@/src/components/super-admin/form-ui';
-import { deleteExam, fetchSuperAdminExams, type Exam } from '@/src/lib/exam-api';
+import { deleteExam, fetchExamPerformanceReport, fetchSuperAdminExams, type Exam } from '@/src/lib/exam-api';
 import { colors, radius, spacing } from '@/src/theme';
 
 export function SuperAdminExamsManager() {
@@ -12,6 +12,14 @@ export function SuperAdminExamsManager() {
   const [loading, setLoading] = useState(true);
   const [exams, setExams] = useState<Exam[]>([]);
   const [msg, setMsg] = useState('');
+  const [reportGroup, setReportGroup] = useState<'student' | 'class' | 'school' | 'programme'>('programme');
+  const [reportRows, setReportRows] = useState<Array<{ key: string; label: string; attempts: number; students: number; averagePercentage: number; pendingManual: number }>>([]);
+
+  useEffect(() => {
+    void fetchExamPerformanceReport(reportGroup)
+      .then((data) => setReportRows(data?.rows || []))
+      .catch(() => setReportRows([]));
+  }, [reportGroup]);
 
   const hasLoadedRef = useRef(false);
 
@@ -80,6 +88,23 @@ export function SuperAdminExamsManager() {
         onPress={() => router.push('/super-admin/exams/create' as '/super-admin/exams/create')}
       />
 
+      <Text style={styles.section}>Performance</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {(['programme', 'school', 'class', 'student'] as const).map((group) => (
+          <Pressable key={group} onPress={() => setReportGroup(group)}>
+            <Text style={[styles.link, reportGroup === group && { fontWeight: '800' }]}>{group}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {reportRows.length === 0 ? (
+        <Text style={styles.hint}>No submitted exams yet.</Text>
+      ) : reportRows.slice(0, 12).map((row) => (
+        <Text key={row.key} style={styles.hint}>
+          {row.label}: {row.averagePercentage}% average · {row.attempts} attempts · {row.students} students
+          {row.pendingManual ? ` · ${row.pendingManual} waiting` : ''}
+        </Text>
+      ))}
+
       <Text style={styles.section}>All exams ({exams.length})</Text>
       {exams.length === 0 ? (
         <Text style={styles.hint}>No exams yet. Tap New exam to create one.</Text>
@@ -90,6 +115,7 @@ export function SuperAdminExamsManager() {
               <View style={styles.cardText}>
                 <Text style={styles.cardTitle}>{exam.title}</Text>
                 <Text style={styles.cardMeta}>
+                  {exam.productCode ? `${exam.productCode} · ` : ''}
                   {exam.examType} · {exam.duration} min · Class{' '}
                   {exam.classNumber || exam.assignedClasses?.join(', ')}
                 </Text>

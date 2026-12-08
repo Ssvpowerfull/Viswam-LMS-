@@ -16,6 +16,13 @@ const examSchema = new mongoose.Schema({
     enum: ['weekend', 'mains', 'advanced', 'practice'],
     default: 'weekend'
   },
+  /** Catalog product this exam belongs to. Students without this product cannot see or attempt it. */
+  productCode: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    default: '',
+  },
   classNumber: {
     type: String,
     required: true,
@@ -33,7 +40,6 @@ const examSchema = new mongoose.Schema({
   },
   subjects: [{
     type: String,
-    enum: ['maths', 'physics', 'chemistry', 'biology'],
     trim: true,
     lowercase: true
   }],
@@ -70,6 +76,20 @@ const examSchema = new mongoose.Schema({
   endDate: {
     type: Date,
     required: true
+  },
+  /** Uploaded paper (PDF or image) shown with the questions. */
+  paperUrl: {
+    type: String,
+    trim: true,
+    default: '',
+  },
+  dayBeforeNotifiedAt: {
+    type: Date,
+    default: null,
+  },
+  startNotifiedAt: {
+    type: Date,
+    default: null,
   },
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
@@ -141,6 +161,7 @@ examSchema.index({ adminId: 1 }); // Multi-tenant index
 examSchema.index({ board: 1 }); // Board-based index
 examSchema.index({ createdByRole: 1 }); // Role-based index
 examSchema.index({ examType: 1 });
+examSchema.index({ productCode: 1, isActive: 1 });
 examSchema.index({ assignedClasses: 1 });
 examSchema.index({ isActive: 1 });
 examSchema.index({ createdAt: -1 });

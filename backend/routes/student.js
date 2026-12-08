@@ -1,4 +1,3 @@
-import { getStudentProductAssignments } from '../services/studentAssignments.js';
 import { requireStudentAssignedContent } from '../middleware/studentProductAccess.js';
 import { filterContentForStudentAssignments } from '../utils/studentAssignedContent.js';
 import express from 'express';
@@ -35,6 +34,10 @@ import {
 } from '../utils/advancedExamAnalytics.js';
 import { normalizeSchoolBoard, resolveUserDisplayBoard } from '../constants/boards.js';
 import { dedupeExamResultRows } from '../utils/dedupe-exam-results.js';
+import Product from '../models/Product.js';
+import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
+import { normalizeProductCode } from '../constants/products.js';
+import { getStudentProductAssignments, studentHasProductAccess } from '../services/studentAssignments.js';
 import {
   examMatchesStudentAssignedClass,
   resolveStudentClassNumber,
@@ -1425,6 +1428,18 @@ function toPlainExamResultForApi(row) {
   return out;
 }
 
+async function loadOpenProductCodes() {
+  const rows = await Product.find({ isActive: { $ne: false }, openAccess: true }).select('code').lean();
+  return rows.map((row) => normalizeProductCode(row.code)).filter(Boolean);
+}
+
+function examVisibleForStudentProduct(exam, assignments, openCodes) {
+  const code = normalizeProductCode(exam?.productCode);
+  if (!code) return true;
+  if (openCodes.some((open) => productCodesMatchCatalog(open, code))) return true;
+  return studentHasProductAccess(assignments, code);
+}
+
 const canStudentAccessExam = (exam, studentAdminId) => {
   if (!exam) return false;
   if (!studentAdminId) return !exam.isSchoolSpecific;
@@ -1467,6 +1482,10 @@ router.get('/exams', async (req, res) => {
 
     const studentClassNumber = resolveStudentClassNumber(student, student.assignedClass);
     const studentAdminId = student.assignedAdmin?._id || student.assignedAdmin;
+    const [studentProducts, openProductCodes] = await Promise.all([
+      getStudentProductAssignments(student, student.assignedClass),
+      loadOpenProductCodes(),
+    ]);
 
     // Keep exam discovery broad at DB level, then enforce school targeting in-memory.
     const query = {
@@ -1492,6 +1511,7 @@ router.get('/exams', async (req, res) => {
     // 2) have uploaded questions (avoid empty exam cards)
     const publishedExams = hydratedExams.filter((exam) => {
       if (!canStudentAccessExam(exam, studentAdminId)) return false;
+      if (!examVisibleForStudentProduct(exam, studentProducts, openProductCodes)) return false;
       if (!examMatchesStudentAssignedClass(exam, studentClassNumber)) return false;
       return Array.isArray(exam?.questions) && exam.questions.length > 0;
     });
@@ -1556,10 +1576,20 @@ router.get('/exams/:examId', async (req, res) => {
 
     const studentClassNumber = resolveStudentClassNumber(student, student.assignedClass);
     const studentAdminId = student.assignedAdmin?._id || student.assignedAdmin;
+    const [studentProducts, openProductCodes] = await Promise.all([
+      getStudentProductAssignments(student, student.assignedClass),
+      loadOpenProductCodes(),
+    ]);
     if (!canStudentAccessExam(exam, studentAdminId)) {
       return res.status(403).json({
         success: false,
         message: 'This exam is not assigned to your school.'
+      });
+    }
+    if (!examVisibleForStudentProduct(exam, studentProducts, openProductCodes)) {
+      return res.status(403).json({
+        success: false,
+        message: 'This exam is not available for your product.',
       });
     }
     if (!examMatchesStudentAssignedClass(exam, studentClassNumber)) {
@@ -2332,6 +2362,89 @@ router.get('/homework-submissions', async (req, res) => {
   }
 });
 
+function remainingExamSeconds(exam, startedAt) {
+  const durationSec = Math.max(60, (Number(exam?.duration) || 60) * 60);
+  const elapsed = Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000);
+  return Math.max(0, durationSec - Math.max(0, elapsed));
+}
+
+router.get('/exam-drafts/:examId', async (req, res) => {
+  try {
+    const { examId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(examId)) {
+      return res.status(400).json({ success: false, message: 'Invalid exam ID format' });
+    }
+    const ExamDraft = (await import('../models/ExamDraft.js')).default;
+    const draft = await ExamDraft.findOne({ examId, userId: req.userId, status: 'in_progress' }).lean();
+    if (!draft) return res.json({ success: true, data: null });
+    const exam = await Exam.findById(examId).select('duration').lean();
+    return res.json({
+      success: true,
+      data: {
+        answers: draft.answers || {},
+        questionTimings: draft.questionTimings || {},
+        startedAt: draft.startedAt,
+        remainingSeconds: remainingExamSeconds(exam, draft.startedAt),
+      },
+    });
+  } catch (error) {
+    console.error('Exam draft read failed:', error);
+    return res.status(500).json({ success: false, message: 'Could not load saved answers' });
+  }
+});
+
+router.put('/exam-drafts/:examId', async (req, res) => {
+  try {
+    const { examId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(examId)) {
+      return res.status(400).json({ success: false, message: 'Invalid exam ID format' });
+    }
+    const exam = await Exam.findById(examId).select('duration startDate endDate isActive').lean();
+    if (!exam || exam.isActive === false) {
+      return res.status(404).json({ success: false, message: 'Exam not found' });
+    }
+    const now = Date.now();
+    const start = new Date(exam.startDate).getTime();
+    const end = new Date(exam.endDate).getTime();
+    if (Number.isFinite(start) && now < start) {
+      return res.status(403).json({ success: false, message: 'This exam has not started yet.' });
+    }
+    if (Number.isFinite(end) && now > end) {
+      return res.status(403).json({ success: false, message: 'This exam is closed.' });
+    }
+
+    const ExamDraft = (await import('../models/ExamDraft.js')).default;
+    let draft = await ExamDraft.findOne({ examId, userId: req.userId, status: 'in_progress' });
+    const answers = req.body?.answers && typeof req.body.answers === 'object' ? req.body.answers : {};
+    const questionTimings = req.body?.questionTimings && typeof req.body.questionTimings === 'object'
+      ? req.body.questionTimings
+      : {};
+    if (!draft) {
+      draft = await ExamDraft.create({
+        examId,
+        userId: req.userId,
+        answers,
+        questionTimings,
+        startedAt: new Date(),
+      });
+    } else {
+      draft.answers = answers;
+      draft.questionTimings = questionTimings;
+      await draft.save();
+    }
+    return res.json({
+      success: true,
+      data: {
+        startedAt: draft.startedAt,
+        remainingSeconds: remainingExamSeconds(exam, draft.startedAt),
+      },
+    });
+  } catch (error) {
+    console.error('Exam draft save failed:', error);
+    return res.status(500).json({ success: false, message: 'Could not save answers' });
+  }
+});
+
 // Get student's exam results
 router.get('/exam-results', async (req, res) => {
   try {
@@ -2673,6 +2786,7 @@ function gradeExamAttemptFromBank(questions, answerMap, examDoc = null) {
   let wrongAnswers = 0;
   let obtainedMarks = 0;
   let totalMarks = 0;
+  let pendingManual = 0;
 
   (questions || []).forEach((q, index) => {
     const userAnswer = lookupUserAnswerFromMap(answerMap, q, index);
@@ -2685,19 +2799,25 @@ function gradeExamAttemptFromBank(questions, answerMap, examDoc = null) {
     }
     subjectWiseScore[subjectKey].total += 1;
 
+    const hasAnswer = !(userAnswer === undefined || userAnswer === null || userAnswer === '' || (Array.isArray(userAnswer) && userAnswer.length === 0));
+    if (q.questionType === 'descriptive') {
+      if (hasAnswer) pendingManual += 1;
+      return;
+    }
+
     if (isAnswerCorrect(q, userAnswer)) {
       correctAnswers += 1;
       obtainedMarks += marks;
       subjectWiseScore[subjectKey].correct += 1;
       subjectWiseScore[subjectKey].marks += marks;
-    } else if (userAnswer !== undefined && userAnswer !== null && userAnswer !== '') {
+    } else if (hasAnswer) {
       wrongAnswers += 1;
       obtainedMarks -= negativeMarks;
     }
   });
 
   const totalQuestions = (questions || []).length;
-  const unattempted = Math.max(0, totalQuestions - correctAnswers - wrongAnswers);
+  const unattempted = Math.max(0, totalQuestions - correctAnswers - wrongAnswers - pendingManual);
   const percentage =
     totalQuestions > 0 ? Math.round((correctAnswers / totalQuestions) * 10000) / 100 : 0;
 
@@ -2737,6 +2857,18 @@ function isAnswerCorrect(question, userAnswer) {
     return !!correctText && userText === correctText;
   }
 
+  if (question.questionType === 'fill_blank') {
+    const norm = (value) => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const userText = norm(resolveAnswerToken(question, userAnswer));
+    if (!userText) return false;
+    const expected = Array.isArray(question.correctAnswer) ? question.correctAnswer : [question.correctAnswer];
+    return expected.some((item) => norm(resolveAnswerToken(question, item)) === userText);
+  }
+
+  if (question.questionType === 'descriptive') {
+    return false;
+  }
+
   if (question.questionType === 'multiple') {
     const correctList = resolveAnswerList(question, question.correctAnswer);
     const userList = resolveAnswerList(question, userAnswer);
@@ -2764,10 +2896,9 @@ router.post('/exam-results', async (req, res) => {
     }
 
     // Get student's assigned admin and curriculum board for analytics bucketing.
-    const student = await User.findById(req.userId).populate(
-      'assignedAdmin',
-      'board curriculumBoard isAsliPrepExclusive'
-    );
+    const student = await User.findById(req.userId)
+      .populate('assignedAdmin', 'board curriculumBoard isAsliPrepExclusive')
+      .populate('assignedClass', 'classNumber section');
     if (!student) {
       return res.status(400).json({ success: false, message: 'Student not found' });
     }
@@ -2783,6 +2914,18 @@ router.post('/exam-results', async (req, res) => {
     // client-supplied correctAnswers / obtainedMarks / percentage. The student
     // could have crafted the request in DevTools.
     const examDoc = await Exam.findById(examId).lean();
+    if (examDoc) {
+      const [studentProducts, openProductCodes] = await Promise.all([
+        getStudentProductAssignments(student, student.assignedClass),
+        loadOpenProductCodes(),
+      ]);
+      if (!examVisibleForStudentProduct(examDoc, studentProducts, openProductCodes)) {
+        return res.status(403).json({
+          success: false,
+          message: 'This exam is not available for your product.',
+        });
+      }
+    }
     const questions = await Question.find({ exam: examId, isActive: { $ne: false } })
       .sort({ createdAt: 1, _id: 1 })
       .lean();
@@ -2823,6 +2966,7 @@ router.post('/exam-results', async (req, res) => {
     let wrongAnswers = 0;
     let obtainedMarks = 0;
     let totalMarks = 0;
+    let pendingManual = 0;
     const subjectWiseScore = {};
 
     effectiveQuestions.forEach((q) => {
@@ -2837,19 +2981,25 @@ router.post('/exam-results', async (req, res) => {
         (subjectWiseScore[subjectKey] = { correct: 0, total: 0, marks: 0 });
       subjectBucket.total += 1;
 
+      const hasAnswer = !(userAnswer === undefined || userAnswer === null || userAnswer === '' || (Array.isArray(userAnswer) && userAnswer.length === 0));
+      if (q.questionType === 'descriptive') {
+        if (hasAnswer) pendingManual += 1;
+        return;
+      }
+
       if (isAnswerCorrect(q, userAnswer)) {
         correctAnswers += 1;
         obtainedMarks += marks;
         subjectBucket.correct += 1;
         subjectBucket.marks += marks;
-      } else if (userAnswer !== undefined && userAnswer !== null && userAnswer !== '') {
+      } else if (hasAnswer) {
         wrongAnswers += 1;
         obtainedMarks -= negativeMarks;
       }
     });
 
     const totalQuestions = effectiveQuestions.length;
-    const unattempted = Math.max(0, totalQuestions - correctAnswers - wrongAnswers);
+    const unattempted = Math.max(0, totalQuestions - correctAnswers - wrongAnswers - pendingManual);
     // Student-facing percentage should be based on all questions:
     // correct answers out of total questions (including unattempted).
     const percentage = totalQuestions > 0
@@ -2895,9 +3045,22 @@ router.post('/exam-results', async (req, res) => {
       questionAnalytics: perQuestionAnalytics,
       completedAt: new Date(),
       attemptNumber,
+      objectiveMarks: obtainedMarks,
+      pendingManual,
+      evaluationStatus: pendingManual > 0 ? 'pending_manual' : 'complete',
+      manualMarks: {},
     };
 
     const examResult = await ExamResult.create(resultData);
+    try {
+      const ExamDraft = (await import('../models/ExamDraft.js')).default;
+      await ExamDraft.updateMany(
+        { examId, userId: req.userId, status: 'in_progress' },
+        { $set: { status: 'submitted' } },
+      );
+    } catch (draftErr) {
+      console.warn('Exam draft close skipped:', draftErr?.message || draftErr);
+    }
 
 
     console.log('✅ Exam result saved (server-graded)');

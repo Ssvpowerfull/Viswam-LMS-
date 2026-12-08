@@ -96,7 +96,7 @@ const examResultSchema = new mongoose.Schema({
     },
     status: {
       type: String,
-      enum: ['correct', 'wrong', 'not_answered'],
+      enum: ['correct', 'wrong', 'not_answered', 'pending'],
     },
     isCorrect: Boolean,
     isAnswered: Boolean,
@@ -104,6 +104,25 @@ const examResultSchema = new mongoose.Schema({
   completedAt: {
     type: Date,
     default: Date.now
+  },
+  /** Marks from MCQ, fill-in, and numerical questions before descriptive marking. */
+  objectiveMarks: {
+    type: Number,
+    default: 0,
+  },
+  pendingManual: {
+    type: Number,
+    default: 0,
+  },
+  evaluationStatus: {
+    type: String,
+    enum: ['complete', 'pending_manual'],
+    default: 'complete',
+  },
+  manualMarks: {
+    type: Map,
+    of: Number,
+    default: {},
   },
   /** 1-based attempt index for this student + exam (multiple rows allowed when maxAttempts > 1). */
   attemptNumber: {

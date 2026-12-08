@@ -25,6 +25,7 @@ import {
   VdListRow,
   VdSectionTitle,
 } from "@/components/desktop/ui/premium";
+import { ServerStorageCard } from "@/components/super-admin/ServerStorageCard";
 
 type QuickTile = {
   id: SuperAdminView;
@@ -93,6 +94,8 @@ export function SuperAdminMobileHome({
           </div>
         </div>
       </VdHero>
+
+      <ServerStorageCard className="mb-4" />
 
       {quickTiles.length > 0 ? (
         <>

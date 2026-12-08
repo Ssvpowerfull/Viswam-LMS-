@@ -1,5 +1,5 @@
 export type ExamType = 'weekend' | 'mains' | 'advanced' | 'practice';
-export type ExamSubject = 'maths' | 'physics' | 'chemistry' | 'biology';
+export type ExamSubject = string;
 
 export const EXAM_TYPES: { value: ExamType; label: string }[] = [
   { value: 'mains', label: 'Mains' },

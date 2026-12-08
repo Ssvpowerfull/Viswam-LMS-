@@ -2,12 +2,25 @@ import { apiFetch, unwrapApiData } from '@/src/lib/api';
 import { getToken } from '@/src/lib/api';
 
 export type ExamType = 'weekend' | 'mains' | 'advanced' | 'practice';
-export type QuestionType = 'mcq' | 'multiple' | 'integer';
-export type ExamSubject = 'maths' | 'physics' | 'chemistry' | 'biology';
+export type QuestionType = 'mcq' | 'multiple' | 'integer' | 'fill_blank' | 'descriptive';
+export type ExamSubject = string;
+
+export function examSubjectKey(name: string): string {
+  const compact = String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
+  if (compact === 'math' || compact === 'maths' || compact === 'mathematics') return 'maths';
+  if (compact === 'physics') return 'physics';
+  if (compact === 'chemistry') return 'chemistry';
+  if (compact === 'biology') return 'biology';
+  return compact.slice(0, 40);
+}
 
 export type ExamQuestion = {
   _id: string;
   questionText?: string;
+  questionImage?: string | null;
   questionType: QuestionType;
   options?: Array<{ text: string; isCorrect?: boolean }>;
   correctAnswer?: unknown;
@@ -21,6 +34,7 @@ export type Exam = {
   title: string;
   description?: string;
   examType: ExamType;
+  productCode?: string;
   assignedClasses?: string[];
   classNumber?: string;
   subjects?: ExamSubject[];
@@ -31,8 +45,8 @@ export type Exam = {
   totalMarks: number;
   startDate: string;
   endDate: string;
+  paperUrl?: string;
   board: string;
-  description?: string;
   instructions?: string;
   isSchoolSpecific?: boolean;
   targetSchools?: Array<string | { _id: string }>;
@@ -110,6 +124,32 @@ export async function fetchStudentExamResults(): Promise<ExamResult[]> {
   const res = await apiFetch('/api/student/exam-results');
   const data = unwrapApiData<ExamResult[]>(res.data) ?? res.data;
   return Array.isArray(data) ? data : [];
+}
+
+export async function fetchExamDraft(examId: string): Promise<{
+  answers: Record<string, string | string[]>;
+  startedAt: string;
+  remainingSeconds: number;
+} | null> {
+  const res = await apiFetch(`/api/student/exam-drafts/${examId}`);
+  if (!res.ok) return null;
+  return unwrapApiData(res.data) ?? null;
+}
+
+export async function saveExamDraft(input: {
+  examId: string;
+  answers: Record<string, string | string[] | number>;
+}): Promise<void> {
+  await apiFetch(`/api/student/exam-drafts/${input.examId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ answers: input.answers }),
+  });
+}
+
+export async function fetchExamPerformanceReport(groupBy: 'student' | 'class' | 'school' | 'programme') {
+  const res = await apiFetch(`/api/super-admin/exams/reports?groupBy=${groupBy}`);
+  if (!res.ok) throw new Error(res.message || 'Report failed');
+  return unwrapApiData<{ rows: Array<{ key: string; label: string; attempts: number; students: number; averagePercentage: number; pendingManual: number }> }>(res.data);
 }
 
 export async function submitExamResult(input: {

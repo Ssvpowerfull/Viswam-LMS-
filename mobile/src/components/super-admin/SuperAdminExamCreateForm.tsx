@@ -11,15 +11,19 @@ import {
   SaMessage,
 } from '@/src/components/super-admin/form-ui';
 import {
-  CLASS_FILTER_OPTIONS,
-  EXAM_SUBJECTS,
   EXAM_TYPES,
   formatExamDatetime,
   parseExamDatetime,
   type ExamSubject,
   type ExamType,
 } from '@/src/lib/exam-constants';
-import { createExam, fetchSuperAdminExam, updateExam, type Exam } from '@/src/lib/exam-api';
+import { createExam, examSubjectKey, fetchSuperAdminExam, updateExam, type Exam } from '@/src/lib/exam-api';
+import {
+  fetchProducts,
+  getProductClassNumbers,
+  getSubjectsForClass,
+  type Product,
+} from '@/src/lib/super-admin/products';
 import { fetchSchoolAdmins, type SchoolAdmin } from '@/src/lib/super-admin/admins';
 import { colors, radius, spacing } from '@/src/theme';
 
@@ -27,6 +31,7 @@ type ExamFormState = {
   title: string;
   description: string;
   examType: ExamType;
+  productCode: string;
   assignedClasses: string[];
   subjects: ExamSubject[];
   duration: string;
@@ -51,8 +56,9 @@ function defaultCreateForm(): ExamFormState {
     title: '',
     description: '',
     examType: 'weekend',
-    assignedClasses: ['10'],
-    subjects: ['maths'],
+    productCode: '',
+    assignedClasses: [],
+    subjects: [],
     duration: '60',
     maxAttempts: '1',
     totalQuestions: '0',
@@ -83,6 +89,7 @@ function examToForm(exam: Exam): ExamFormState {
     title: exam.title,
     description: exam.description || '',
     examType: exam.examType,
+    productCode: exam.productCode || '',
     assignedClasses,
     subjects,
     duration: String(exam.duration ?? 60),
@@ -104,6 +111,7 @@ function buildPayload(form: ExamFormState) {
     title: form.title.trim(),
     description: form.description.trim() || undefined,
     examType: form.examType,
+    productCode: form.productCode,
     assignedClasses: form.assignedClasses,
     subjects: form.subjects,
     maxAttempts: Number(form.maxAttempts) || 1,
@@ -129,6 +137,7 @@ export function SuperAdminExamForm({ examId }: Props) {
   const router = useRouter();
   const isEdit = Boolean(examId);
   const [form, setForm] = useState<ExamFormState>(defaultCreateForm);
+  const [products, setProducts] = useState<Product[]>([]);
   const [schools, setSchools] = useState<SchoolAdmin[]>([]);
   const [schoolSearch, setSchoolSearch] = useState('');
   const [msg, setMsg] = useState('');
@@ -139,7 +148,38 @@ export function SuperAdminExamForm({ examId }: Props) {
     void fetchSchoolAdmins()
       .then(setSchools)
       .catch(() => {});
+    void fetchProducts()
+      .then((list) => setProducts(list))
+      .catch(() => {});
   }, []);
+
+  const selectedProduct = products.find((p) => p.code === form.productCode) || null;
+  const classOptions = getProductClassNumbers(selectedProduct);
+  const subjectOptions = useMemo(() => {
+    const labels = new Map<string, string>();
+    const slots = form.assignedClasses.length ? form.assignedClasses : classOptions;
+    for (const cls of slots) {
+      for (const name of getSubjectsForClass(selectedProduct, cls)) {
+        const key = examSubjectKey(name);
+        if (key && !labels.has(key)) labels.set(key, name);
+      }
+    }
+    return [...labels.entries()].map(([key, label]) => ({ id: key, label }));
+  }, [selectedProduct, form.assignedClasses, classOptions]);
+
+  const chooseProduct = (code: string) => {
+    const product = products.find((p) => p.code === code) || null;
+    const classes = getProductClassNumbers(product);
+    const first = classes[0] ? [classes[0]] : [];
+    const names = first.flatMap((cls) => getSubjectsForClass(product, cls));
+    const firstSubject = names.map(examSubjectKey).find(Boolean);
+    setForm((f) => ({
+      ...f,
+      productCode: code,
+      assignedClasses: first,
+      subjects: firstSubject ? [firstSubject] : [],
+    }));
+  };
 
   useEffect(() => {
     if (!examId) return;
@@ -164,8 +204,18 @@ export function SuperAdminExamForm({ examId }: Props) {
       const set = new Set(f.assignedClasses);
       if (set.has(cls)) set.delete(cls);
       else set.add(cls);
-      const next = [...set];
-      return { ...f, assignedClasses: next.length ? next : ['10'] };
+      const assignedClasses = [...set];
+      const product = products.find((p) => p.code === f.productCode) || null;
+      const allowed = new Set(
+        assignedClasses.flatMap((slot) => getSubjectsForClass(product, slot).map(examSubjectKey)).filter(Boolean),
+      );
+      const subjects = f.subjects.filter((s) => allowed.has(s));
+      const fallback = [...allowed][0];
+      return {
+        ...f,
+        assignedClasses,
+        subjects: subjects.length ? subjects : fallback ? [fallback] : [],
+      };
     });
   };
 
@@ -174,8 +224,8 @@ export function SuperAdminExamForm({ examId }: Props) {
       const set = new Set(f.subjects);
       if (set.has(sub)) set.delete(sub);
       else set.add(sub);
-      const next = [...set] as ExamSubject[];
-      return { ...f, subjects: next.length ? next : ['maths'] };
+      const next = [...set];
+      return { ...f, subjects: next.length ? next : [sub] };
     });
   };
 
@@ -191,6 +241,14 @@ export function SuperAdminExamForm({ examId }: Props) {
   const onSave = async () => {
     if (!form.title.trim()) {
       setMsg('Title is required');
+      return;
+    }
+    if (!form.productCode) {
+      setMsg('Select a product');
+      return;
+    }
+    if (!form.assignedClasses.length || !form.subjects.length) {
+      setMsg('Select a class and a subject');
       return;
     }
     if (form.isSchoolSpecific && form.targetSchools.length === 0) {
@@ -254,22 +312,37 @@ export function SuperAdminExamForm({ examId }: Props) {
             onSelect={(examType) => setForm((f) => ({ ...f, examType: examType as ExamType }))}
           />
 
-          <Text style={styles.label}>Classes</Text>
-          <MultiChipRow
-            items={CLASS_FILTER_OPTIONS.map((c) => ({ id: c, label: `Class ${c}` }))}
-            selectedIds={form.assignedClasses}
-            onToggle={toggleClass}
+          <Text style={styles.label}>Product</Text>
+          <ChipRow
+            items={products.map((p) => ({ id: p.code, label: p.name }))}
+            selected={form.productCode}
+            onSelect={chooseProduct}
           />
+
+          <Text style={styles.label}>Classes</Text>
+          {classOptions.length === 0 ? (
+            <Text style={styles.hint}>Select a product to see its classes.</Text>
+          ) : (
+            <MultiChipRow
+              items={classOptions.map((c) => ({ id: c, label: `Class ${c}` }))}
+              selectedIds={form.assignedClasses}
+              onToggle={toggleClass}
+            />
+          )}
 
           <Text style={styles.label}>Subjects</Text>
-          <MultiChipRow
-            items={EXAM_SUBJECTS.map((s) => ({ id: s.value, label: s.label }))}
-            selectedIds={form.subjects}
-            onToggle={(id) => toggleSubject(id as ExamSubject)}
-          />
+          {subjectOptions.length === 0 ? (
+            <Text style={styles.hint}>Select a class to see its subjects.</Text>
+          ) : (
+            <MultiChipRow
+              items={subjectOptions}
+              selectedIds={form.subjects}
+              onToggle={(id) => toggleSubject(id as ExamSubject)}
+            />
+          )}
 
           <SaField
-            label="Duration (min)"
+            label="Duration in minutes"
             value={form.duration}
             onChangeText={(duration) => setForm((f) => ({ ...f, duration }))}
             keyboardType="numeric"
@@ -293,7 +366,7 @@ export function SuperAdminExamForm({ examId }: Props) {
             keyboardType="numeric"
           />
           <SaField
-            label="Start (YYYY-MM-DD HH:mm)"
+            label="Start date and time (YYYY-MM-DD HH:mm)"
             value={form.startDate}
             onChangeText={(startDate) => setForm((f) => ({ ...f, startDate }))}
             placeholder="2026-06-28 10:00"

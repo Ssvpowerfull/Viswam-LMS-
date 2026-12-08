@@ -1,6 +1,9 @@
 import mongoose from 'mongoose';
 import Exam from '../models/Exam.js';
 import Question from '../models/Question.js';
+import Product from '../models/Product.js';
+import { normalizeProductCode } from '../constants/products.js';
+import { extractExamQuestionsFromPdf } from '../services/examPdfQuestions.js';
 import { cleanCsvCell } from '../utils/csv-encoding.js';
 import { parseCsvRows } from '../utils/csv-parse-rows.js';
 import { spreadsheetBufferToCsv } from '../utils/spreadsheet-to-csv.js';
@@ -547,21 +550,42 @@ export function normalizeExamClassFields(exam) {
   e.assignedClasses = classes;
   e.classNumber = cn;
 
-  const normalizedSubjects = normalizeExamSubjects(e.subject, e.subjects)
-    .filter((s) => ALLOWED_EXAM_SUBJECTS.includes(s));
+  const normalizedSubjects = normalizeExamSubjects(e.subject, e.subjects).filter((s) => isAllowedExamSubject(s));
   if (normalizedSubjects.length > 0) {
     e.subjects = normalizedSubjects;
     e.subject = normalizedSubjects[0];
   } else {
-    const fallbackSubject = String(e.subject || 'maths').trim().toLowerCase();
-    e.subject = ALLOWED_EXAM_SUBJECTS.includes(fallbackSubject) ? fallbackSubject : 'maths';
-    e.subjects = [e.subject];
+    e.subject = 'maths';
+    e.subjects = ['maths'];
   }
 
   return e;
 }
 
 const ALLOWED_EXAM_SUBJECTS = ['maths', 'physics', 'chemistry', 'biology'];
+
+function isAllowedExamSubject(value) {
+  const key = String(value || '').trim().toLowerCase();
+  if (!key || key.length > 40) return false;
+  if (ALLOWED_EXAM_SUBJECTS.includes(key)) return true;
+  return /^[a-z0-9]+$/.test(key);
+}
+
+async function requireActiveProduct(productCode) {
+  const code = normalizeProductCode(productCode);
+  if (!code) {
+    const error = new Error('Select a product');
+    error.status = 400;
+    throw error;
+  }
+  const product = await Product.findOne({ code, isActive: { $ne: false } }).select('code name').lean();
+  if (!product) {
+    const error = new Error('Selected product was not found');
+    error.status = 400;
+    throw error;
+  }
+  return product;
+}
 
 const buildSafeAppendQuestionsPipeline = ({ questionIds = [], totalQuestionsDelta = 0, totalMarksDelta = 0 }) => {
   const ids = Array.isArray(questionIds) ? questionIds.filter(Boolean) : [];
@@ -689,7 +713,8 @@ export const createExam = async (req, res) => {
       targetSchools,
       isSchoolSpecific,
       isBoardSpecific,
-      isAllBoards
+      isAllBoards,
+      productCode,
     } = req.body;
 
     console.log('📝 Creating exam by Super Admin:', { title, examType, board });
@@ -701,7 +726,9 @@ export const createExam = async (req, res) => {
 
     const normalizedSubjects = normalizeExamSubjects(subject, subjects);
 
-    if (!title || !examType || normalizedAssignedClasses.length === 0 || normalizedSubjects.length === 0 || !maxAttempts || !duration || !totalQuestions || !totalMarks || !board) {
+    const questionsMissing = totalQuestions === undefined || totalQuestions === null || totalQuestions === '';
+    const marksMissing = totalMarks === undefined || totalMarks === null || totalMarks === '';
+    if (!title || !examType || normalizedAssignedClasses.length === 0 || normalizedSubjects.length === 0 || !maxAttempts || !duration || questionsMissing || marksMissing || !board) {
       return res.status(400).json({ 
         success: false, 
         message: 'Missing required fields: title, examType, assignedClasses, subject(s), maxAttempts, duration, totalQuestions, totalMarks, and board are required' 
@@ -723,12 +750,19 @@ export const createExam = async (req, res) => {
       });
     }
 
-    const invalidSubjects = normalizedSubjects.filter((s) => !ALLOWED_EXAM_SUBJECTS.includes(s));
+    const invalidSubjects = normalizedSubjects.filter((s) => !isAllowedExamSubject(s));
     if (invalidSubjects.length > 0) {
       return res.status(400).json({
         success: false,
-        message: `Invalid subject(s): ${invalidSubjects.join(', ')}. Must be one of: ${ALLOWED_EXAM_SUBJECTS.join(', ')}`
+        message: `Invalid subject(s): ${invalidSubjects.join(', ')}`,
       });
+    }
+
+    let product;
+    try {
+      product = await requireActiveProduct(productCode);
+    } catch (error) {
+      return res.status(error.status || 400).json({ success: false, message: error.message });
     }
 
     const parsedMaxAttempts = parseInt(maxAttempts, 10);
@@ -757,6 +791,7 @@ export const createExam = async (req, res) => {
       title: title.trim(),
       description: description?.trim() || '',
       examType,
+      productCode: product.code,
       classNumber: normalizedAssignedClasses[0],
       assignedClasses: normalizedAssignedClasses,
       subject: normalizedSubjects[0],
@@ -957,7 +992,8 @@ export const updateExam = async (req, res) => {
       startDate, 
       endDate,
       board,
-      isActive 
+      isActive,
+      productCode,
     } = req.body;
 
     const exam = await Exam.findById(examId);
@@ -1000,11 +1036,11 @@ export const updateExam = async (req, res) => {
       if (normalizedSubjects.length === 0) {
         return res.status(400).json({ success: false, message: 'subject(s) cannot be empty' });
       }
-      const invalidSubjects = normalizedSubjects.filter((s) => !ALLOWED_EXAM_SUBJECTS.includes(s));
+      const invalidSubjects = normalizedSubjects.filter((s) => !isAllowedExamSubject(s));
       if (invalidSubjects.length > 0) {
         return res.status(400).json({
           success: false,
-          message: `Invalid subject(s): ${invalidSubjects.join(', ')}. Must be one of: ${ALLOWED_EXAM_SUBJECTS.join(', ')}`
+          message: `Invalid subject(s): ${invalidSubjects.join(', ')}`,
         });
       }
       exam.subject = normalizedSubjects[0];
@@ -1034,6 +1070,14 @@ export const updateExam = async (req, res) => {
       exam.board = bu;
     }
     if (isActive !== undefined) exam.isActive = Boolean(isActive);
+    if (productCode !== undefined) {
+      try {
+        const product = await requireActiveProduct(productCode);
+        exam.productCode = product.code;
+      } catch (error) {
+        return res.status(error.status || 400).json({ success: false, message: error.message });
+      }
+    }
 
     const { targetSchools: tsBody, isSchoolSpecific: issBody, isAllBoards: iabBody } = req.body;
     if (tsBody !== undefined && Array.isArray(tsBody)) {
@@ -1159,6 +1203,14 @@ export const addQuestion = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Either question text or image is required' });
     }
 
+    const allowedQuestionTypes = ['mcq', 'multiple', 'integer', 'fill_blank', 'descriptive'];
+    if (!allowedQuestionTypes.includes(questionType)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Question type must be MCQ, multiple select, numerical, fill in the blanks, or descriptive',
+      });
+    }
+
     if ((questionType === 'mcq' || questionType === 'multiple') && (!options || options.length === 0)) {
       return res.status(400).json({ success: false, message: 'Options are required for MCQ and Multiple Choice questions' });
     }
@@ -1179,6 +1231,10 @@ export const addQuestion = async (req, res) => {
       if (isNaN(formattedCorrectAnswer)) {
         return res.status(400).json({ success: false, message: 'Invalid integer answer' });
       }
+    } else if (questionType === 'fill_blank') {
+      formattedCorrectAnswer = String(correctAnswer ?? '').trim();
+    } else if (questionType === 'descriptive') {
+      formattedCorrectAnswer = String(correctAnswer ?? '').trim();
     } else if (questionType === 'multiple' && Array.isArray(correctAnswer)) {
       // For multiple choice, map the indices to option texts
       formattedCorrectAnswer = correctAnswer.map((idx) => {
@@ -1204,11 +1260,15 @@ export const addQuestion = async (req, res) => {
     }
 
     // Validate correctAnswer is not empty/null/undefined
-    if (formattedCorrectAnswer === null || formattedCorrectAnswer === undefined || 
+    const answerMissing = formattedCorrectAnswer === null || formattedCorrectAnswer === undefined ||
         (typeof formattedCorrectAnswer === 'string' && formattedCorrectAnswer.trim() === '') ||
-        (Array.isArray(formattedCorrectAnswer) && formattedCorrectAnswer.length === 0)) {
+        (Array.isArray(formattedCorrectAnswer) && formattedCorrectAnswer.length === 0);
+    if (answerMissing && questionType !== 'descriptive') {
       console.log('❌ Invalid correctAnswer:', formattedCorrectAnswer);
       return res.status(400).json({ success: false, message: 'Correct answer is required and cannot be empty' });
+    }
+    if (questionType === 'descriptive' && answerMissing) {
+      formattedCorrectAnswer = '';
     }
 
     console.log('📝 Creating question:', {
@@ -1232,7 +1292,7 @@ export const addQuestion = async (req, res) => {
     // stored as `{ text, isCorrect }`; tag the isCorrect flag based on the
     // formatted correctAnswer so consumers that read options[].isCorrect (e.g.
     // preview / legacy content generators) stay in sync with correctAnswer.
-    const finalOptions = questionType === 'integer'
+    const finalOptions = questionType === 'integer' || questionType === 'fill_blank' || questionType === 'descriptive'
       ? []
       : (options || []).map((opt) => {
           const text = typeof opt === 'string' ? opt : (opt?.text ?? '');
@@ -1276,13 +1336,13 @@ export const addQuestion = async (req, res) => {
     }
 
     const examSubjects = normalizeExamSubjects(exam.subject, exam.subjects)
-      .filter((s) => ALLOWED_EXAM_SUBJECTS.includes(s));
+      .filter((s) => isAllowedExamSubject(s));
     const normalizedQuestionSubject = String(subject || '').trim().toLowerCase() || examSubjects[0] || 'maths';
 
-    if (!ALLOWED_EXAM_SUBJECTS.includes(normalizedQuestionSubject)) {
+    if (!isAllowedExamSubject(normalizedQuestionSubject)) {
       return res.status(400).json({
         success: false,
-        message: `Invalid subject "${normalizedQuestionSubject}". Must be one of: ${ALLOWED_EXAM_SUBJECTS.join(', ')}`
+        message: `Invalid subject "${normalizedQuestionSubject}"`,
       });
     }
 
@@ -1723,7 +1783,7 @@ export const bulkUploadQuestions = async (req, res) => {
       });
     }
     const examAllowedSubjects = normalizeExamSubjects(exam.subject, exam.subjects)
-      .filter((s) => ALLOWED_EXAM_SUBJECTS.includes(s));
+      .filter((s) => isAllowedExamSubject(s));
 
     // Client must send importSubjects (comma-separated). Only CSV rows whose
     // subject column matches one of these values are imported.
@@ -1739,12 +1799,12 @@ export const bulkUploadQuestions = async (req, res) => {
     const requested = importSubjectsRaw
       .split(/[,;]/)
       .map((s) => s.trim().toLowerCase())
-      .filter((s) => ALLOWED_EXAM_SUBJECTS.includes(s));
+      .filter((s) => isAllowedExamSubject(s));
 
     if (requested.length === 0) {
       return res.status(400).json({
         success: false,
-        message: `Invalid importSubjects. Use: ${ALLOWED_EXAM_SUBJECTS.join(', ')}`,
+        message: `Invalid importSubjects. Use: ${(examAllowedSubjects.length ? examAllowedSubjects : ALLOWED_EXAM_SUBJECTS).join(', ')}`,
       });
     }
 
@@ -1878,8 +1938,8 @@ export const bulkUploadQuestions = async (req, res) => {
 
         // Validate questionType
         const questionType = (getRowValue('questiontype', 'question_type', 'type') || 'mcq').toLowerCase();
-        if (!['mcq', 'multiple', 'integer'].includes(questionType)) {
-          errors.push(`Row ${i + 1}: Invalid questionType "${questionType}". Must be one of: mcq, multiple, integer`);
+        if (!['mcq', 'multiple', 'integer', 'fill_blank', 'descriptive'].includes(questionType)) {
+          errors.push(`Row ${i + 1}: Invalid questionType "${questionType}". Must be one of: mcq, multiple, integer, fill_blank, descriptive`);
           continue;
         }
 
@@ -1890,8 +1950,8 @@ export const bulkUploadQuestions = async (req, res) => {
           skippedSubjectRows++;
           continue;
         }
-        if (!ALLOWED_EXAM_SUBJECTS.includes(subject)) {
-          errors.push(`Row ${i + 1}: Invalid subject "${subject}". Must be one of: ${ALLOWED_EXAM_SUBJECTS.join(', ')}`);
+        if (!isAllowedExamSubject(subject)) {
+          errors.push(`Row ${i + 1}: Invalid subject "${subject}"`);
           continue;
         }
         if (!importFilterSubjects.includes(subject)) {
@@ -2174,45 +2234,58 @@ export const convertPdfToQuestions = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Only PDF files are allowed' });
     }
 
-    const rows = await extractQuestionsFromPdfViaGemini({
-      buffer: req.file.buffer,
-      mimeType: req.file.mimetype || 'application/pdf',
-    });
+    const fallbackSubject = String(exam.subject || exam.subjects?.[0] || 'maths').trim().toLowerCase() || 'maths';
+    const parsed = await extractExamQuestionsFromPdf(req.file.buffer, fallbackSubject);
 
-    const normalized = rows.map((r, idx) => {
-      const questionTypeRaw = String(r?.questionType || '').trim().toUpperCase();
-      const mappedType = questionTypeRaw === 'MSQ' ? 'multiple' : questionTypeRaw === 'INTEGER' ? 'integer' : 'mcq';
-      const subject = String(r?.subject ?? '').trim().toLowerCase();
-      const marks = Number(r?.marks);
-      return {
-        row: idx + 1,
-        questionText: String(r?.questionText || '').trim(),
-        questionType: mappedType,
-        subject,
-        marks: Number.isFinite(marks) && marks > 0 ? marks : 1,
-        option1: String(r?.option1 || '').trim(),
-        option2: String(r?.option2 || '').trim(),
-        option3: String(r?.option3 || '').trim(),
-        option4: String(r?.option4 || '').trim(),
-        correctAnswer: String(r?.correctAnswer || '').trim(),
-        explanation: String(r?.explanation || '').trim(),
-      };
-    }).filter((r) => r.questionText);
+    let createdById = req.userId;
+    if (!createdById || !mongoose.Types.ObjectId.isValid(createdById)) {
+      createdById = new mongoose.Types.ObjectId();
+    }
+
+    const created = [];
+    let addedMarks = 0;
+    for (const row of parsed) {
+      const question = new Question({
+        questionText: row.questionText,
+        questionType: row.questionType,
+        options: row.options,
+        correctAnswer: row.correctAnswer,
+        marks: row.marks,
+        negativeMarks: 0,
+        subject: row.subject || fallbackSubject,
+        chapter: 'General',
+        exam: examId,
+        board: exam.board,
+        createdBy: createdById,
+      });
+      await question.save();
+      created.push(question._id);
+      addedMarks += Number(row.marks) || 0;
+    }
+
+    if (created.length) {
+      await Exam.updateOne(
+        { _id: examId },
+        buildSafeAppendQuestionsPipeline({
+          questionIds: created,
+          totalQuestionsDelta: created.length,
+          totalMarksDelta: addedMarks,
+        }),
+      );
+      await syncExamQuestionTotals(examId);
+    }
 
     return res.json({
       success: true,
-      data: normalized,
-      message: `Extracted ${normalized.length} question(s) from PDF.`,
+      created: created.length,
+      count: created.length,
+      data: parsed,
+      message: `Added ${created.length} question(s) from the PDF.`,
     });
   } catch (error) {
     console.error('❌ convertPdfToQuestions error:', error);
     const msg = String(error?.message || 'Failed to extract questions from PDF');
-    const status =
-      msg.includes('Gemini API key is missing') ? 500 :
-      /quota exceeded|resource_exhausted|429/i.test(msg) ? 429 :
-      msg.includes('Gemini PDF extraction failed') ? 502 :
-      msg.includes('invalid JSON') || msg.includes('did not return a JSON array') ? 422 :
-      500;
+    const status = Number(error?.status) || 500;
     return res.status(status).json({
       success: false,
       message: msg,

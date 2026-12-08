@@ -47,6 +47,7 @@ import { API_BASE_URL } from "@/lib/api-config";
 import { cn } from "@/lib/utils";
 import { useSuperAdminDrawerNav } from "@/hooks/use-mobile";
 import { ArrowLeft, Play } from "lucide-react";
+import { ServerStorageCard } from "@/components/super-admin/ServerStorageCard";
 import { SuperAdminPageHeader } from "@/components/super-admin/premium/SuperAdminPageHeader";
 import { SuperAdminStatCard } from "@/components/super-admin/premium/SuperAdminStatCard";
 import { SuperAdminActionTile } from "@/components/super-admin/premium/SuperAdminActionTile";
@@ -320,6 +321,8 @@ export default function SuperAdminDashboard() {
             </Button>
           }
         />
+
+        <ServerStorageCard />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <SuperAdminStatCard

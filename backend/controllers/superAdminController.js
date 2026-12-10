@@ -729,10 +729,15 @@ export const createAdmin = async (req, res) => {
           'Add at least one licensed product (book product or Abacus) with at least one class and max students per class for this school',
       });
     }
-    if (!schoolFields.schoolDetails.city || !schoolFields.schoolDetails.district || !schoolFields.schoolDetails.state) {
+    if (
+      !schoolFields.schoolDetails.city ||
+      !schoolFields.schoolDetails.district ||
+      !schoolFields.schoolDetails.state ||
+      !schoolFields.schoolDetails.area
+    ) {
       return res.status(400).json({
         success: false,
-        message: 'City, district, and state are required for school information'
+        message: 'City, district, state, and zone are required for school information'
       });
     }
 
@@ -1040,11 +1045,12 @@ export const updateAdmin = async (req, res) => {
       if (
         !schoolFields.schoolDetails.city ||
         !schoolFields.schoolDetails.district ||
-        !schoolFields.schoolDetails.state
+        !schoolFields.schoolDetails.state ||
+        !schoolFields.schoolDetails.area
       ) {
         return res.status(400).json({
           success: false,
-          message: 'City, district, and state are required for school information',
+          message: 'City, district, state, and zone are required for school information',
         });
       }
 

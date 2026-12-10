@@ -42,11 +42,33 @@ type ExamFormState = {
   startDate: string;
   endDate: string;
   isSchoolSpecific: boolean;
+  audienceMode: 'all' | 'state' | 'zone' | 'schools';
+  targetStates: string[];
+  targetZones: string[];
   targetSchools: string[];
 };
 
 function schoolLabel(s: SchoolAdmin) {
   return s.schoolName || s.name || s.email || 'School';
+}
+
+function schoolState(s: SchoolAdmin) {
+  return (s.schoolDetails?.state || s.state || '').trim();
+}
+
+function schoolZone(s: SchoolAdmin) {
+  return (s.schoolDetails?.area || '').trim();
+}
+
+function uniqueLabels(values: string[]) {
+  const seen = new Map<string, string>();
+  values.forEach((value) => {
+    const label = value.trim();
+    if (!label) return;
+    const key = label.toLowerCase();
+    if (!seen.has(key)) seen.set(key, label);
+  });
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
 }
 
 function defaultCreateForm(): ExamFormState {
@@ -67,6 +89,9 @@ function defaultCreateForm(): ExamFormState {
     startDate: formatExamDatetime(now),
     endDate: formatExamDatetime(end),
     isSchoolSpecific: false,
+    audienceMode: 'all',
+    targetStates: [],
+    targetZones: [],
     targetSchools: [],
   };
 }
@@ -100,6 +125,9 @@ function examToForm(exam: Exam): ExamFormState {
     startDate: formatExamDatetime(new Date(exam.startDate)),
     endDate: formatExamDatetime(new Date(exam.endDate)),
     isSchoolSpecific: Boolean(exam.isSchoolSpecific),
+    audienceMode: exam.audienceMode || (exam.isSchoolSpecific ? 'schools' : 'all'),
+    targetStates: exam.targetStates || [],
+    targetZones: exam.targetZones || [],
     targetSchools: (exam.targetSchools || []).map((s) =>
       typeof s === 'string' ? s : String(s._id),
     ),
@@ -122,8 +150,11 @@ function buildPayload(form: ExamFormState) {
     startDate: parseExamDatetime(form.startDate),
     endDate: parseExamDatetime(form.endDate),
     board: 'CBSE',
-    isSchoolSpecific: form.isSchoolSpecific,
-    targetSchools: form.isSchoolSpecific ? form.targetSchools : [],
+    isSchoolSpecific: form.audienceMode !== 'all',
+    audienceMode: form.audienceMode,
+    targetStates: form.audienceMode === 'state' ? form.targetStates : [],
+    targetZones: form.audienceMode === 'zone' ? form.targetZones : [],
+    targetSchools: form.audienceMode === 'schools' ? form.targetSchools : [],
     classNumber: form.assignedClasses[0],
     subject: form.subjects[0],
   };
@@ -196,8 +227,19 @@ export function SuperAdminExamForm({ examId }: Props) {
   const filteredSchools = useMemo(() => {
     const q = schoolSearch.trim().toLowerCase();
     if (!q) return schools;
-    return schools.filter((s) => schoolLabel(s).toLowerCase().includes(q));
+    return schools.filter((s) =>
+      `${schoolLabel(s)} ${schoolState(s)} ${schoolZone(s)}`.toLowerCase().includes(q),
+    );
   }, [schools, schoolSearch]);
+
+  const stateOptions = useMemo(
+    () => uniqueLabels(schools.map(schoolState)),
+    [schools],
+  );
+  const zoneOptions = useMemo(
+    () => uniqueLabels(schools.map(schoolZone)),
+    [schools],
+  );
 
   const toggleClass = (cls: string) => {
     setForm((f) => {
@@ -229,6 +271,19 @@ export function SuperAdminExamForm({ examId }: Props) {
     });
   };
 
+  const togglePlace = (key: 'targetStates' | 'targetZones', label: string) => {
+    setForm((f) => {
+      const current = f[key];
+      const exists = current.some((item) => item.toLowerCase() === label.toLowerCase());
+      return {
+        ...f,
+        [key]: exists
+          ? current.filter((item) => item.toLowerCase() !== label.toLowerCase())
+          : [...current, label],
+      };
+    });
+  };
+
   const toggleSchool = (id: string) => {
     setForm((f) => {
       const set = new Set(f.targetSchools);
@@ -251,7 +306,15 @@ export function SuperAdminExamForm({ examId }: Props) {
       setMsg('Select a class and a subject');
       return;
     }
-    if (form.isSchoolSpecific && form.targetSchools.length === 0) {
+    if (form.audienceMode === 'state' && form.targetStates.length === 0) {
+      setMsg('Select at least one state');
+      return;
+    }
+    if (form.audienceMode === 'zone' && form.targetZones.length === 0) {
+      setMsg('Select at least one zone');
+      return;
+    }
+    if (form.audienceMode === 'schools' && form.targetSchools.length === 0) {
       setMsg('Select at least one school');
       return;
     }
@@ -384,19 +447,52 @@ export function SuperAdminExamForm({ examId }: Props) {
             multiline
           />
 
-          <Pressable
-            style={styles.toggleRow}
-            onPress={() => setForm((f) => ({ ...f, isSchoolSpecific: !f.isSchoolSpecific }))}
-          >
-            <Ionicons
-              name={form.isSchoolSpecific ? 'checkbox' : 'square-outline'}
-              size={22}
-              color={form.isSchoolSpecific ? colors.emerald : colors.textMuted}
-            />
-            <Text style={styles.toggleText}>Assign to specific schools only</Text>
-          </Pressable>
+          <Text style={styles.sectionLabel}>Send exam to</Text>
+          <ChipRow
+            items={[
+              { id: 'all', label: 'All schools' },
+              { id: 'state', label: 'State' },
+              { id: 'zone', label: 'Zone' },
+              { id: 'schools', label: 'Schools' },
+            ]}
+            selected={form.audienceMode}
+            onSelect={(id) =>
+              setForm((f) => ({
+                ...f,
+                audienceMode: id as ExamFormState['audienceMode'],
+                isSchoolSpecific: id !== 'all',
+              }))
+            }
+          />
+          <Text style={styles.hint}>
+            Zone is the area name saved on the school. Pick a state, a zone, or one or more schools.
+          </Text>
 
-          {form.isSchoolSpecific ? (
+          {form.audienceMode === 'state' ? (
+            stateOptions.length ? (
+              <MultiChipRow
+                items={stateOptions.map((label) => ({ id: label, label }))}
+                selectedIds={form.targetStates}
+                onToggle={(id) => togglePlace('targetStates', id)}
+              />
+            ) : (
+              <Text style={styles.hint}>No school states yet.</Text>
+            )
+          ) : null}
+
+          {form.audienceMode === 'zone' ? (
+            zoneOptions.length ? (
+              <MultiChipRow
+                items={zoneOptions.map((label) => ({ id: label, label }))}
+                selectedIds={form.targetZones}
+                onToggle={(id) => togglePlace('targetZones', id)}
+              />
+            ) : (
+              <Text style={styles.hint}>No zones yet. Add a zone when creating a school.</Text>
+            )
+          ) : null}
+
+          {form.audienceMode === 'schools' ? (
             <View style={styles.schoolBlock}>
               <View style={styles.searchWrap}>
                 <Ionicons name="search-outline" size={18} color={colors.textMuted} style={styles.searchIcon} />
@@ -404,16 +500,36 @@ export function SuperAdminExamForm({ examId }: Props) {
                   style={styles.searchInput}
                   value={schoolSearch}
                   onChangeText={setSchoolSearch}
-                  placeholder="Search schools by name or email…"
+                  placeholder="Search schools by name, zone, or state…"
                   placeholderTextColor={colors.textMuted}
                   autoCapitalize="none"
                   autoCorrect={false}
                 />
               </View>
-              <Text style={styles.hint}>
-                {filteredSchools.length} of {schools.length} schools
-                {form.targetSchools.length ? ` · ${form.targetSchools.length} selected` : ''}
-              </Text>
+              <View style={styles.schoolMetaRow}>
+                <Text style={styles.hint}>
+                  {filteredSchools.length} of {schools.length} schools
+                  {form.targetSchools.length ? ` · ${form.targetSchools.length} selected` : ''}
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    setForm((f) => {
+                      const visible = filteredSchools.map((s) => s._id);
+                      const selected = new Set(f.targetSchools);
+                      const allVisible = visible.length > 0 && visible.every((id) => selected.has(id));
+                      if (allVisible) visible.forEach((id) => selected.delete(id));
+                      else visible.forEach((id) => selected.add(id));
+                      return { ...f, targetSchools: [...selected] };
+                    });
+                  }}
+                >
+                  <Text style={styles.selectShown}>
+                    {filteredSchools.length > 0 && filteredSchools.every((s) => form.targetSchools.includes(s._id))
+                      ? 'Clear shown'
+                      : 'Select shown'}
+                  </Text>
+                </Pressable>
+              </View>
               {filteredSchools.length === 0 ? (
                 <Text style={styles.hint}>
                   {schoolSearch.trim() ? 'No schools match your search.' : 'No schools available.'}
@@ -421,6 +537,7 @@ export function SuperAdminExamForm({ examId }: Props) {
               ) : (
                 filteredSchools.map((s) => {
                   const active = form.targetSchools.includes(s._id);
+                  const place = [schoolZone(s), schoolState(s)].filter(Boolean).join(' · ');
                   return (
                     <Pressable key={s._id} style={styles.schoolRow} onPress={() => toggleSchool(s._id)}>
                       <Ionicons
@@ -428,7 +545,10 @@ export function SuperAdminExamForm({ examId }: Props) {
                         size={20}
                         color={active ? colors.emerald : colors.textMuted}
                       />
-                      <Text style={styles.schoolName}>{schoolLabel(s)}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.schoolName}>{schoolLabel(s)}</Text>
+                        {place ? <Text style={styles.hint}>{place}</Text> : null}
+                      </View>
                     </Pressable>
                   );
                 })
@@ -472,6 +592,9 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   hint: { fontSize: 12, color: colors.textMuted, lineHeight: 18 },
+  sectionLabel: { fontSize: 13, fontWeight: '700', color: colors.text, marginTop: 4 },
+  schoolMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  selectShown: { fontSize: 12, fontWeight: '700', color: colors.emerald },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
   toggleText: { flex: 1, fontSize: 14, color: colors.text, fontWeight: '600' },
   schoolBlock: { gap: 8, marginTop: 4 },

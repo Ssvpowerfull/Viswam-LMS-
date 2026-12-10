@@ -6,6 +6,7 @@ import {
   Image,
   Linking,
   Modal,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { LoadingView } from '@/src/components/LoadingView';
 import { ExamDetailedReportNative } from '@/src/components/student/ExamDetailedReportNative';
@@ -69,6 +71,8 @@ export function StudentExamsNative() {
   const [programme, setProgramme] = useState('all');
   const [phase, setPhase] = useState<Phase>('list');
   const [loading, setLoading] = useState(!cached);
+  const [refreshing, setRefreshing] = useState(false);
+  const primed = useRef(Boolean(cached));
   const [exams, setExams] = useState<Exam[]>(() => cached?.exams ?? []);
   const [results, setResults] = useState<ExamResult[]>(() => cached?.results ?? []);
   const [rankings, setRankings] = useState<ExamRanking[]>(() => cached?.rankings ?? []);
@@ -85,11 +89,12 @@ export function StudentExamsNative() {
   } | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
 
-  const load = useCallback(async (refresh = false) => {
-    if (refresh) setLoading(true);
-    else if (!getCachedStudentExamsBootstrap()) setLoading(true);
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent && !primed.current) setLoading(true);
+    if (opts?.silent && primed.current) setRefreshing(true);
     try {
-      const data = await fetchStudentExamsBootstrap(refresh ? { refresh: true } : undefined);
+      const data = await fetchStudentExamsBootstrap({ refresh: true });
+      primed.current = true;
       setExams(data.exams);
       setResults(data.results);
       setRankings(data.rankings);
@@ -97,12 +102,15 @@ export function StudentExamsNative() {
       Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load exams');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      void load({ silent: primed.current });
+    }, [load]),
+  );
 
   useEffect(() => {
     setExamTaking(phase === 'take');
@@ -230,6 +238,9 @@ export function StudentExamsNative() {
         stickyHeaderIndices={[1]}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.listScroll}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => void load({ silent: true })} />
+        }
       >
         <LinearGradient
           colors={['#4f46e5', '#7c3aed', '#c026d3']}
@@ -243,12 +254,12 @@ export function StudentExamsNative() {
               <Text style={styles.listHeroSub}>Practice, compete, and track your performance</Text>
             </View>
             <Pressable
-              onPress={() => void load()}
+              onPress={() => void load({ silent: true })}
               hitSlop={12}
               style={styles.refreshBtn}
-              disabled={loading || reportLoading}
+              disabled={loading || refreshing || reportLoading}
             >
-              {loading || reportLoading ? (
+              {loading || refreshing || reportLoading ? (
                 <ActivityIndicator color="#fff" size="small" />
               ) : (
                 <Ionicons name="refresh" size={20} color="#fff" />
@@ -647,16 +658,53 @@ function ExamTakeNative({
           )}
         </Pressable>
       </View>
+      <View style={[styles.takeNav, { borderBottomColor: c.border, backgroundColor: c.surface }]}>
+        <Pressable
+          style={[styles.outlineBtn, { borderColor: c.border, marginTop: 0 }, index === 0 && styles.btnDisabled]}
+          disabled={index === 0}
+          onPress={() => setIndex((i) => Math.max(0, i - 1))}
+        >
+          <Text style={[styles.outlineBtnText, { color: index === 0 ? c.textMuted : c.primary }]}>Previous</Text>
+        </Pressable>
+        <Pressable
+          style={[
+            styles.primaryBtn,
+            { backgroundColor: c.primary, marginTop: 0 },
+            index >= questions.length - 1 && styles.btnDisabled,
+          ]}
+          disabled={index >= questions.length - 1}
+          onPress={() => setIndex((i) => Math.min(questions.length - 1, i + 1))}
+        >
+          <Text style={styles.primaryBtnText}>Next</Text>
+        </Pressable>
+      </View>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.pad}>
         {exam.paperUrl ? (
           <Pressable onPress={() => void Linking.openURL(exam.paperUrl || '')}>
             <Text style={{ color: c.primary, fontWeight: '700', marginBottom: 8 }}>Open the question paper</Text>
           </Pressable>
         ) : null}
+        <Text style={[styles.qProgress, { color: c.textMuted }]}>QUESTION</Text>
         <Text style={[styles.qText, { color: c.text }]}>{current?.questionText}</Text>
-        {current?.questionImage ? (
-          <Image source={{ uri: current.questionImage }} style={{ width: '100%', height: 180, marginBottom: 12 }} resizeMode="contain" />
+        {(current?.questionImages?.length ? current.questionImages : current?.questionImage ? [current.questionImage] : []).length > 0 ? (
+          <Text style={[styles.qProgress, { color: c.textMuted }]}>
+            {(current?.questionImages?.length || 0) > 1 ? 'DIAGRAMS' : 'DIAGRAM'}
+          </Text>
         ) : null}
+        {(current?.questionImages?.length ? current.questionImages : current?.questionImage ? [current.questionImage] : []).map((src) => (
+          <Image key={src} source={{ uri: src }} style={{ width: '100%', height: 180, marginBottom: 12 }} resizeMode="contain" />
+        ))}
+        <Text style={[styles.qProgress, { color: c.textMuted }]}>
+          {current?.questionType === 'fill_blank'
+            ? 'FILL IN THE BLANK'
+            : current?.questionType === 'multiple'
+              ? 'OPTIONS · SELECT EVERY CORRECT ANSWER'
+              : current?.questionType === 'mcq'
+                ? 'OPTIONS · CHOOSE ONE'
+                : current?.questionType === 'descriptive'
+                  ? 'WRITE YOUR ANSWER'
+                  : 'YOUR ANSWER'}
+        </Text>
         {current?.questionType === 'integer' || current?.questionType === 'fill_blank' || current?.questionType === 'descriptive' ? (
           <TextInput
             style={[
@@ -706,37 +754,17 @@ function ExamTakeNative({
                   }
                 }}
               >
-                <Text style={[styles.optionText, { color: c.text }]}>{text}</Text>
+                <View style={{ flex: 1 }}>
+                  {text ? <Text style={[styles.optionText, { color: c.text }]}>{text}</Text> : null}
+                  {opt.image ? (
+                    <Image source={{ uri: opt.image }} style={{ width: '100%', height: 140, marginTop: 8 }} resizeMode="contain" />
+                  ) : null}
+                </View>
               </Pressable>
             );
           })
         )}
       </ScrollView>
-      <View style={[styles.takeFooter, { borderTopColor: c.border, backgroundColor: c.surface }]}>
-        <Pressable
-          style={[styles.outlineBtn, { borderColor: c.border, marginTop: 0 }, index === 0 && styles.btnDisabled]}
-          disabled={index === 0}
-          onPress={() => setIndex((i) => Math.max(0, i - 1))}
-        >
-          <Text style={[styles.outlineBtnText, { color: index === 0 ? c.textMuted : c.primary }]}>Previous</Text>
-        </Pressable>
-        {index < questions.length - 1 ? (
-          <Pressable
-            style={[styles.primaryBtn, { backgroundColor: c.primary, marginTop: 0 }]}
-            onPress={() => setIndex((i) => Math.min(questions.length - 1, i + 1))}
-          >
-            <Text style={styles.primaryBtnText}>Next</Text>
-          </Pressable>
-        ) : (
-          <Pressable
-            style={[styles.primaryBtn, { backgroundColor: '#059669', marginTop: 0 }]}
-            disabled={submitting}
-            onPress={promptSubmit}
-          >
-            <Text style={styles.primaryBtnText}>Submit</Text>
-          </Pressable>
-        )}
-      </View>
       <Modal visible={confirmOpen} transparent animationType="fade" onRequestClose={() => setConfirmOpen(false)}>
         <View style={styles.confirmBackdrop}>
           <View style={[styles.confirmCard, { backgroundColor: c.surface }]}>
@@ -967,6 +995,13 @@ const styles = StyleSheet.create({
     padding: spacing['4'],
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  takeNav: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingHorizontal: spacing['4'],
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   pad: { padding: spacing['4'], paddingBottom: spacing['8'], gap: spacing['3'] },
   cardTitle: { fontSize: 16, fontWeight: '800' },
   cardMeta: { fontSize: 13 },
@@ -1018,12 +1053,6 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   optionText: { fontSize: 15 },
-  takeFooter: {
-    flexDirection: 'row',
-    gap: 12,
-    padding: spacing['4'],
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
   confirmBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.55)',

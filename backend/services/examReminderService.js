@@ -1,10 +1,12 @@
 import Exam from '../models/Exam.js';
 import User from '../models/User.js';
+import School from '../models/School.js';
 import Product from '../models/Product.js';
 import PushDevice from '../models/PushDevice.js';
 import { normalizeProductCode } from '../constants/products.js';
 import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
 import { sendExpoPushMessages } from './pushNotificationService.js';
+import { audienceModeOf, studentMatchesExamAudience } from '../utils/examAudience.js';
 
 function studentMatchesExam(student, exam, openAccess) {
   const classes = (exam.assignedClasses || []).map((c) => String(c).trim().toLowerCase()).filter(Boolean);
@@ -32,8 +34,25 @@ async function pushExamNotice(exam, kind) {
     role: 'student',
     isActive: { $ne: false },
   })
-    .select('_id classNumber licensedProductCode productCodes studentProductAssignments')
+    .select('_id classNumber licensedProductCode productCodes studentProductAssignments assignedAdmin')
     .lean();
+
+  const mode = audienceModeOf(exam);
+  const placeByAdmin = new Map();
+  if (mode === 'state' || mode === 'zone' || mode === 'schools') {
+    const adminIds = [...new Set(students.map((student) => student.assignedAdmin).filter(Boolean))];
+    if (adminIds.length) {
+      const schools = await School.find({ adminUserId: { $in: adminIds } })
+        .select('adminUserId schoolDetails')
+        .lean();
+      for (const school of schools) {
+        placeByAdmin.set(String(school.adminUserId), {
+          state: school.schoolDetails?.state || '',
+          zone: school.schoolDetails?.area || '',
+        });
+      }
+    }
+  }
 
   const product = exam.productCode
     ? await Product.findOne({ code: normalizeProductCode(exam.productCode), isActive: { $ne: false } })
@@ -42,7 +61,15 @@ async function pushExamNotice(exam, kind) {
     : null;
   const openAccess = Boolean(product?.openAccess);
   const allowed = new Set(
-    students.filter((student) => studentMatchesExam(student, exam, openAccess)).map((student) => String(student._id)),
+    students.filter((student) => {
+      if (!studentMatchesExam(student, exam, openAccess)) return false;
+      const place = placeByAdmin.get(String(student.assignedAdmin || '')) || {};
+      return studentMatchesExamAudience(exam, {
+        adminId: student.assignedAdmin,
+        state: place.state,
+        zone: place.zone,
+      });
+    }).map((student) => String(student._id)),
   );
   if (!allowed.size) return { sent: 0 };
 

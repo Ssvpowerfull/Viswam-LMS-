@@ -17,10 +17,16 @@ export function SuperAdminExamAddQuestionForm() {
   const [msg, setMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [qText, setQText] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [imageUrl2, setImageUrl2] = useState('');
   const [opt1, setOpt1] = useState('');
   const [opt2, setOpt2] = useState('');
   const [opt3, setOpt3] = useState('');
   const [opt4, setOpt4] = useState('');
+  const [optImg1, setOptImg1] = useState('');
+  const [optImg2, setOptImg2] = useState('');
+  const [optImg3, setOptImg3] = useState('');
+  const [optImg4, setOptImg4] = useState('');
   const [correctOpt, setCorrectOpt] = useState('1');
   const [qType, setQType] = useState<QuestionType>('mcq');
   const [writtenAnswer, setWrittenAnswer] = useState('');
@@ -34,27 +40,48 @@ export function SuperAdminExamAddQuestionForm() {
       return;
     }
     const written = qType === 'integer' || qType === 'fill_blank' || qType === 'descriptive';
-    const opts = [opt1, opt2, opt3, opt4].map((o) => o.trim()).filter(Boolean);
-    if (!qText.trim() || (!written && opts.length < 2)) {
-      setMsg(written ? 'Question text is required' : 'Question text and at least 2 options required');
+    const choice = qType === 'mcq' || qType === 'multiple';
+    const optRows = [
+      { text: opt1.trim(), image: optImg1.trim() },
+      { text: opt2.trim(), image: optImg2.trim() },
+      { text: opt3.trim(), image: optImg3.trim() },
+      { text: opt4.trim(), image: optImg4.trim() },
+    ].filter((row) => row.text || row.image);
+    const opts = optRows.map((row, i) => ({
+      text: row.text || `Option ${String.fromCharCode(65 + i)}`,
+      image: row.image || undefined,
+    }));
+    const diagrams = [imageUrl.trim(), imageUrl2.trim()].filter(Boolean);
+    if ((!qText.trim() && diagrams.length === 0) || (!choice && !written) || (choice && opts.length < 2)) {
+      setMsg(written ? 'Question text or a diagram is required' : 'Add question text or a diagram, and at least 2 options');
       return;
     }
     if ((qType === 'integer' || qType === 'fill_blank') && !writtenAnswer.trim()) {
       setMsg('Enter the correct answer');
       return;
     }
-    const ci = Math.max(0, Math.min(opts.length - 1, Number(correctOpt) - 1));
+    const correctIndexes = qType === 'multiple'
+      ? correctOpt.split(/[^0-9]+/).map((n) => Number(n) - 1).filter((n) => n >= 0 && n < opts.length)
+      : [Math.max(0, Math.min(opts.length - 1, Number(correctOpt) - 1))];
     setSaving(true);
     setMsg('');
     try {
       await addExamQuestion(id, {
         questionText: qText.trim(),
+        questionImage: diagrams[0],
+        questionImages: diagrams,
         questionType: qType,
         subject: qSubject,
         marks: Number(marks) || 4,
         negativeMarks: Number(negativeMarks) || 0,
-        options: written ? [] : opts.map((text, i) => ({ text, isCorrect: i === ci })),
-        correctAnswer: written ? writtenAnswer.trim() : opts[ci],
+        options: choice
+          ? opts.map((opt, i) => ({ ...opt, isCorrect: correctIndexes.includes(i) }))
+          : [],
+        correctAnswer: written
+          ? writtenAnswer.trim()
+          : qType === 'multiple'
+            ? opts.filter((_, i) => correctIndexes.includes(i)).map((opt) => opt.text)
+            : opts[correctIndexes[0]]?.text || opts[0]?.text,
       });
       router.back();
     } catch (e) {
@@ -77,9 +104,10 @@ export function SuperAdminExamAddQuestionForm() {
         <Text style={styles.label}>Type</Text>
         <ChipRow
           items={[
-            { id: 'mcq', label: 'MCQ' },
+            { id: 'mcq', label: 'Choose one' },
+            { id: 'multiple', label: 'Multiple' },
+            { id: 'fill_blank', label: 'Blank' },
             { id: 'integer', label: 'Numerical' },
-            { id: 'fill_blank', label: 'Fill blank' },
             { id: 'descriptive', label: 'Descriptive' },
           ]}
           selected={qType}
@@ -93,18 +121,24 @@ export function SuperAdminExamAddQuestionForm() {
           onSelect={(v) => setQSubject(v as ExamSubject)}
         />
 
-        <SaField label="Question text" value={qText} onChangeText={setQText} multiline placeholder="Enter question. You can describe a diagram, table, or formula here, and attach the paper from the computer." />
-        {qType === 'mcq' ? (
+        <SaField label="Question" value={qText} onChangeText={setQText} multiline placeholder="Write the question" />
+        <SaField label="Diagram 1 link (optional)" value={imageUrl} onChangeText={setImageUrl} placeholder="Image address" />
+        <SaField label="Diagram 2 link (optional)" value={imageUrl2} onChangeText={setImageUrl2} placeholder="Second diagram" />
+        {qType === 'mcq' || qType === 'multiple' ? (
           <>
+            <Text style={styles.label}>Options</Text>
             <SaField label="Option 1" value={opt1} onChangeText={setOpt1} />
+            <SaField label="Option 1 image link" value={optImg1} onChangeText={setOptImg1} placeholder="Optional" />
             <SaField label="Option 2" value={opt2} onChangeText={setOpt2} />
+            <SaField label="Option 2 image link" value={optImg2} onChangeText={setOptImg2} placeholder="Optional" />
             <SaField label="Option 3" value={opt3} onChangeText={setOpt3} />
+            <SaField label="Option 3 image link" value={optImg3} onChangeText={setOptImg3} placeholder="Optional" />
             <SaField label="Option 4" value={opt4} onChangeText={setOpt4} />
+            <SaField label="Option 4 image link" value={optImg4} onChangeText={setOptImg4} placeholder="Optional" />
             <SaField
-              label="Correct option (1-4)"
+              label={qType === 'multiple' ? 'Correct options (example 1,3)' : 'Correct option (1-4)'}
               value={correctOpt}
               onChangeText={setCorrectOpt}
-              keyboardType="numeric"
             />
           </>
         ) : qType === 'descriptive' ? (

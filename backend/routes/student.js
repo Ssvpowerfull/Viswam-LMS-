@@ -10,6 +10,7 @@ import User from '../models/User.js';
 import Video from '../models/Video.js';
 import Assessment from '../models/Assessment.js';
 import Exam from '../models/Exam.js';
+import School from '../models/School.js';
 import Question from '../models/Question.js';
 import Teacher from '../models/Teacher.js';
 import Subject from '../models/Subject.js';
@@ -38,6 +39,7 @@ import Product from '../models/Product.js';
 import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
 import { normalizeProductCode } from '../constants/products.js';
 import { getStudentProductAssignments, studentHasProductAccess } from '../services/studentAssignments.js';
+import { studentMatchesExamAudience } from '../utils/examAudience.js';
 import {
   examMatchesStudentAssignedClass,
   resolveStudentClassNumber,
@@ -1440,30 +1442,29 @@ function examVisibleForStudentProduct(exam, assignments, openCodes) {
   return studentHasProductAccess(assignments, code);
 }
 
-const canStudentAccessExam = (exam, studentAdminId) => {
-  if (!exam) return false;
-  if (!studentAdminId) return !exam.isSchoolSpecific;
-
-  const toIdString = (value) => {
-    if (!value) return '';
-    if (typeof value === 'object' && value._id) return String(value._id);
-    return String(value);
+async function loadStudentSchoolPlace(studentAdminId) {
+  if (!studentAdminId || !mongoose.Types.ObjectId.isValid(String(studentAdminId))) {
+    return { state: '', zone: '' };
+  }
+  const [admin, school] = await Promise.all([
+    User.findById(studentAdminId).select('schoolDetails').lean(),
+    School.findOne({ adminUserId: studentAdminId }).select('schoolDetails').lean(),
+  ]);
+  const schoolDetails = school?.schoolDetails || {};
+  const adminDetails = admin?.schoolDetails || {};
+  return {
+    state: schoolDetails.state || adminDetails.state || '',
+    zone: schoolDetails.area || adminDetails.area || '',
   };
+}
 
-  const studentAdminIdStr = String(studentAdminId);
-  const examSchoolIdStr = toIdString(exam.schoolId);
-  const targetSchoolIds = Array.isArray(exam.targetSchools)
-    ? exam.targetSchools.map((id) => toIdString(id)).filter(Boolean)
-    : [];
-
-  // Non-school-specific exams are visible to everyone on the board.
-  if (!exam.isSchoolSpecific) return true;
-
-  // School-specific exam: allow only if student's assigned admin/school matches.
-  if (examSchoolIdStr && examSchoolIdStr === studentAdminIdStr) return true;
-  if (targetSchoolIds.includes(studentAdminIdStr)) return true;
-
-  return false;
+const canStudentAccessExam = (exam, studentAdminId, place = {}) => {
+  if (!exam) return false;
+  return studentMatchesExamAudience(exam, {
+    adminId: studentAdminId,
+    state: place.state,
+    zone: place.zone,
+  });
 };
 
 // Get student's exams (respect school targeting)
@@ -1482,9 +1483,10 @@ router.get('/exams', async (req, res) => {
 
     const studentClassNumber = resolveStudentClassNumber(student, student.assignedClass);
     const studentAdminId = student.assignedAdmin?._id || student.assignedAdmin;
-    const [studentProducts, openProductCodes] = await Promise.all([
+    const [studentProducts, openProductCodes, schoolPlace] = await Promise.all([
       getStudentProductAssignments(student, student.assignedClass),
       loadOpenProductCodes(),
+      loadStudentSchoolPlace(studentAdminId),
     ]);
 
     // Keep exam discovery broad at DB level, then enforce school targeting in-memory.
@@ -1510,7 +1512,7 @@ router.get('/exams', async (req, res) => {
     // 1) student is allowed to access by school targeting
     // 2) have uploaded questions (avoid empty exam cards)
     const publishedExams = hydratedExams.filter((exam) => {
-      if (!canStudentAccessExam(exam, studentAdminId)) return false;
+      if (!canStudentAccessExam(exam, studentAdminId, schoolPlace)) return false;
       if (!examVisibleForStudentProduct(exam, studentProducts, openProductCodes)) return false;
       if (!examMatchesStudentAssignedClass(exam, studentClassNumber)) return false;
       return Array.isArray(exam?.questions) && exam.questions.length > 0;
@@ -1576,11 +1578,12 @@ router.get('/exams/:examId', async (req, res) => {
 
     const studentClassNumber = resolveStudentClassNumber(student, student.assignedClass);
     const studentAdminId = student.assignedAdmin?._id || student.assignedAdmin;
-    const [studentProducts, openProductCodes] = await Promise.all([
+    const [studentProducts, openProductCodes, schoolPlace] = await Promise.all([
       getStudentProductAssignments(student, student.assignedClass),
       loadOpenProductCodes(),
+      loadStudentSchoolPlace(studentAdminId),
     ]);
-    if (!canStudentAccessExam(exam, studentAdminId)) {
+    if (!canStudentAccessExam(exam, studentAdminId, schoolPlace)) {
       return res.status(403).json({
         success: false,
         message: 'This exam is not assigned to your school.'
@@ -2923,6 +2926,14 @@ router.post('/exam-results', async (req, res) => {
         return res.status(403).json({
           success: false,
           message: 'This exam is not available for your product.',
+        });
+      }
+      const studentAdminId = student.assignedAdmin?._id || student.assignedAdmin;
+      const schoolPlace = await loadStudentSchoolPlace(studentAdminId);
+      if (!canStudentAccessExam(examDoc, studentAdminId, schoolPlace)) {
+        return res.status(403).json({
+          success: false,
+          message: 'This exam is not assigned to your school.',
         });
       }
     }

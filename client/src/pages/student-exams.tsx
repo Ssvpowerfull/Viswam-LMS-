@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -85,9 +85,10 @@ export default function StudentExamsPage() {
     ranking: ExamRanking | null;
   } | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
+  const hasLoaded = useRef(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (!hasLoaded.current) setLoading(true);
     try {
       const [examList, resultList, rankList] = await Promise.all([
         fetchStudentExams(),
@@ -97,6 +98,7 @@ export default function StudentExamsPage() {
       setExams(Array.isArray(examList) ? examList : []);
       setResults(Array.isArray(resultList) ? resultList : []);
       setRankings(Array.isArray(rankList) ? rankList : []);
+      hasLoaded.current = true;
     } catch (e) {
       toast({ title: 'Failed to load exams', description: String(e), variant: 'destructive' });
     } finally {
@@ -106,6 +108,15 @@ export default function StudentExamsPage() {
 
   useEffect(() => {
     void load();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   }, [load]);
 
   const attemptsByExam = useMemo(() => {

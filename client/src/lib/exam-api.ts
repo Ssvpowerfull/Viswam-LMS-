@@ -8,8 +8,9 @@ export type ExamQuestion = {
   _id: string;
   questionText?: string;
   questionImage?: string | null;
+  questionImages?: string[];
   questionType: QuestionType;
-  options?: Array<{ text: string; isCorrect?: boolean; _id?: string }>;
+  options?: Array<{ text: string; image?: string; isCorrect?: boolean; _id?: string }>;
   correctAnswer?: unknown;
   marks: number;
   negativeMarks?: number;
@@ -41,6 +42,9 @@ export type Exam = {
   board: string;
   targetSchools?: Array<{ _id: string; schoolName?: string; fullName?: string } | string>;
   isSchoolSpecific?: boolean;
+  audienceMode?: 'all' | 'state' | 'zone' | 'schools';
+  targetStates?: string[];
+  targetZones?: string[];
   isBoardSpecific?: boolean;
   isAllBoards?: boolean;
   questions?: ExamQuestion[];
@@ -109,13 +113,17 @@ export type CreateExamInput = {
   targetSchools?: string[];
   isSchoolSpecific?: boolean;
   isAllBoards?: boolean;
+  audienceMode?: 'all' | 'state' | 'zone' | 'schools';
+  targetStates?: string[];
+  targetZones?: string[];
 };
 
 export type AddQuestionInput = {
   questionText?: string;
   questionImage?: string;
+  questionImages?: string[];
   questionType: QuestionType;
-  options?: Array<{ text: string; isCorrect?: boolean }>;
+  options?: Array<{ text: string; image?: string; isCorrect?: boolean }>;
   correctAnswer: string | number | string[];
   marks: number;
   negativeMarks?: number;
@@ -324,6 +332,13 @@ export type SchoolAdminOption = {
   fullName?: string;
   name?: string;
   email?: string;
+  state?: string;
+  schoolDetails?: {
+    state?: string;
+    area?: string;
+    district?: string;
+    city?: string;
+  };
 };
 
 function normalizeSchoolAdminOption(

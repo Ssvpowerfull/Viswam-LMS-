@@ -12,6 +12,7 @@ import {
   normalizeDifficulty,
   normalizeQuestionCategory,
 } from '../utils/advancedExamAnalytics.js';
+import { applyExamAudience } from '../utils/examAudience.js';
 
 const QUESTION_CATEGORY_CSV_VALUES = [
   'Numerical',
@@ -807,21 +808,23 @@ export const createExam = async (req, res) => {
       createdByRole: 'super-admin',
       createdBy: createdById,
       isActive: true,
-      isSchoolSpecific: isSchoolSpecific || false,
       isBoardSpecific: isBoardSpecific || false,
       isAllBoards: isAllBoards || false
     };
 
-    // Add target schools if provided
-    if (isSchoolSpecific && targetSchools && Array.isArray(targetSchools) && targetSchools.length > 0) {
-      examData.targetSchools = targetSchools.map((id) => {
-        // Convert to ObjectId if valid
-        if (mongoose.Types.ObjectId.isValid(id)) {
-          return new mongoose.Types.ObjectId(id);
-        }
-        return id;
+    try {
+      applyExamAudience(examData, {
+        audienceMode: req.body.audienceMode,
+        isSchoolSpecific,
+        targetSchools,
+        targetStates: req.body.targetStates,
+        targetZones: req.body.targetZones,
       });
-      examData.schoolId = examData.targetSchools[0];
+    } catch (audienceError) {
+      return res.status(audienceError.status || 400).json({
+        success: false,
+        message: audienceError.message,
+      });
     }
 
     const newExam = new Exam(examData);
@@ -1079,20 +1082,29 @@ export const updateExam = async (req, res) => {
       }
     }
 
-    const { targetSchools: tsBody, isSchoolSpecific: issBody, isAllBoards: iabBody } = req.body;
-    if (tsBody !== undefined && Array.isArray(tsBody)) {
-      exam.targetSchools = tsBody
-        .filter((id) => id != null && id !== '')
-        .map((id) =>
-          mongoose.Types.ObjectId.isValid(id) ? new mongoose.Types.ObjectId(id) : id
-        );
-    }
-    if (issBody !== undefined) exam.isSchoolSpecific = Boolean(issBody);
+    const { isAllBoards: iabBody } = req.body;
     if (iabBody !== undefined) exam.isAllBoards = Boolean(iabBody);
-    if (exam.targetSchools?.length) {
-      exam.schoolId = exam.targetSchools[0];
-    } else if (!exam.isSchoolSpecific) {
-      exam.schoolId = undefined;
+    const audienceTouched =
+      req.body.audienceMode !== undefined ||
+      req.body.isSchoolSpecific !== undefined ||
+      req.body.targetSchools !== undefined ||
+      req.body.targetStates !== undefined ||
+      req.body.targetZones !== undefined;
+    if (audienceTouched) {
+      try {
+        applyExamAudience(exam, {
+          audienceMode: req.body.audienceMode ?? exam.audienceMode,
+          isSchoolSpecific: req.body.isSchoolSpecific ?? exam.isSchoolSpecific,
+          targetSchools: req.body.targetSchools ?? exam.targetSchools,
+          targetStates: req.body.targetStates ?? exam.targetStates,
+          targetZones: req.body.targetZones ?? exam.targetZones,
+        });
+      } catch (audienceError) {
+        return res.status(audienceError.status || 400).json({
+          success: false,
+          message: audienceError.message,
+        });
+      }
     }
 
     // Backfill legacy exams so schema-required fields are always present.
@@ -1164,6 +1176,7 @@ export const addQuestion = async (req, res) => {
     const {
       questionText,
       questionImage,
+      questionImages,
       questionType,
       options,
       correctAnswer,
@@ -1199,8 +1212,17 @@ export const addQuestion = async (req, res) => {
 
     console.log('✅ Exam found:', exam.title, 'Board:', exam.board);
 
-    if (!questionText?.trim() && !questionImage) {
-      return res.status(400).json({ success: false, message: 'Either question text or image is required' });
+    const diagramUrls = [...new Set(
+      [
+        ...(Array.isArray(questionImages) ? questionImages : []),
+        questionImage,
+      ]
+        .map((url) => String(url || '').trim())
+        .filter(Boolean)
+    )];
+
+    if (!questionText?.trim() && diagramUrls.length === 0) {
+      return res.status(400).json({ success: false, message: 'Either question text or at least one diagram is required' });
     }
 
     const allowedQuestionTypes = ['mcq', 'multiple', 'integer', 'fill_blank', 'descriptive'];
@@ -1282,10 +1304,10 @@ export const addQuestion = async (req, res) => {
 
     // Ensure questionText is not empty string if questionImage is not provided
     const finalQuestionText = questionText?.trim() || '';
-    const finalQuestionImage = questionImage?.trim() || null;
+    const finalQuestionImage = diagramUrls[0] || null;
 
     if (!finalQuestionText && !finalQuestionImage) {
-      return res.status(400).json({ success: false, message: 'Either question text or image is required' });
+      return res.status(400).json({ success: false, message: 'Either question text or at least one diagram is required' });
     }
 
     // Format options - ensure empty array for integer type. Each option is
@@ -1294,10 +1316,16 @@ export const addQuestion = async (req, res) => {
     // preview / legacy content generators) stay in sync with correctAnswer.
     const finalOptions = questionType === 'integer' || questionType === 'fill_blank' || questionType === 'descriptive'
       ? []
-      : (options || []).map((opt) => {
-          const text = typeof opt === 'string' ? opt : (opt?.text ?? '');
-          return { text: String(text), isCorrect: false };
-        });
+      : (options || []).map((opt, index) => {
+          const image = typeof opt === 'object' && opt
+            ? String(opt.image || opt.imageUrl || '').trim()
+            : '';
+          let text = typeof opt === 'string' ? opt : (opt?.text ?? '');
+          text = String(text || '').trim();
+          if (!text && image) text = `Option ${String.fromCharCode(65 + index)}`;
+          if (!text) return null;
+          return { text, image, isCorrect: false };
+        }).filter(Boolean);
 
     if (questionType === 'mcq') {
       const correctText = String(formattedCorrectAnswer || '').trim().toLowerCase();
@@ -1399,6 +1427,7 @@ export const addQuestion = async (req, res) => {
     const question = new Question({
       questionText: finalQuestionText || undefined,
       questionImage: finalQuestionImage || undefined,
+      questionImages: diagramUrls,
       questionType,
       options: finalOptions,
       correctAnswer: formattedCorrectAnswer,
@@ -2235,7 +2264,8 @@ export const convertPdfToQuestions = async (req, res) => {
     }
 
     const fallbackSubject = String(exam.subject || exam.subjects?.[0] || 'maths').trim().toLowerCase() || 'maths';
-    const parsed = await extractExamQuestionsFromPdf(req.file.buffer, fallbackSubject);
+    const publicBase = `${req.protocol}://${req.get('host')}`;
+    const parsed = await extractExamQuestionsFromPdf(req.file.buffer, fallbackSubject, publicBase);
 
     let createdById = req.userId;
     if (!createdById || !mongoose.Types.ObjectId.isValid(createdById)) {
@@ -2247,6 +2277,8 @@ export const convertPdfToQuestions = async (req, res) => {
     for (const row of parsed) {
       const question = new Question({
         questionText: row.questionText,
+        questionImage: row.questionImage || undefined,
+        questionImages: Array.isArray(row.questionImages) ? row.questionImages : [],
         questionType: row.questionType,
         options: row.options,
         correctAnswer: row.correctAnswer,

@@ -41,6 +41,7 @@ import {
   bulkUploadExamQuestions,
   convertPdfToQuestions,
   uploadExamPaper,
+  uploadQuestionImage,
   createExam,
   deleteExam,
   deleteExamQuestion,
@@ -117,6 +118,9 @@ const emptyForm = (): CreateExamInput => ({
   board: 'CBSE',
   isSchoolSpecific: false,
   isAllBoards: false,
+  audienceMode: 'all',
+  targetStates: [],
+  targetZones: [],
   targetSchools: [],
 });
 
@@ -160,7 +164,10 @@ export default function ExamManagement() {
     correctIndices: [] as number[],
     integerAnswer: '',
     blankAnswer: '',
+    questionImage: '',
   });
+  const [questionImageFiles, setQuestionImageFiles] = useState<File[]>([]);
+  const [optionImageFiles, setOptionImageFiles] = useState<(File | null)[]>([null, null, null, null]);
   const csvRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
   const paperRef = useRef<HTMLInputElement>(null);
@@ -188,11 +195,36 @@ export default function ExamManagement() {
     }
   }, [examSubjectList]);
 
+  const schoolState = (s: SchoolAdminOption) => (s.schoolDetails?.state || s.state || '').trim();
+  const schoolZone = (s: SchoolAdminOption) => (s.schoolDetails?.area || '').trim();
+
+  const stateOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    schools.forEach((s) => {
+      const label = schoolState(s);
+      if (!label) return;
+      const key = label.toLowerCase();
+      if (!seen.has(key)) seen.set(key, label);
+    });
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  }, [schools]);
+
+  const zoneOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    schools.forEach((s) => {
+      const label = schoolZone(s);
+      if (!label) return;
+      const key = label.toLowerCase();
+      if (!seen.has(key)) seen.set(key, label);
+    });
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  }, [schools]);
+
   const filteredSchools = useMemo(() => {
     const q = schoolSearch.trim().toLowerCase();
     if (!q) return schools;
     return schools.filter((s) => {
-      const label = (s.schoolName || s.fullName || s.email || '').toLowerCase();
+      const label = `${s.schoolName || s.fullName || s.email || ''} ${schoolState(s)} ${schoolZone(s)}`.toLowerCase();
       return label.includes(q);
     });
   }, [schools, schoolSearch]);
@@ -267,6 +299,9 @@ export default function ExamManagement() {
         board: full.board,
         isSchoolSpecific: Boolean(full.isSchoolSpecific),
         isAllBoards: Boolean(full.isAllBoards),
+        audienceMode: full.audienceMode || (full.isSchoolSpecific ? 'schools' : 'all'),
+        targetStates: full.targetStates || [],
+        targetZones: full.targetZones || [],
         targetSchools: (full.targetSchools || []).map((s) =>
           typeof s === 'string' ? s : String(s._id),
         ),
@@ -290,10 +325,26 @@ export default function ExamManagement() {
       toast({ title: 'Select a class and a subject', variant: 'destructive' });
       return;
     }
+    if (form.audienceMode === 'state' && !form.targetStates?.length) {
+      toast({ title: 'Select at least one state', variant: 'destructive' });
+      return;
+    }
+    if (form.audienceMode === 'zone' && !form.targetZones?.length) {
+      toast({ title: 'Select at least one zone', variant: 'destructive' });
+      return;
+    }
+    if (form.audienceMode === 'schools' && !form.targetSchools?.length) {
+      toast({ title: 'Select at least one school', variant: 'destructive' });
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
         ...form,
+        isSchoolSpecific: form.audienceMode !== 'all',
+        targetStates: form.audienceMode === 'state' ? form.targetStates : [],
+        targetZones: form.audienceMode === 'zone' ? form.targetZones : [],
+        targetSchools: form.audienceMode === 'schools' ? form.targetSchools : [],
         startDate: new Date(form.startDate).toISOString(),
         endDate: new Date(form.endDate).toISOString(),
       };
@@ -371,39 +422,58 @@ export default function ExamManagement() {
   const saveQuestion = async () => {
     if (!selectedId) return;
     const written = qForm.questionType === 'fill_blank' || qForm.questionType === 'descriptive' || qForm.questionType === 'integer';
-    const opts = qForm.options.filter((o) => o.trim());
-    if (!written && opts.length < 2) {
-      toast({ title: 'At least 2 options required', variant: 'destructive' });
+    const choiceRows = qForm.options
+      .map((text, index) => ({ text: text.trim(), file: optionImageFiles[index] || null, index }))
+      .filter((row) => row.text || row.file);
+    if (!written && choiceRows.length < 2) {
+      toast({ title: 'At least 2 options required', description: 'Each option needs text, an image, or both.', variant: 'destructive' });
       return;
     }
-    let correctAnswer: string | string[] = '';
-    if (qForm.questionType === 'integer' || qForm.questionType === 'fill_blank') {
-      correctAnswer = (qForm.questionType === 'fill_blank' ? qForm.blankAnswer : qForm.integerAnswer).trim();
-    } else if (qForm.questionType === 'descriptive') {
-      correctAnswer = '';
-    } else if (qForm.questionType === 'multiple') {
-      correctAnswer = qForm.correctIndices.map((i) => opts[i]).filter(Boolean);
-    } else {
-      correctAnswer = opts[qForm.correctIndex] || opts[0] || '';
+    if (!qForm.questionText.trim() && questionImageFiles.length === 0 && !qForm.questionImage.trim()) {
+      toast({ title: 'Add question text or at least one diagram', variant: 'destructive' });
+      return;
     }
     try {
+      const diagramUrls = (
+        await Promise.all(questionImageFiles.map((file) => uploadQuestionImage(file)))
+      ).filter(Boolean);
+      if (qForm.questionImage.trim()) diagramUrls.unshift(qForm.questionImage.trim());
+      const optionImages = await Promise.all(
+        choiceRows.map((row) => (row.file ? uploadQuestionImage(row.file) : Promise.resolve(''))),
+      );
+      const options = choiceRows.map((row, i) => ({
+        text: row.text || `Option ${String.fromCharCode(65 + i)}`,
+        image: optionImages[i] || undefined,
+        isCorrect:
+          qForm.questionType === 'multiple'
+            ? qForm.correctIndices.includes(row.index)
+            : row.index === qForm.correctIndex,
+      }));
+      let correctAnswer: string | string[] = '';
+      if (qForm.questionType === 'integer' || qForm.questionType === 'fill_blank') {
+        correctAnswer = (qForm.questionType === 'fill_blank' ? qForm.blankAnswer : qForm.integerAnswer).trim();
+      } else if (qForm.questionType === 'descriptive') {
+        correctAnswer = '';
+      } else if (qForm.questionType === 'multiple') {
+        correctAnswer = options.filter((opt) => opt.isCorrect).map((opt) => opt.text);
+      } else {
+        correctAnswer = options.find((opt) => opt.isCorrect)?.text || options[0]?.text || '';
+      }
       await addExamQuestion(selectedId, {
         questionText: qForm.questionText,
+        questionImage: diagramUrls[0] || undefined,
+        questionImages: diagramUrls,
         questionType: qForm.questionType,
         subject: qForm.subject,
         marks: qForm.marks,
         negativeMarks: qForm.negativeMarks,
         explanation: qForm.explanation,
-        options: opts.map((text, i) => ({
-          text,
-          isCorrect:
-            qForm.questionType === 'multiple'
-              ? qForm.correctIndices.includes(i)
-              : i === qForm.correctIndex,
-        })),
+        options,
         correctAnswer,
       });
       toast({ title: 'Question added' });
+      setQuestionImageFiles([]);
+      setOptionImageFiles([null, null, null, null]);
       setQuestionOpen(false);
       await loadQuestions(selectedId);
       await loadExams();
@@ -777,6 +847,9 @@ export default function ExamManagement() {
                           <p className="text-sm text-slate-800">
                             {q.questionText || '(image question)'}
                           </p>
+                          {(q.questionImages?.length ? q.questionImages : q.questionImage ? [q.questionImage] : []).map((src) => (
+                            <img key={src} src={src} alt="" className="mt-2 max-h-40 rounded-lg object-contain" />
+                          ))}
                           {displayOptions.length > 0 ? (
                             <ul className="mt-2 space-y-1 rounded-lg bg-slate-50 p-2 text-xs text-slate-700">
                               {displayOptions.map((opt) => (
@@ -787,7 +860,11 @@ export default function ExamManagement() {
                                   )}
                                 >
                                   {opt.label}. {opt.text}
+                                  {opt.image ? ' · image' : ''}
                                   {opt.isCorrect ? ' ✓' : ''}
+                                  {opt.image ? (
+                                    <img src={opt.image} alt="" className="mt-1 max-h-24 rounded object-contain" />
+                                  ) : null}
                                 </li>
                               ))}
                             </ul>
@@ -926,28 +1003,114 @@ export default function ExamManagement() {
               </div>
             </div>
             <div className="space-y-2">
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={form.isSchoolSpecific}
-                  onCheckedChange={(v) => setForm({ ...form, isSchoolSpecific: Boolean(v) })}
-                />
-                Assign to specific schools only
-              </label>
-              {form.isSchoolSpecific && (
+              <Label>Send exam to</Label>
+              <div className="flex flex-wrap gap-2">
+                {([
+                  ['all', 'All schools'],
+                  ['state', 'State'],
+                  ['zone', 'Zone'],
+                  ['schools', 'Schools'],
+                ] as const).map(([id, label]) => (
+                  <Button
+                    key={id}
+                    type="button"
+                    size="sm"
+                    variant={form.audienceMode === id ? 'default' : 'outline'}
+                    onClick={() => setForm((f) => ({ ...f, audienceMode: id, isSchoolSpecific: id !== 'all' }))}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+              <p className="text-xs text-slate-500">
+                Zone is the area name saved on the school. Choose one state, one zone, or any number of schools.
+              </p>
+              {form.audienceMode === 'state' && (
+                <div className="flex flex-wrap gap-2 rounded-xl border p-3">
+                  {stateOptions.length === 0 ? (
+                    <p className="text-sm text-slate-500">No school states yet.</p>
+                  ) : stateOptions.map((state) => (
+                    <label key={state} className="flex items-center gap-1.5 text-sm">
+                      <Checkbox
+                        checked={form.targetStates?.some((item) => item.toLowerCase() === state.toLowerCase())}
+                        onCheckedChange={() => {
+                          setForm((f) => {
+                            const current = f.targetStates || [];
+                            const exists = current.some((item) => item.toLowerCase() === state.toLowerCase());
+                            return {
+                              ...f,
+                              targetStates: exists
+                                ? current.filter((item) => item.toLowerCase() !== state.toLowerCase())
+                                : [...current, state],
+                            };
+                          });
+                        }}
+                      />
+                      {state}
+                    </label>
+                  ))}
+                </div>
+              )}
+              {form.audienceMode === 'zone' && (
+                <div className="flex flex-wrap gap-2 rounded-xl border p-3">
+                  {zoneOptions.length === 0 ? (
+                    <p className="text-sm text-slate-500">No zones yet. Add a zone when creating a school.</p>
+                  ) : zoneOptions.map((zone) => (
+                    <label key={zone} className="flex items-center gap-1.5 text-sm">
+                      <Checkbox
+                        checked={form.targetZones?.some((item) => item.toLowerCase() === zone.toLowerCase())}
+                        onCheckedChange={() => {
+                          setForm((f) => {
+                            const current = f.targetZones || [];
+                            const exists = current.some((item) => item.toLowerCase() === zone.toLowerCase());
+                            return {
+                              ...f,
+                              targetZones: exists
+                                ? current.filter((item) => item.toLowerCase() !== zone.toLowerCase())
+                                : [...current, zone],
+                            };
+                          });
+                        }}
+                      />
+                      {zone}
+                    </label>
+                  ))}
+                </div>
+              )}
+              {form.audienceMode === 'schools' && (
                 <div className="space-y-2 rounded-xl border p-3">
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <Input
                       value={schoolSearch}
                       onChange={(e) => setSchoolSearch(e.target.value)}
-                      placeholder="Search schools by name or email…"
+                      placeholder="Search schools by name, zone, or state…"
                       className="pl-9"
                     />
                   </div>
-                  <p className="text-xs text-slate-500">
-                    {filteredSchools.length} of {schools.length} schools
-                    {form.targetSchools?.length ? ` · ${form.targetSchools.length} selected` : ''}
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-slate-500">
+                      {filteredSchools.length} of {schools.length} schools
+                      {form.targetSchools?.length ? ` · ${form.targetSchools.length} selected` : ''}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setForm((f) => {
+                          const visible = filteredSchools.map((s) => s._id);
+                          const selected = new Set(f.targetSchools || []);
+                          const allVisible = visible.every((id) => selected.has(id));
+                          if (allVisible) visible.forEach((id) => selected.delete(id));
+                          else visible.forEach((id) => selected.add(id));
+                          return { ...f, targetSchools: Array.from(selected) };
+                        });
+                      }}
+                    >
+                      {filteredSchools.length > 0 && filteredSchools.every((s) => form.targetSchools?.includes(s._id)) ? 'Clear shown' : 'Select shown'}
+                    </Button>
+                  </div>
                   <div className="max-h-40 overflow-y-auto">
                     {filteredSchools.length === 0 ? (
                       <p className="py-2 text-sm text-slate-500">
@@ -970,6 +1133,9 @@ export default function ExamManagement() {
                           />
                           <label htmlFor={`exam-school-${s._id}`} className="cursor-pointer flex-1">
                             {s.schoolName || s.fullName || s.email}
+                            <span className="ml-2 text-xs text-slate-500">
+                              {[schoolZone(s), schoolState(s)].filter(Boolean).join(' · ')}
+                            </span>
                           </label>
                         </div>
                       ))
@@ -1005,12 +1171,39 @@ export default function ExamManagement() {
             </TabsList>
             <TabsContent value="manual" className="space-y-3 pt-2">
               <div className="space-y-2">
-                <Label>Question text</Label>
+                <Label>Question</Label>
                 <Textarea
                   value={qForm.questionText}
                   onChange={(e) => setQForm({ ...qForm, questionText: e.target.value })}
                   rows={3}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label>Diagrams (optional)</Label>
+                <Input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={(e) => {
+                    const picked = Array.from(e.target.files || []);
+                    setQuestionImageFiles((prev) => [...prev, ...picked].slice(0, 4));
+                    e.target.value = '';
+                  }}
+                />
+                <p className="text-xs text-slate-500">Add one or two diagrams for this question. Up to 4.</p>
+                {questionImageFiles.map((file, index) => (
+                  <div key={`${file.name}-${index}`} className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                    <span className="truncate">{file.name}</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setQuestionImageFiles((prev) => prev.filter((_, i) => i !== index))}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ))}
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -1021,10 +1214,10 @@ export default function ExamManagement() {
                   >
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="mcq">MCQ</SelectItem>
-                      <SelectItem value="multiple">Multiple select</SelectItem>
-                      <SelectItem value="integer">Numerical</SelectItem>
+                      <SelectItem value="mcq">Choose one</SelectItem>
+                      <SelectItem value="multiple">Multiple choice</SelectItem>
                       <SelectItem value="fill_blank">Fill in the blanks</SelectItem>
+                      <SelectItem value="integer">Numerical</SelectItem>
                       <SelectItem value="descriptive">Descriptive</SelectItem>
                     </SelectContent>
                   </Select>
@@ -1057,38 +1250,57 @@ export default function ExamManagement() {
                 <p className="text-sm text-slate-500">Descriptive answers are marked by an admin after the exam.</p>
               ) : (
                 <div className="space-y-2">
-                  <Label>Options</Label>
+                  <Label>{qForm.questionType === 'multiple' ? 'Options · tick every correct answer' : 'Options · tick the correct answer'}</Label>
                   {qForm.options.map((opt, i) => (
-                    <div key={i} className="flex items-center gap-2">
-                      {qForm.questionType === 'multiple' ? (
-                        <Checkbox
-                          checked={qForm.correctIndices.includes(i)}
-                          onCheckedChange={() => {
-                            setQForm((f) => {
-                              const set = new Set(f.correctIndices);
-                              if (set.has(i)) set.delete(i);
-                              else set.add(i);
-                              return { ...f, correctIndices: [...set] };
-                            });
+                    <div key={i} className="space-y-1 rounded-lg border border-slate-100 p-2">
+                      <div className="flex items-center gap-2">
+                        {qForm.questionType === 'multiple' ? (
+                          <Checkbox
+                            checked={qForm.correctIndices.includes(i)}
+                            onCheckedChange={() => {
+                              setQForm((f) => {
+                                const set = new Set(f.correctIndices);
+                                if (set.has(i)) set.delete(i);
+                                else set.add(i);
+                                return { ...f, correctIndices: [...set] };
+                              });
+                            }}
+                          />
+                        ) : (
+                          <input
+                            type="radio"
+                            name="correct"
+                            checked={qForm.correctIndex === i}
+                            onChange={() => setQForm({ ...qForm, correctIndex: i })}
+                          />
+                        )}
+                        <Input
+                          value={opt}
+                          placeholder={`Option ${i + 1}`}
+                          onChange={(e) => {
+                            const options = [...qForm.options];
+                            options[i] = e.target.value;
+                            setQForm({ ...qForm, options });
                           }}
                         />
-                      ) : (
-                        <input
-                          type="radio"
-                          name="correct"
-                          checked={qForm.correctIndex === i}
-                          onChange={() => setQForm({ ...qForm, correctIndex: i })}
-                        />
-                      )}
+                      </div>
                       <Input
-                        value={opt}
-                        placeholder={`Option ${i + 1}`}
+                        type="file"
+                        accept="image/*"
                         onChange={(e) => {
-                          const options = [...qForm.options];
-                          options[i] = e.target.value;
-                          setQForm({ ...qForm, options });
+                          const file = e.target.files?.[0] || null;
+                          setOptionImageFiles((prev) => {
+                            const next = [...prev];
+                            next[i] = file;
+                            return next;
+                          });
                         }}
                       />
+                      {optionImageFiles[i] ? (
+                        <p className="text-xs text-slate-500">{optionImageFiles[i]?.name}</p>
+                      ) : (
+                        <p className="text-xs text-slate-400">Optional image for this option</p>
+                      )}
                     </div>
                   ))}
                 </div>

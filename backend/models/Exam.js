@@ -140,6 +140,20 @@ const examSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  /** all | state | zone | schools. Zone is the school's area name. */
+  audienceMode: {
+    type: String,
+    enum: ['all', 'state', 'zone', 'schools'],
+    default: 'all',
+  },
+  targetStates: [{
+    type: String,
+    trim: true,
+  }],
+  targetZones: [{
+    type: String,
+    trim: true,
+  }],
   createdAt: {
     type: Date,
     default: Date.now

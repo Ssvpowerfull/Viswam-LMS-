@@ -13,6 +13,9 @@ const questionSchema = new mongoose.Schema({
     type: String, // URL to uploaded image
     default: null
   },
+  questionImages: [{
+    type: String,
+  }],
   questionType: {
     type: String,
     enum: ['mcq', 'multiple', 'integer', 'fill_blank', 'descriptive'],
@@ -20,6 +23,7 @@ const questionSchema = new mongoose.Schema({
   },
   options: [{
     text: String,
+    image: { type: String, default: '' },
     isCorrect: Boolean
   }],
   correctAnswer: {

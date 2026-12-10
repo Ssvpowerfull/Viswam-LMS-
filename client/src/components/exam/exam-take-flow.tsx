@@ -250,10 +250,20 @@ export function ExamTakeFlow({ exam, onSubmitted }: Props) {
                 </a>
               ) : null}
 
-              <p className="whitespace-pre-line text-base leading-relaxed text-slate-900 sm:text-lg">{current.questionText}</p>
+              <div>
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Question</p>
+                <p className="whitespace-pre-line text-base leading-relaxed text-slate-900 sm:text-lg">{current.questionText}</p>
+              </div>
 
-              {current.questionImage ? (
-                <img src={current.questionImage} alt="Question" className="max-h-64 rounded-lg object-contain" />
+              {(current.questionImages?.length ? current.questionImages : current.questionImage ? [current.questionImage] : []).length > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    {(current.questionImages?.length || 0) > 1 ? 'Diagrams' : 'Diagram'}
+                  </p>
+                  {(current.questionImages?.length ? current.questionImages : [current.questionImage as string]).map((src) => (
+                    <img key={src} src={src} alt="Question" className="max-h-72 rounded-lg object-contain" />
+                  ))}
+                </div>
               ) : null}
 
               {qType === 'integer' ? (
@@ -265,12 +275,15 @@ export function ExamTakeFlow({ exam, onSubmitted }: Props) {
                   className="max-w-xs text-lg"
                 />
               ) : qType === 'fill_blank' ? (
-                <Input
-                  placeholder="Fill in the blank"
-                  value={String(answers[qId] ?? '')}
-                  onChange={(e) => setMcqAnswer(qId, e.target.value)}
-                  className="max-w-md text-lg"
-                />
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Fill in the blank</p>
+                  <Input
+                    placeholder="Type the missing word or number"
+                    value={String(answers[qId] ?? '')}
+                    onChange={(e) => setMcqAnswer(qId, e.target.value)}
+                    className="max-w-md text-lg"
+                  />
+                </div>
               ) : qType === 'descriptive' ? (
                 <textarea
                   rows={6}
@@ -281,6 +294,7 @@ export function ExamTakeFlow({ exam, onSubmitted }: Props) {
                 />
               ) : qType === 'multiple' ? (
                 <div className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Options · select every correct answer</p>
                   {options.map((opt, i) => {
                     const text = opt.text || '';
                     const checked = Array.isArray(answers[qId]) && (answers[qId] as string[]).includes(text);
@@ -288,18 +302,22 @@ export function ExamTakeFlow({ exam, onSubmitted }: Props) {
                       <label
                         key={i}
                         className={cn(
-                          'flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition-colors',
+                          'flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors',
                           checked ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 hover:bg-slate-50',
                         )}
                       >
                         <Checkbox checked={checked} onCheckedChange={() => toggleMulti(qId, text)} />
-                        <span className="text-sm sm:text-base">{text}</span>
+                        <span className="min-w-0 flex-1">
+                          {text ? <span className="block text-sm sm:text-base">{text}</span> : null}
+                          {opt.image ? <img src={opt.image} alt="" className="mt-2 max-h-40 rounded-md object-contain" /> : null}
+                        </span>
                       </label>
                     );
                   })}
                 </div>
               ) : (
                 <div className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Options · choose one</p>
                   {options.map((opt, i) => {
                     const text = opt.text || '';
                     const letter = String.fromCharCode(65 + i);
@@ -310,14 +328,17 @@ export function ExamTakeFlow({ exam, onSubmitted }: Props) {
                         type="button"
                         onClick={() => setMcqAnswer(qId, text)}
                         className={cn(
-                          'flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors',
+                          'flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors',
                           selected ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 hover:bg-slate-50',
                         )}
                       >
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-sm font-bold">
                           {letter}
                         </span>
-                        <span className="text-sm sm:text-base">{text}</span>
+                        <span className="min-w-0 flex-1">
+                          {text ? <span className="block text-sm sm:text-base">{text}</span> : null}
+                          {opt.image ? <img src={opt.image} alt="" className="mt-2 max-h-40 rounded-md object-contain" /> : null}
+                        </span>
                       </button>
                     );
                   })}

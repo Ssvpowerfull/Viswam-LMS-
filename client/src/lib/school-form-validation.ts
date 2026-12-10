@@ -22,6 +22,7 @@ export type SchoolCoreFields = {
   state?: string;
   city?: string;
   district?: string;
+  zone?: string;
   requirePassword?: boolean;
 };
 
@@ -55,9 +56,9 @@ export function validateSchoolCoreFields(
       section: "school",
     };
   }
-  if (!fields.state?.trim() || !fields.district?.trim() || !fields.city?.trim()) {
+  if (!fields.state?.trim() || !fields.district?.trim() || !fields.city?.trim() || !fields.zone?.trim()) {
     return {
-      message: "Fill in State, District, and City under Location (required).",
+      message: "Fill in State, District, City, and Zone under Location (required).",
       section: "location",
     };
   }

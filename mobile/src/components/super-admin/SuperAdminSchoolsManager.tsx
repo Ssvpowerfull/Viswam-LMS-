@@ -437,6 +437,7 @@ export function SuperAdminSchoolsManager({
       state,
       city,
       district: districtValue,
+      zone: area,
       requirePassword: !editId,
     });
     if (coreIssue) {
@@ -817,7 +818,12 @@ export function SuperAdminSchoolsManager({
           <Text style={styles.sectionHead}>Address (optional)</Text>
           <SaField label="Door / plot no." value={doorNo} onChangeText={setDoorNo} />
           <SaField label="Street" value={street} onChangeText={setStreet} />
-          <SaField label="Area / locality" value={area} onChangeText={setArea} />
+          <SaField
+            label="Zone *"
+            value={area}
+            onChangeText={setArea}
+            placeholder="School zone, e.g. Kukatpally"
+          />
           <SaField label="Pincode" value={pin} onChangeText={setPin} keyboardType="numeric" />
           <OttFilterDropdown
             label="Medium"
@@ -1169,7 +1175,7 @@ const SchoolCard = memo(function SchoolCard({
   onMenu: (s: SchoolAdmin) => void;
 }) {
   const active = s.status !== 'inactive' && s.isActive !== false;
-  const location = [s.city, s.district, s.state].filter(Boolean).join(' · ');
+  const location = [s.city, s.schoolDetails?.area, s.district, s.state].filter(Boolean).join(' · ');
   return (
     <View style={styles.schoolCard}>
       <View style={styles.schoolCardTop}>

@@ -242,6 +242,9 @@ export function ExamReviewView({ result, questions, examTitle, onBack }: Props) 
                 </div>
 
                 <p className="text-base font-medium leading-relaxed text-slate-900">{current.questionText}</p>
+                {(current.questionImages?.length ? current.questionImages : current.questionImage ? [current.questionImage] : []).map((src) => (
+                  <img key={src} src={src} alt="Question" className="max-h-72 rounded-lg object-contain" />
+                ))}
 
                 {displayOptions.length > 0 ? (
                   <div className="space-y-2">
@@ -269,7 +272,8 @@ export function ExamReviewView({ result, questions, examTitle, onBack }: Props) 
                             {opt.label}
                           </span>
                           <div className="min-w-0 flex-1 pt-0.5">
-                            <p className="text-sm leading-relaxed text-slate-800">{opt.text}</p>
+                            {opt.text ? <p className="text-sm leading-relaxed text-slate-800">{opt.text}</p> : null}
+                            {opt.image ? <img src={opt.image} alt="" className="mt-2 max-h-40 rounded-md object-contain" /> : null}
                             <div className="mt-1 flex flex-wrap gap-2">
                               {selected ? (
                                 <span className="text-xs font-semibold text-indigo-700">Your choice</span>

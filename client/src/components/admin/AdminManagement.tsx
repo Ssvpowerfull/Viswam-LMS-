@@ -883,6 +883,7 @@ export default function AdminManagement({
       state: newAdmin.state,
       city: sd.city,
       district: resolvedDistrict,
+      zone: sd.area,
       requirePassword: true,
     });
     if (coreIssue) {
@@ -1326,6 +1327,7 @@ export default function AdminManagement({
         state: editAdmin.state,
         city: esd.city,
         district: resolvedEditDistrict,
+        zone: esd.area,
       });
       if (coreIssue) {
         if (editOnly) scrollSchoolFormSection(coreIssue.section);
@@ -2181,7 +2183,7 @@ export default function AdminManagement({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="area">Area / locality</Label>
+                  <Label htmlFor="area">Zone *</Label>
                   <Input
                     id="area"
                     value={newAdmin.schoolDetails.area}
@@ -2191,7 +2193,7 @@ export default function AdminManagement({
                         schoolDetails: { ...newAdmin.schoolDetails, area: e.target.value }
                       })
                     }
-                    placeholder="Area / locality"
+                    placeholder="School zone, e.g. Kukatpally"
                     className={SCHOOL_FORM_FIELD_CLASS}
                   />
                 </div>
@@ -2909,7 +2911,7 @@ export default function AdminManagement({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="edit-area">Area / locality</Label>
+                  <Label htmlFor="edit-area">Zone *</Label>
                   <Input
                     id="edit-area"
                     value={editAdmin.schoolDetails.area}
@@ -3198,7 +3200,7 @@ export default function AdminManagement({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="edit-area">Area</Label>
+                  <Label htmlFor="edit-area">Zone *</Label>
                   <Input
                     id="edit-area"
                     value={editAdmin.schoolDetails.area}

@@ -2,6 +2,7 @@
 export type DisplayOption = {
   label: string;
   text: string;
+  image?: string;
   isCorrect: boolean;
 };
 
@@ -21,13 +22,15 @@ export function normalizeQuestionOptions(
   return options
     .map((opt, index) => {
       let text = '';
+      let image = '';
       let isCorrect = false;
 
       if (typeof opt === 'string') {
         text = opt.trim();
       } else if (opt && typeof opt === 'object') {
-        const row = opt as { text?: string; option?: string; isCorrect?: boolean };
+        const row = opt as { text?: string; option?: string; image?: string; isCorrect?: boolean };
         text = String(row.text ?? row.option ?? '').trim();
+        image = String(row.image || '').trim();
         isCorrect = Boolean(row.isCorrect);
       }
 
@@ -38,8 +41,9 @@ export function normalizeQuestionOptions(
       return {
         label: String.fromCharCode(65 + index),
         text,
+        image: image || undefined,
         isCorrect,
       };
     })
-    .filter((opt) => opt.text.length > 0);
+    .filter((opt) => opt.text.length > 0 || Boolean(opt.image));
 }

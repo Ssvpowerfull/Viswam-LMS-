@@ -1,4 +1,5 @@
 import { extractPdfText } from './aiStudio/bookTextExtraction.js';
+import { imagesForExamQuestions } from './examPdfImages.js';
 
 const SUBJECT_WORDS = {
   maths: 'maths',
@@ -192,6 +193,7 @@ export function parseExamQuestionsFromText(rawText, fallbackSubject = 'maths') {
         if (!correctTexts.length) return null;
         const unique = [...new Set(correctTexts)];
         return {
+          number: question.number,
           questionText: question.questionText,
           questionType: unique.length > 1 ? 'multiple' : 'mcq',
           subject: question.subject || 'maths',
@@ -206,6 +208,7 @@ export function parseExamQuestionsFromText(rawText, fallbackSubject = 'maths') {
 
       if (/^-?\d+(?:\.\d+)?$/.test(answerToken)) {
         return {
+          number: question.number,
           questionText: question.questionText,
           questionType: 'integer',
           subject: question.subject || 'maths',
@@ -219,7 +222,7 @@ export function parseExamQuestionsFromText(rawText, fallbackSubject = 'maths') {
     .filter(Boolean);
 }
 
-export async function extractExamQuestionsFromPdf(buffer, fallbackSubject = 'maths') {
+export async function extractExamQuestionsFromPdf(buffer, fallbackSubject = 'maths', publicBase = '') {
   const extracted = await extractPdfText(buffer);
   const text = String(extracted.text || '').trim();
   if (text.length < 40) {
@@ -236,6 +239,16 @@ export async function extractExamQuestionsFromPdf(buffer, fallbackSubject = 'mat
     );
     error.status = 422;
     throw error;
+  }
+  try {
+    const images = await imagesForExamQuestions(buffer, publicBase);
+    for (const question of questions) {
+      const urls = images.get(question.number) || [];
+      question.questionImages = urls;
+      question.questionImage = urls[0] || '';
+    }
+  } catch (error) {
+    console.warn('Exam PDF images were not copied:', error?.message || error);
   }
   return questions;
 }

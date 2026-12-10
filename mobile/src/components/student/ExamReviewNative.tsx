@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -263,6 +263,9 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
                 </View>
 
                 <Text style={[styles.qText, { color: c.text }]}>{current.questionText}</Text>
+                {(current.questionImages?.length ? current.questionImages : current.questionImage ? [current.questionImage] : []).map((src) => (
+                  <Image key={src} source={{ uri: src }} style={{ width: '100%', height: 180, marginTop: 8 }} resizeMode="contain" />
+                ))}
 
                 {displayOptions.length > 0
                   ? displayOptions.map((opt) => {
@@ -303,7 +306,10 @@ export function ExamReviewNative({ result, questions, examTitle, onBack }: Props
                             </Text>
                           </View>
                           <View style={{ flex: 1 }}>
-                            <Text style={[styles.optionText, { color: c.text }]}>{opt.text}</Text>
+                            {opt.text ? <Text style={[styles.optionText, { color: c.text }]}>{opt.text}</Text> : null}
+                            {opt.image ? (
+                              <Image source={{ uri: opt.image }} style={{ width: '100%', height: 140, marginTop: 8 }} resizeMode="contain" />
+                            ) : null}
                             {selected ? <Text style={styles.optionTagYour}>Your choice</Text> : null}
                             {isCorrectOpt ? <Text style={styles.optionTagCorrect}>Correct answer</Text> : null}
                           </View>

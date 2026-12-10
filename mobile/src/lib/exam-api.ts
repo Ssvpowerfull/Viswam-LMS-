@@ -21,8 +21,9 @@ export type ExamQuestion = {
   _id: string;
   questionText?: string;
   questionImage?: string | null;
+  questionImages?: string[];
   questionType: QuestionType;
-  options?: Array<{ text: string; isCorrect?: boolean }>;
+  options?: Array<{ text: string; image?: string; isCorrect?: boolean }>;
   correctAnswer?: unknown;
   marks: number;
   subject?: string;
@@ -49,6 +50,9 @@ export type Exam = {
   board: string;
   instructions?: string;
   isSchoolSpecific?: boolean;
+  audienceMode?: 'all' | 'state' | 'zone' | 'schools';
+  targetStates?: string[];
+  targetZones?: string[];
   targetSchools?: Array<string | { _id: string }>;
   questions?: ExamQuestion[];
 };

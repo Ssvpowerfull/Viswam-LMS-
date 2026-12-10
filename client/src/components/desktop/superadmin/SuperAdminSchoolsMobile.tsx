@@ -78,6 +78,7 @@ type SchoolRow = {
   city: string;
   district: string;
   state: string;
+  zone: string;
   contactPerson: string;
   isActive: boolean;
 };
@@ -96,6 +97,7 @@ function mapRow(a: Record<string, unknown>): SchoolRow {
     city: String(get("city")),
     district: String(get("district")),
     state: String(get("state")),
+    zone: String(details.area || ""),
     contactPerson: String(get("contactPerson")),
     isActive: a.isActive !== false && a.status !== "inactive",
   };
@@ -447,7 +449,7 @@ export default function SuperAdminSchoolsMobile({
         </div>
       ) : (
         filtered.map((row) => {
-          const location = [row.city, row.district, row.state].filter(Boolean).join(", ");
+          const location = [row.city, row.zone, row.district, row.state].filter(Boolean).join(", ");
           return (
             <div
               key={row.id}

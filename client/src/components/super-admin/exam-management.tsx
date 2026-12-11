@@ -196,7 +196,12 @@ export default function ExamManagement() {
   }, [examSubjectList]);
 
   const schoolState = (s: SchoolAdminOption) => (s.schoolDetails?.state || s.state || '').trim();
-  const schoolZone = (s: SchoolAdminOption) => (s.schoolDetails?.area || '').trim();
+  const schoolZone = (s: SchoolAdminOption) =>
+    (s.schoolDetails?.area || s.schoolDetails?.district || '').trim();
+  const schoolZoneLabels = (s: SchoolAdminOption) =>
+    [s.schoolDetails?.area, s.schoolDetails?.district]
+      .map((value) => (value || '').trim())
+      .filter(Boolean);
 
   const stateOptions = useMemo(() => {
     const seen = new Map<string, string>();
@@ -212,10 +217,10 @@ export default function ExamManagement() {
   const zoneOptions = useMemo(() => {
     const seen = new Map<string, string>();
     schools.forEach((s) => {
-      const label = schoolZone(s);
-      if (!label) return;
-      const key = label.toLowerCase();
-      if (!seen.has(key)) seen.set(key, label);
+      schoolZoneLabels(s).forEach((label) => {
+        const key = label.toLowerCase();
+        if (!seen.has(key)) seen.set(key, label);
+      });
     });
     return [...seen.values()].sort((a, b) => a.localeCompare(b));
   }, [schools]);
@@ -1023,7 +1028,7 @@ export default function ExamManagement() {
                 ))}
               </div>
               <p className="text-xs text-slate-500">
-                Zone is the area name saved on the school. Choose one state, one zone, or any number of schools.
+                Zone lists every zone and district saved on a school. Choose one state, one zone, or any number of schools.
               </p>
               {form.audienceMode === 'state' && (
                 <div className="flex flex-wrap gap-2 rounded-xl border p-3">

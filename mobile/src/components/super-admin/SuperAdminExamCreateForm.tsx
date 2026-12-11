@@ -57,7 +57,13 @@ function schoolState(s: SchoolAdmin) {
 }
 
 function schoolZone(s: SchoolAdmin) {
-  return (s.schoolDetails?.area || '').trim();
+  return (s.schoolDetails?.area || s.schoolDetails?.district || '').trim();
+}
+
+function schoolZoneLabels(s: SchoolAdmin) {
+  return [s.schoolDetails?.area, s.schoolDetails?.district]
+    .map((value) => (value || '').trim())
+    .filter(Boolean);
 }
 
 function uniqueLabels(values: string[]) {
@@ -237,7 +243,7 @@ export function SuperAdminExamForm({ examId }: Props) {
     [schools],
   );
   const zoneOptions = useMemo(
-    () => uniqueLabels(schools.map(schoolZone)),
+    () => uniqueLabels(schools.flatMap(schoolZoneLabels)),
     [schools],
   );
 
@@ -465,7 +471,7 @@ export function SuperAdminExamForm({ examId }: Props) {
             }
           />
           <Text style={styles.hint}>
-            Zone is the area name saved on the school. Pick a state, a zone, or one or more schools.
+            Zone lists every zone and district saved on a school. Pick a state, a zone, or one or more schools.
           </Text>
 
           {form.audienceMode === 'state' ? (

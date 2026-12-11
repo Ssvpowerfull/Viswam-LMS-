@@ -1455,6 +1455,7 @@ async function loadStudentSchoolPlace(studentAdminId) {
   return {
     state: schoolDetails.state || adminDetails.state || '',
     zone: schoolDetails.area || adminDetails.area || '',
+    district: schoolDetails.district || adminDetails.district || '',
   };
 }
 
@@ -1464,6 +1465,7 @@ const canStudentAccessExam = (exam, studentAdminId, place = {}) => {
     adminId: studentAdminId,
     state: place.state,
     zone: place.zone,
+    district: place.district,
   });
 };
 

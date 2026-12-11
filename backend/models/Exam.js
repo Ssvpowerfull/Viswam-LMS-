@@ -140,7 +140,7 @@ const examSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
-  /** all | state | zone | schools. Zone is the school's area name. */
+  /** all | state | zone | schools. Zone matches the school's zone or district. */
   audienceMode: {
     type: String,
     enum: ['all', 'state', 'zone', 'schools'],

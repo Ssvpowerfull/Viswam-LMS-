@@ -36,7 +36,7 @@ function schoolObjectIds(values) {
 
 /**
  * Writes who should receive an exam.
- * Zone is the school's area name (`schoolDetails.area`).
+ * A zone match uses the school's zone (`schoolDetails.area`) or its district.
  */
 export function applyExamAudience(target, body = {}) {
   const requested = String(body.audienceMode || '').trim().toLowerCase();
@@ -78,7 +78,7 @@ export function applyExamAudience(target, body = {}) {
   return target;
 }
 
-export function studentMatchesExamAudience(exam, { adminId, state, zone } = {}) {
+export function studentMatchesExamAudience(exam, { adminId, state, zone, district } = {}) {
   const mode = audienceModeOf(exam);
   if (mode === 'all') return true;
   if (mode === 'state') {
@@ -88,8 +88,8 @@ export function studentMatchesExamAudience(exam, { adminId, state, zone } = {}) 
   }
   if (mode === 'zone') {
     const wanted = new Set((exam.targetZones || []).map(normalizePlace));
-    const mine = normalizePlace(zone);
-    return Boolean(mine) && wanted.has(mine);
+    const mine = [zone, district].map(normalizePlace).filter(Boolean);
+    return mine.some((label) => wanted.has(label));
   }
   const admin = String(adminId || '');
   if (!admin) return false;

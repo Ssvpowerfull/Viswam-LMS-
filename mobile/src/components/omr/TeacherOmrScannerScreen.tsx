@@ -93,17 +93,12 @@ function answeredCount(answers: OmrSheetAnswers, totalQuestions: number) {
   return n;
 }
 
-/** Show "unclear" only when the roll is missing/short/placeholder — not when
- * a full Viswam-style roll was read but complete=false from a soft backend flag. */
+/** Keep the review indicator visible until the roll has been completed. */
 function rollNeedsManualCheck(sheet: CapturedSheet): boolean {
   const roll = String(sheet.rollNumber || '').trim();
   const digits = roll.replace(/\D/g, '');
   if (!digits || digits === '0') return true;
-  // Incomplete reads must be reviewed even when 6+ digits were guessed —
-  // otherwise a 10-digit fill that only locked "22" (or a gappy 311112_8)
-  // skips the 10-box editor.
-  if (sheet.scanResult?.rollNumberComplete === false) return true;
-  return false;
+  return sheet.scanResult.rollNumberComplete === false;
 }
 
 /** Mirrors the backend's finalize_roll_number trim/gap rule: leading and
@@ -123,8 +118,11 @@ function rollFromDigitBoxes(boxes: string[]): { rollNumber: string; complete: bo
 /** Positions (1-indexed) the scanner couldn't confidently read — used to
  * tell the teacher exactly which digit(s) to check instead of a blanket
  * "unclear" message. */
-function rollProblemPositions(digits: RollNumberDigit[] | undefined): number[] {
+function rollProblemPositions(digits: RollNumberDigit[] | undefined, expectedLength?: number): number[] {
   if (!digits?.length) return [];
+  if (expectedLength === digits.length) {
+    return digits.filter((d) => d.status !== 'confident').map((d) => d.position);
+  }
   const used = digits.filter((d) => d.status !== 'unmarked').map((d) => d.position);
   // Nothing read at all — don't list every empty column (that made
   // "Check digits 1, 2, … 10" flash behind the submit dialog).
@@ -161,14 +159,16 @@ const digitBoxStyles = StyleSheet.create({
  * to verify or correct, instead of guessing across the whole field. */
 function RollDigitStrip({
   digits,
+  expectedLength,
   value,
   onChange,
   colors,
   isDark,
 }: {
   digits: RollNumberDigit[] | undefined;
+  expectedLength?: number;
   value: string;
-  onChange: (value: string) => void;
+  onChange: (value: string, complete: boolean) => void;
   colors: ReturnType<typeof useAppAppearance>['colors'];
   isDark: boolean;
 }) {
@@ -195,12 +195,11 @@ function RollDigitStrip({
   }, [value]);
 
   const setDigit = (i: number, char: string) => {
-    setBoxes((prev) => {
-      const next = [...prev];
-      next[i] = char;
-      onChange(rollFromDigitBoxes(next).rollNumber);
-      return next;
-    });
+    const next = [...boxes];
+    next[i] = char;
+    setBoxes(next);
+    const { rollNumber, complete } = rollFromDigitBoxes(next);
+    onChange(rollNumber, complete && (!expectedLength || rollNumber.length === expectedLength));
   };
 
   const firstFilled = boxes.findIndex((d) => d !== '');
@@ -217,7 +216,7 @@ function RollDigitStrip({
         const flagged =
           status === 'ambiguous' ||
           status === 'low-confidence' ||
-          (status === 'unmarked' && inSpan && !d);
+          (status === 'unmarked' && (inSpan || expectedLength === count) && !d);
         const borderColor = flagged
           ? status === 'unmarked'
             ? colors.danger
@@ -966,7 +965,7 @@ export function TeacherOmrScannerScreen() {
   }, [selectedAssessment?.program, selectedAssessment?.testName]);
 
   const capturedRollNumbers = useMemo(
-    () => sheets.map((s) => s.rollNumber).filter(Boolean),
+    () => sheets.filter((s) => s.scanResult.rollNumberComplete).map((s) => s.rollNumber).filter(Boolean),
     [sheets],
   );
 
@@ -1032,7 +1031,7 @@ export function TeacherOmrScannerScreen() {
     const seenRolls = new Set(
       [
         ...existingScannedRolls,
-        ...sheets.map((s) => s.rollNumber.trim()),
+        ...sheets.filter((s) => s.scanResult.rollNumberComplete).map((s) => s.rollNumber.trim()),
       ]
         .map((r) => r.toUpperCase())
         .filter(Boolean),
@@ -1104,7 +1103,7 @@ export function TeacherOmrScannerScreen() {
           }
           handleScanned(scanResult, uri);
           const keptRoll = (scanResult.rollNumber || '').trim().toUpperCase();
-          if (keptRoll) seenRolls.add(keptRoll);
+          if (keptRoll && scanResult.rollNumberComplete) seenRolls.add(keptRoll);
           added += 1;
           if (!scanResult.rollNumberComplete) unclearRoll += 1;
         } catch (e) {
@@ -1254,11 +1253,16 @@ export function TeacherOmrScannerScreen() {
       Alert.alert('No sheets', 'All sheets were removed while resolving duplicate rolls.');
       return;
     }
-    const missingRoll = working.filter((s) => !s.rollNumber.trim());
+    const expectedRollLength = selectedAssessment?.rollNumberLength;
+    const missingRoll = working.filter((s) => {
+      const roll = s.rollNumber.trim();
+      return !roll || s.scanResult.rollNumberComplete === false ||
+        (expectedRollLength != null && (roll.length !== expectedRollLength || !/^\d+$/.test(roll)));
+    });
     if (missingRoll.length) {
       Alert.alert(
         'Roll number required',
-        `Enter roll number for ${missingRoll.length} sheet(s) before submitting.`,
+        `Check and complete the roll number for ${missingRoll.length} sheet(s) before submitting.`,
       );
       return;
     }
@@ -1865,11 +1869,14 @@ export function TeacherOmrScannerScreen() {
                             {item.scanResult.rollNumberDigits?.length ? (
                               <RollDigitStrip
                                 digits={item.scanResult.rollNumberDigits}
+                                expectedLength={selectedAssessment?.rollNumberLength}
                                 value={item.rollNumber}
-                                onChange={(next) =>
+                                onChange={(next, complete) =>
                                   updateSheet(item.id, {
                                     rollNumber: next,
-                                    scanResult: withEditedRoll(item.scanResult, next),
+                                    scanResult: complete
+                                      ? withEditedRoll(item.scanResult, next)
+                                      : { ...item.scanResult, rollNumber: next, rollNumberComplete: false },
                                   })
                                 }
                                 colors={colors}
@@ -1909,7 +1916,10 @@ export function TeacherOmrScannerScreen() {
                             <View style={styles.detailPill}>
                               <Text style={[styles.detailPillText, { color: colors.danger }]}>
                                 {(() => {
-                                  const positions = rollProblemPositions(item.scanResult.rollNumberDigits);
+                                  const positions = rollProblemPositions(
+                                    item.scanResult.rollNumberDigits,
+                                    selectedAssessment?.rollNumberLength,
+                                  );
                                   return positions.length
                                     ? `Check digit${positions.length > 1 ? 's' : ''} ${positions.join(', ')} — unclear`
                                     : 'Roll number unclear — please check';

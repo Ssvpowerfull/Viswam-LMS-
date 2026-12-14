@@ -7,9 +7,9 @@ Updated as each step finishes. Branch: `release/viswam-final`, built on `origin/
 | # | Task | Status |
 |---|------|--------|
 | 1 | Final review of every flow against the QA audit PDF (OMR, casting, Spaces, Bunny) | Done; failures fixed below |
-| 2 | Build the SkillHour APK and the Windows EXE, check that both reach the backend | EXE done and checked on Railway; APK building |
-| 3 | Copy the APK and the EXE to `C:\Users\LENOVO\Downloads\New folder (2)` | Pending |
-| 4 | Deploy the backend to Railway; push (PDFs we created left out); open the PR | Railway live; push and PR pending |
+| 2 | Build the SkillHour APK and the Windows EXE, check that both reach the backend | Done. APK `SkillHour.apk` (v1.1.12, code 150, SkillHour release key, 77 MB) has the Railway URL, Cast receiver and OMR scanner inside; EXE `SkillHour-Setup-1.0.6.exe` (unsigned) walked through all 4 roles on Railway |
+| 3 | Copy the APK and the EXE to `C:\Users\LENOVO\Downloads\New folder (2)` | Done |
+| 4 | Deploy the backend to Railway; push (PDFs we created left out); open the PR | Railway live; branch `release/viswam-final` pushed, PR opened |
 
 ## 1. Final review results (local backend + QA database)
 
@@ -33,7 +33,7 @@ Updated as each step finishes. Branch: `release/viswam-final`, built on `origin/
 | F1 | 2 OMR tests failed: they need real student photos that are not in the repo | Test setup | Fixed: the tests skip when the private photos are absent |
 | F2 | NEW-OMR-03 (P1): under glare, filled rows read as blank with no flag | Product bug | Fixed: washed-out rows go to teacher review. Glare test: 4/4 flagged; 33 real photos: 0 false flags; new regression test |
 | F3 | NEW-OMR-04 (P2): an already-straightened sheet read only 5/80 | Product bug | Fixed: template-sized images snap to the printed circles. Now 78/80 with exactly the edited rows reported |
-| F4 | `BUNNY_CDN_HOSTNAME` empty: content downloads skip the Bunny CDN | Config | Needs the downloads pull-zone hostname from the Bunny dashboard (user) |
+| F4 | `BUNNY_CDN_HOSTNAME` empty: content downloads skip the Bunny CDN | Config | Fixed: pull zone `skillhour.b-cdn.net` reads the private Spaces bucket (S3 auth); test file 200 through the CDN; `BUNNY_CDN_HOSTNAME` set on Railway. CDN links are not tokenised |
 | F5 | 3 "route missing" results in the sweep | False alarm | The apps only send DELETE there; the sweep probes with GET |
 | F6 | The download page serves the old 10 Dec installer | Release step | Fixed by the new EXE build (step 2) |
 | F7 | Casting not proven on a real phone and TV | Device test | Needs a phone and a Chromecast/TV on the same Wi-Fi |
@@ -50,3 +50,4 @@ Updated as each step finishes. Branch: `release/viswam-final`, built on `origin/
 - Windows EXE: `SkillHour-Setup-1.0.6.exe` (86 MB, unsigned). Linux needs Wine for the installer step, so it was packaged with Windows Node in `E:\SkillHour\build-final-14dec`. The walkthrough on Railway: 16 screens, all 4 roles, 0 failed API calls.
 - APK: release build signed with a new SkillHour key kept outside git (`~/viswam-lms/keys`, back it up).
 - Expo SDK 58: checked, not upgraded. See `docs/EXPO_SDK58_UPGRADE_CHECK.md`.
+- 14 Dec: Bunny downloads CDN live on Railway; APK signed and checked; both apps copied to New folder (2). Not done: APK login on a phone/emulator, casting on a real TV.

@@ -1,3 +1,4 @@
+import { loadFailed } from './http-error';
 import { apiFetch } from './api';
 
 export type PeriodContentItem = {
@@ -55,7 +56,9 @@ async function fetchPeriodsCached(path: string): Promise<SchoolPeriod[]> {
   const request = (async () => {
     try {
       const res = await apiFetch<{ data?: SchoolPeriod[] }>(path);
-      const rows = res.ok && Array.isArray(res.data?.data) ? res.data.data : [];
+      // Failures are not cached: the next call retries instead of serving a fake empty list.
+      if (!res.ok) throw loadFailed(res, 'periods');
+      const rows = Array.isArray(res.data?.data) ? res.data.data : [];
       periodsCache.set(path, { at: Date.now(), data: rows });
       return rows;
     } finally {

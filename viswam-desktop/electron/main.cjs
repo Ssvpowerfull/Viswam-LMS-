@@ -1,8 +1,9 @@
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
-const { app, BrowserWindow, Menu, shell, dialog, session, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, session, ipcMain, screen } = require('electron');
 const ottOffline = require('./ott-offline.cjs');
+const { registerCastIpc, createRememberingDiscovery, discoverCastDevices } = require('./cast-sender.cjs');
 
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
@@ -10,44 +11,16 @@ const isDev = process.argv.includes('--dev');
 const configPath = path.join(__dirname, '..', 'config.default.json');
 const defaults = JSON.parse(fs.readFileSync(configPath, 'utf8'));
 
-/** Production VPS — same API as mobile APK and Vercel backend proxy target. */
-const PRODUCTION_API_URL = 'http://68.183.90.4:5000';
-
-function isPrivateLanApi(url) {
-  try {
-    const { hostname } = new URL(url);
-    if (hostname === 'localhost' || hostname === '127.0.0.1') return true;
-    if (hostname.startsWith('192.168.')) return true;
-    if (hostname.startsWith('10.')) return true;
-    const m = /^172\.(\d+)\./.exec(hostname);
-    if (m) {
-      const second = Number(m[1]);
-      if (second >= 16 && second <= 31) return true;
-    }
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-const LOCAL_API_URL = 'http://localhost:5000';
+const apiTarget = require('./api-target.cjs');
+const { PRODUCTION_API_URL, isPrivateLanApi } = apiTarget;
 
 function resolveApiProxyTarget() {
-  const useLocal =
-    process.env.VISWAM_USE_LOCAL_API === '1' ||
-    process.env.VISWAM_USE_LOCAL_API === 'true' ||
-    (isDev && !process.env.VISWAM_API_URL?.trim());
-  const fromEnv = process.env.VISWAM_API_URL?.trim();
-  const fromConfig = defaults.apiProxyTarget?.trim();
-  let target = useLocal && !fromEnv
-    ? LOCAL_API_URL
-    : (fromEnv || fromConfig || PRODUCTION_API_URL).replace(/\/$/, '');
-
-  // Client .exe builds must reach the public production API, not a dev LAN IP.
-  if (app.isPackaged && !fromEnv && isPrivateLanApi(target)) {
-    target = PRODUCTION_API_URL;
-  }
-  return target;
+  return apiTarget.resolveApiProxyTarget({
+    isPackaged: app.isPackaged,
+    isDev,
+    env: process.env,
+    configTarget: defaults.apiProxyTarget,
+  });
 }
 
 function loadConfig() {
@@ -89,6 +62,7 @@ function loadConfig() {
   };
 }
 
+let castIpc = null;
 let mainWindow = null;
 let staticServer = null;
 let staticServerUrl = null;
@@ -263,11 +237,13 @@ function resolveWindowIcon() {
 }
 
 function createWindow(cfg) {
+  // keep the window inside the usable screen (a 1366x768 laptop has ~728px of work area) (HUI-S02)
+  const work = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
-    width: 1366,
-    height: 900,
-    minWidth: 1024,
-    minHeight: 640,
+    width: Math.min(1366, work.width),
+    height: Math.min(900, work.height),
+    minWidth: Math.min(1024, work.width),
+    minHeight: Math.min(640, work.height),
     show: false,
     title: cfg.appName,
     icon: resolveWindowIcon(),
@@ -800,6 +776,13 @@ if (!gotLock) {
 
     await ensureOttPlaybackServer();
     registerOttOfflineIpc();
+    castIpc = registerCastIpc({
+      ipcMain,
+      discover: createRememberingDiscovery({
+        discover: () => discoverCastDevices(),
+        file: path.join(app.getPath('userData'), 'cast-tvs.json'),
+      }),
+    });
 
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, callback) => {
       callback(true);
@@ -843,6 +826,8 @@ if (!gotLock) {
   });
 
   app.on('window-all-closed', () => {
+    // Closing the app ends the TV session too (V-S02: once the app is closed, playback is done).
+    void castIpc?.stopAll();
     if (staticServer) {
       staticServer.close();
       staticServer = null;

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { BackHandler, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -65,21 +67,21 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
     ottAudience: role === 'admin' ? 'admin' : role,
   });
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
-    const [pathRows, catalogRows] = await Promise.all([
-      (role === 'student'
+    const [pathRes, catalogRes] = await Promise.allSettled([
+      role === 'student'
         ? fetchStudentLearningPathRows().then((r) => r.rows as AdminLearningPathRow[])
         : role === 'admin'
           ? fetchAdminLearningPaths()
-          : fetchTeacherLearningPaths(undefined, { refresh: true }).then(flattenTeacherLearningPathRows)
-      ).catch(() => [] as AdminLearningPathRow[]),
-      fetchAbacusCatalog()
-        .then((items) => sanitizeAbacusCatalog(items))
-        .catch(() => [] as AbacusCategory[]),
+          : fetchTeacherLearningPaths(undefined, { refresh: true }).then(flattenTeacherLearningPathRows),
+      fetchAbacusCatalog().then((items) => sanitizeAbacusCatalog(items)),
     ]);
-    setRows(pathRows.filter((row) => isAbacusLearningPathRow(row)));
-    setCatalog(catalogRows);
+    setRows(pathRes.status === 'fulfilled' ? pathRes.value.filter((row) => isAbacusLearningPathRow(row)) : []);
+    setCatalog(catalogRes.status === 'fulfilled' ? catalogRes.value : []);
+    const failed = pathRes.status === 'rejected' ? pathRes : catalogRes.status === 'rejected' ? catalogRes : null;
+    setLoadError(failed ? loadErrorMessage(failed.reason, 'Abacus videos') : '');
     setLoading(false);
   }, [role]);
 
@@ -312,7 +314,9 @@ function AbacusPathsBrowse({ role }: { role: Role }) {
           ? `${countLabel(groups.length, 'folder')} · ${countLabel(rows.length, 'video')}`
           : 'Videos in the folder you created.',
       )}
-      {categoryCards.length === 0 ? (
+      {loadError ? (
+        <LoadErrorView message={loadError} onRetry={() => void load()} />
+      ) : categoryCards.length === 0 ? (
         <Text style={[styles.empty, { color: c.textMuted, borderColor: c.border }]}>
           No videos for Abacus yet.
         </Text>

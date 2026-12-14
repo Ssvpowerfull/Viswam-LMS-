@@ -191,7 +191,7 @@ export function EduOTTVideoPlayerDialog({
                 <Button
                   type="button"
                   size="sm"
-                  className="bg-[var(--brand-emerald)] text-white hover:bg-[var(--brand-emerald-hover)]"
+                  className="bg-[var(--brand-emerald-strong)] text-white hover:bg-[var(--brand-emerald-strong-hover)]"
                   onClick={togglePlayback}
                 >
                   {isPlaying ? (

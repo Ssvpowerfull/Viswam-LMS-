@@ -373,6 +373,16 @@
   overflow: auto;
 }
 
+/* My Programs sits on the app page (light or dark theme), not on the dark streaming card. */
+.viswam-desktop-app .my-programs-desktop-browse .streaming-page-title.streaming-detail-heading {
+  color: var(--m-text);
+}
+
+.viswam-desktop-app .my-programs-desktop-browse .streaming-page-sub.streaming-detail-heading,
+.viswam-desktop-app .my-programs-desktop-browse .streaming-empty {
+  color: var(--m-text-muted);
+}
+
 .viswam-desktop-app .my-programs-desktop-browse.streaming-detail-screen {
   display: flex;
   flex-direction: column;

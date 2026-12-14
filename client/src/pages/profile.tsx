@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/LoadError';
 import { useState, useEffect, useMemo, type ChangeEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -71,6 +72,9 @@ export default function Profile() {
   const [rankings, setRankings] = useState<any[]>([]);
   const [progressRecords, setProgressRecords] = useState<any[]>([]);
   const [streakCount, setStreakCount] = useState(0);
+  // A failed progress/profile read must not render as zero activity (HUI-076).
+  const [overviewError, setOverviewError] = useState('');
+  const [overviewReload, setOverviewReload] = useState(0);
   const [overviewLoading, setOverviewLoading] = useState(true);
 
   useEffect(() => {
@@ -120,6 +124,7 @@ export default function Profile() {
         return;
       }
       setOverviewLoading(true);
+      setOverviewError('');
       const headers = {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
@@ -146,17 +151,21 @@ export default function Profile() {
         } else {
           setProgressRecords([]);
         }
+        if (!progressRes.ok || !meRes.ok) {
+          setOverviewError(`Could not load your activity.`);
+        }
       } catch {
         setExamResults([]);
         setRankings([]);
         setProgressRecords([]);
         setStreakCount(0);
+        setOverviewError('Could not load your activity. Check your connection and try again.');
       } finally {
         setOverviewLoading(false);
       }
     };
     fetchOverviewData();
-  }, []);
+  }, [overviewReload]);
 
   // Update profile mutation (use apiFetch so request goes to backend URL with auth token)
   const updateProfileMutation = useMutation({
@@ -584,7 +593,9 @@ export default function Profile() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    {overviewLoading ? (
+                    {overviewError ? (
+                      <LoadError message={overviewError} onRetry={() => setOverviewReload((n) => n + 1)} />
+                    ) : overviewLoading ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                         {Array.from({ length: 4 }).map((_, i) => (
                           <Skeleton key={i} className="h-16 w-full" />
@@ -630,7 +641,9 @@ export default function Profile() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    {overviewLoading ? (
+                    {overviewError ? (
+                      <LoadError message={overviewError} onRetry={() => setOverviewReload((n) => n + 1)} />
+                    ) : overviewLoading ? (
                       <div className="grid grid-cols-7 gap-2">
                         {Array.from({ length: 7 }).map((_, i) => (
                           <Skeleton key={i} className="h-12 w-full" />

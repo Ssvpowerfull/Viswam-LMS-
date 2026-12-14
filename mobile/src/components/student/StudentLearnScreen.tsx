@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,11 +18,9 @@ import { colors, radius, spacing } from '@/src/theme';
 
 function SubjectCard({
   subject,
-  progress,
   onPress,
 }: {
   subject: DashboardSubject;
-  progress: number;
   onPress: () => void;
 }) {
   const gradient = subjectGradient(subject.name);
@@ -34,11 +33,9 @@ function SubjectCard({
           {subject.name}
         </Text>
         <Text style={styles.subjectMeta}>
-          {contentCount} resource{contentCount === 1 ? '' : 's'} · {progress}% complete
+          {/* no per-subject progress exists; overallProgress was shown here as each subject's % (HUI-090) */}
+          {contentCount} resource{contentCount === 1 ? '' : 's'}
         </Text>
-        <View style={styles.subjectProgressTrack}>
-          <View style={[styles.subjectProgressFill, { width: `${Math.min(progress, 100)}%` }]} />
-        </View>
       </LinearGradient>
     </Pressable>
   );
@@ -51,12 +48,20 @@ export function StudentLearnScreen() {
   const [loading, setLoading] = useState(!cachedBootstrap);
   const [refreshing, setRefreshing] = useState(false);
 
+  // fetchDashboardBootstrap returns null only when the request failed (HUI-091).
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else if (!getCachedDashboardBootstrap()) setLoading(true);
     try {
-      const data = await fetchDashboardBootstrap(isRefresh ? { refresh: true } : undefined);
-      setBootstrap(data);
+      const data = await fetchDashboardBootstrap(isRefresh ? { refresh: true } : undefined).catch(() => null);
+      if (data) {
+        setBootstrap(data);
+        setLoadError('');
+      } else {
+        // keep the last good subjects on screen instead of replacing them with nothing
+        setLoadError('Could not load your subjects. Check your connection and try again.');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -74,17 +79,7 @@ export function StudentLearnScreen() {
     void load();
   }, [load]);
 
-  const overallProgress = bootstrap?.user?.overallProgress ?? 0;
   const subjects = bootstrap?.subjects ?? [];
-
-  const subjectCards = useMemo(
-    () =>
-      subjects.map((subject) => ({
-        subject,
-        progress: overallProgress,
-      })),
-    [subjects, overallProgress],
-  );
 
   const openSubject = (subject: DashboardSubject) => {
     const id = String(subject.id || subject._id || '').trim();
@@ -121,17 +116,18 @@ export function StudentLearnScreen() {
 
         <Text style={styles.sectionTitle}>Your subjects</Text>
 
-        {subjectCards.length > 0 ? (
+        {subjects.length > 0 ? (
           <View style={styles.subjectGrid}>
-            {subjectCards.map(({ subject, progress }) => (
+            {subjects.map((subject) => (
               <SubjectCard
                 key={subject.id || subject._id || subject.name}
                 subject={subject}
-                progress={progress}
                 onPress={() => openSubject(subject)}
               />
             ))}
           </View>
+        ) : loadError ? (
+          <LoadErrorView message={loadError} onRetry={() => void load(true)} />
         ) : (
           <View style={styles.empty}>
             <Ionicons name="library-outline" size={32} color={colors.textMuted} />
@@ -174,14 +170,6 @@ const styles = StyleSheet.create({
   subjectGradient: { padding: spacing.lg, minHeight: 120, justifyContent: 'flex-end' },
   subjectName: { fontSize: 18, fontWeight: '800', color: '#fff' },
   subjectMeta: { fontSize: 12, color: 'rgba(255,255,255,0.85)', marginTop: 4 },
-  subjectProgressTrack: {
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.25)',
-    marginTop: 10,
-    overflow: 'hidden',
-  },
-  subjectProgressFill: { height: '100%', backgroundColor: '#fff', borderRadius: 2 },
   empty: { alignItems: 'center', gap: 8, paddingVertical: spacing.xl },
   emptyText: { color: colors.textMuted, fontSize: 14 },
 });

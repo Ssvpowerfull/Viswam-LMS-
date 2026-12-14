@@ -3,7 +3,7 @@ export const SA_BTN_PRIMARY =
   "rounded-xl bg-[var(--brand-navy)] text-white shadow-md hover:bg-[var(--brand-navy-hover)]";
 
 export const SA_BTN_ACCENT =
-  "rounded-xl bg-[var(--brand-emerald)] text-white shadow-md hover:opacity-95";
+  "rounded-xl bg-[var(--brand-emerald-strong)] text-white shadow-md hover:opacity-95";
 
 export const SA_BTN_OUTLINE =
   "rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-50";

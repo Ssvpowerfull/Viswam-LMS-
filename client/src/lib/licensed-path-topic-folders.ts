@@ -1,3 +1,4 @@
+import { loadFailed } from "@/lib/http-error";
 import { apiFetch } from "@/lib/api-config";
 import { normalizePathTopicFolderId } from "@/lib/path-folder-id";
 
@@ -14,10 +15,10 @@ export async function fetchLicensedPathTopicFolders(
   role: "admin" | "teacher" | "student",
   productCode?: string,
 ): Promise<LicensedPathTopicFolder[]> {
-  try {
     const q = productCode ? `?productCode=${encodeURIComponent(productCode)}` : "";
     const res = await apiFetch(`/api/${role}/path-topic-folders${q}`, { cache: "no-store" });
-    if (!res.ok) return [];
+    // a failed read must not look like "no folders" — that would hide every licensed video (HUI-068)
+    if (!res.ok) throw loadFailed(res, "program folders");
     const json = await res.json().catch(() => ({}));
     return (Array.isArray(json?.data) ? (json.data as LicensedPathTopicFolder[]) : []).map(
       (folder) => ({
@@ -29,7 +30,4 @@ export async function fetchLicensedPathTopicFolders(
           : null,
       }),
     );
-  } catch {
-    return [];
-  }
 }

@@ -9,7 +9,6 @@ import { Colors } from '@/constants/Colors';
 type Volume = {
   id: string;
   label: string;
-  path: string;
   totalBytes: number;
   usedBytes: number;
   freeBytes: number;
@@ -75,12 +74,13 @@ export function ServerStoragePanel() {
       <View style={styles.header}>
         <Ionicons name="server-outline" size={18} color={Colors.primary} />
         <DsText variant="label" style={styles.title}>
-          Server storage
+          Server disk
         </DsText>
         <DsText variant="caption" style={styles.live}>
           Live
         </DsText>
       </View>
+      <DsText variant="caption">Files in DigitalOcean Spaces are not counted here.</DsText>
       {!snapshot && error ? (
         <DsText variant="caption" style={styles.error}>
           {error}

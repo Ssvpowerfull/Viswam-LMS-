@@ -27,9 +27,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { PracticeTest, Question, TestAttempt } from "@shared/schema";
-
-// Mock user ID - in a real app, this would come from authentication
-const MOCK_USER_ID = "user-1";
+import { getUser } from "@/lib/auth-utils";
 
 export default function PracticeTests() {
   const [selectedTest, setSelectedTest] = useState<PracticeTest | null>(null);
@@ -43,6 +41,9 @@ export default function PracticeTests() {
   const isMobile = useIsMobile();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  // HUI-005: attempts belong to the signed-in student, never a fixed id.
+  const storedUser = getUser();
+  const userId: string | null = storedUser?._id || storedUser?.id || null;
 
   // Fetch practice tests
   const { data: tests = [], isLoading: testsLoading } = useQuery<PracticeTest[]>({
@@ -51,7 +52,8 @@ export default function PracticeTests() {
 
   // Fetch user's test attempts
   const { data: attempts = [] } = useQuery<TestAttempt[]>({
-    queryKey: ["/api/users", MOCK_USER_ID, "test-attempts"],
+    queryKey: ["/api/users", userId, "test-attempts"],
+    enabled: Boolean(userId),
   });
 
   // Submit test mutation
@@ -69,7 +71,7 @@ export default function PracticeTests() {
       setTestResult(data);
       setIsTestActive(false);
       setSelectedTest(null);
-      queryClient.invalidateQueries({ queryKey: ["/api/users", MOCK_USER_ID, "test-attempts"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", userId, "test-attempts"] });
       toast({
         title: "Test Submitted Successfully",
         description: "Your test has been evaluated and results are ready.",
@@ -112,6 +114,10 @@ export default function PracticeTests() {
 
   const submitTest = () => {
     if (!selectedTest || !isTestActive) return;
+    if (!userId) {
+      toast({ title: "Please sign in again", description: "We couldn't confirm who you are, so the test was not submitted.", variant: "destructive" });
+      return;
+    }
 
     const responses = testQuestions.map((question, index) => ({
       questionId: question.id!,
@@ -120,7 +126,7 @@ export default function PracticeTests() {
     }));
 
     submitTestMutation.mutate({
-      userId: MOCK_USER_ID,
+      userId,
       testId: selectedTest.id!,
       responses,
       timeSpent: selectedTest.duration - timeLeft,

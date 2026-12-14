@@ -84,7 +84,7 @@ export function SuperAdminOperatorsManager() {
 
   return (
     <ScrollView contentContainerStyle={styles.wrap}>
-      <SaMessage text={msg} type={msg.includes('created') ? 'success' : msg ? 'error' : 'info'} />
+      <SaMessage text={msg} type={msg.includes('created') ? 'ok' : msg ? 'error' : 'info'} />
 
       <SaPanel title="Create super admin">
         <SaField label="Username *" value={username} onChangeText={setUsername} autoCapitalize="none" />

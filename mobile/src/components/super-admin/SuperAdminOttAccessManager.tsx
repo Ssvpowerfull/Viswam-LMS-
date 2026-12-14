@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -40,6 +42,7 @@ function schoolLabel(s: OttSchoolRow) {
 export function SuperAdminOttAccessManager() {
   const [bootLoading, setBootLoading] = useState(true);
   const schoolLoadGen = useRef(0);
+  const [detailsReload, setDetailsReload] = useState(0);
   const [schools, setSchools] = useState<OttSchoolRow[]>([]);
   const [schoolId, setSchoolId] = useState('');
   const [restrictions, setRestrictions] = useState<OttRestrictionsPayload | null>(null);
@@ -47,16 +50,26 @@ export function SuperAdminOttAccessManager() {
   const [videos, setVideos] = useState<VideoForAccess[]>([]);
   const [videosMessage, setVideosMessage] = useState('');
   const [videosLoading, setVideosLoading] = useState(false);
-  const [msg, setMsg] = useState('');
+  // tone comes from the outcome, not from guessing at the message text (HUI-007)
+  const [msg, setMsgText] = useState('');
+  const [msgIsError, setMsgIsError] = useState(false);
+  const setMsg = (text: string, isError = false) => {
+    setMsgText(text);
+    setMsgIsError(isError);
+  };
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
 
+  const [schoolsError, setSchoolsError] = useState('');
   const loadBase = useCallback(async () => {
     setBootLoading(true);
+    setSchoolsError('');
     try {
       const sch = await fetchOttSchools();
       setSchools(sch);
       setSchoolId((prev) => prev || sch[0]?._id || '');
+    } catch (err) {
+      setSchoolsError(loadErrorMessage(err, 'schools'));
     } finally {
       setBootLoading(false);
     }
@@ -97,7 +110,7 @@ export function SuperAdminOttAccessManager() {
         if (gen === schoolLoadGen.current) setVideosLoading(false);
       }
     })();
-  }, [schoolId]);
+  }, [schoolId, detailsReload]);
 
   const schoolItems = useMemo(
     () => schools.map((s) => ({ id: s._id, label: schoolLabel(s) })),
@@ -106,7 +119,12 @@ export function SuperAdminOttAccessManager() {
 
   const save = async () => {
     if (!schoolId || !restrictions) {
-      setMsg('Select a school first');
+      setMsg('Select a school first', true);
+      return;
+    }
+    // 0 used to be stored but enforced as the default, negatives stayed in effect (HUI-008); backend also rejects
+    if (!(Number(restrictions.limits?.schoolMonthlyDownloadGB ?? DEFAULT_GB) > 0)) {
+      setMsg('Monthly download quota must be greater than 0 GB', true);
       return;
     }
     setSaving(true);
@@ -120,7 +138,7 @@ export function SuperAdminOttAccessManager() {
       setMsg('GB limits & access saved');
       setQuota(await fetchSchoolOttQuota(schoolId));
     } else {
-      setMsg(res.message || 'Save failed');
+      setMsg(res.message || 'Save failed', true);
     }
   };
 
@@ -143,7 +161,7 @@ export function SuperAdminOttAccessManager() {
                 setMsg(res.message || 'Quota reset');
                 setQuota(await fetchSchoolOttQuota(schoolId));
               } else {
-                setMsg(res.message || 'Reset failed');
+                setMsg(res.message || 'Reset failed', true);
               }
             })();
           },
@@ -156,7 +174,7 @@ export function SuperAdminOttAccessManager() {
 
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={styles.content}>
-      <SaMessage text={msg} type={msg.includes('fail') ? 'error' : msg ? 'ok' : 'info'} />
+      <SaMessage text={msg} type={msgIsError ? 'error' : msg ? 'ok' : 'info'} />
 
       {schoolItems.length ? (
         <>
@@ -168,6 +186,8 @@ export function SuperAdminOttAccessManager() {
             onChange={setSchoolId}
           />
         </>
+      ) : schoolsError ? (
+        <LoadErrorView message={schoolsError} onRetry={() => void loadBase()} />
       ) : (
         <Text style={styles.empty}>No schools with OTT access yet.</Text>
       )}
@@ -344,8 +364,14 @@ export function SuperAdminOttAccessManager() {
 
           <SaButton label="Save GB limits & access" onPress={() => void save()} loading={saving} />
         </>
+      ) : schoolId && videosLoading ? (
+        <Text style={styles.hint}>Loading school access…</Text>
       ) : schoolId ? (
-        <Text style={styles.empty}>Could not load restrictions for this school.</Text>
+        // APX-02: error with Retry, like the schools list above
+        <LoadErrorView
+          message="Could not load restrictions for this school."
+          onRetry={() => setDetailsReload((k) => k + 1)}
+        />
       ) : null}
     </ScrollView>
   );

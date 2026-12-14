@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/LoadError';
 import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { BookMarked, Loader2 } from 'lucide-react';
@@ -45,20 +46,31 @@ export function StudentTeacherDiaryFeed() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setLoadError('');
     (async () => {
       try {
         const token = localStorage.getItem('authToken');
         const res = await fetch(`${API_BASE_URL}/api/student/teacher-work-diary?limit=20`, {
           headers: { Authorization: `Bearer ${token}` },
         });
-        const data = await res.json();
-        if (!cancelled && data.success && Array.isArray(data.data)) {
+        const data = await res.json().catch(() => null);
+        if (cancelled) return;
+        if (res.ok && data?.success && Array.isArray(data.data)) {
           setEntries(data.data);
+        } else {
+          setEntries([]);
+          setLoadError(data?.message || `Could not load teacher updates.`);
         }
       } catch {
-        if (!cancelled) setEntries([]);
+        if (!cancelled) {
+          setEntries([]);
+          setLoadError('Could not load teacher updates. Check your connection and try again.');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -66,7 +78,7 @@ export function StudentTeacherDiaryFeed() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   if (loading) {
     return (
@@ -77,6 +89,8 @@ export function StudentTeacherDiaryFeed() {
       </Card>
     );
   }
+
+  if (loadError) return <LoadError message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />;
 
   if (entries.length === 0) return null;
 

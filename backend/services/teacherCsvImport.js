@@ -7,6 +7,7 @@ import { cleanCsvCell } from '../utils/csv-encoding.js';
 import { spreadsheetBufferToCsv } from '../utils/spreadsheet-to-csv.js';
 import { isValidSchoolBoard, normalizeSchoolBoard } from '../constants/boards.js';
 import { normalizePhoneTenDigits } from './schoolService.js';
+import { isPublishedSamplePassword, PUBLISHED_SAMPLE_PASSWORD_ERROR } from '../utils/samplePasswords.js';
 
 import {
   buildAccountLookupFilter,
@@ -57,11 +58,9 @@ const HEADER_ALIASES = {
 export const TEACHER_CSV_HEADERS =
   'name,username,password,productcode,classnumbers,subjects,phone,email,qualifications';
 
-export const TEACHER_CSV_EXAMPLE_ROW =
-  'John Doe,johndoe,TeacherPass1,VISWAM_PRIME,"6,7","Mathematics,Science",9876543210,john@school.com,M.Sc Mathematics';
 
 export function buildTeacherCsvTemplateContent() {
-  return `${TEACHER_CSV_HEADERS}\n${TEACHER_CSV_EXAMPLE_ROW}\n`;
+  return `${TEACHER_CSV_HEADERS}\n`;
 }
 
 function parseDelimitedList(raw) {
@@ -285,6 +284,10 @@ export async function processTeacherCsvUpload(fileBuffer, originalName, adminId)
       const password = String(row.password || '').trim();
       if (!password || password.length < 6) {
         errors.push(`Row ${i + 1}: password is required (minimum 6 characters)`);
+        continue;
+      }
+      if (isPublishedSamplePassword(password)) {
+        errors.push(`Row ${i + 1}: ${PUBLISHED_SAMPLE_PASSWORD_ERROR}`);
         continue;
       }
 

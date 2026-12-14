@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -23,6 +25,7 @@ export function SuperAdminExamsManager() {
 
   const hasLoadedRef = useRef(false);
 
+  const [loadError, setLoadError] = useState('');
   const loadExams = useCallback(async () => {
     // Only show the blocking loader on first load; refocus refreshes silently.
     if (!hasLoadedRef.current) setLoading(true);
@@ -30,8 +33,9 @@ export function SuperAdminExamsManager() {
       const list = await fetchSuperAdminExams();
       hasLoadedRef.current = true;
       setExams(list);
+      setLoadError('');
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Failed to load exams');
+      setLoadError(loadErrorMessage(e, 'exams'));
     } finally {
       setLoading(false);
     }
@@ -106,7 +110,9 @@ export function SuperAdminExamsManager() {
       ))}
 
       <Text style={styles.section}>All exams ({exams.length})</Text>
-      {exams.length === 0 ? (
+      {loadError && exams.length === 0 ? (
+        <LoadErrorView message={loadError} onRetry={() => void loadExams()} />
+      ) : exams.length === 0 ? (
         <Text style={styles.hint}>No exams yet. Tap New exam to create one.</Text>
       ) : (
         exams.map((exam) => (

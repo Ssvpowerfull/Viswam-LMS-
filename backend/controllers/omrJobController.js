@@ -220,8 +220,10 @@ async function execute(job) {
   } finally {
     clearInterval(heartbeat);
     running--;
-    // Keep FAILED photos for retry; free disk after a finished read.
-    if (finalState !== 'FAILED') await remove(inputFile);
+    // FAILED and NEEDS_REVIEW jobs can be retried (retryOmrJob), so both keep their photo; free disk
+    // only after a clean read. shortcut: unsubmitted job photos are not swept yet; add them to the
+    // 7-day OMR photo sweep if disk use grows.
+    if (finalState === 'COMPLETED') await remove(inputFile);
   }
 }
 

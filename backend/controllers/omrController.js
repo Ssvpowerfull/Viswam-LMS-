@@ -1,6 +1,6 @@
 import { rankOmrEntries, rankOmrScopes, rankOmrSchools, normalizeOmrState } from '../services/omrRanking.js';
 import OmrRoster from '../models/OmrRoster.js';
-import { parseOmrRoster, findOmrStudent, hydrateOmrStudentNames, matchRosterStudent } from '../services/omrRoster.js';
+import { parseOmrRoster, findOmrStudent, hydrateOmrStudentNames, matchRosterStudent, rosterRollKey } from '../services/omrRoster.js';
 import { assertRosterVersion, assertRosterRevision, rosterRevision, clearOmrRosterNameCopies } from '../services/omrRosterManagement.js';
 import fs from 'fs';
 import path from 'path';
@@ -15,6 +15,7 @@ import Teacher from '../models/Teacher.js';
 import School from '../models/School.js';
 import {
   buildQuestionsFromKey,
+  missingAnswerKeyNumbers,
   cbaResponseColumns,
   formatMarkedOptions,
   gradeOmrAnswers,
@@ -399,6 +400,15 @@ function serializeSheet(doc, req, assessment) {
   };
 }
 
+function answerKeyMissingBody(missing) {
+  const shown = missing.length > 10 ? `${missing.slice(0, 10).join(', ')} and ${missing.length - 10} more` : missing.join(', ');
+  return {
+    message: `Add the answer key for every question before publishing (missing: ${shown})`,
+    code: 'ANSWER_KEY_INCOMPLETE',
+    missingAnswerKey: missing,
+  };
+}
+
 function parseQuestionsBody(body, totalQuestions) {
   if (Array.isArray(body?.questions) && body.questions.length) {
     return body.questions
@@ -560,15 +570,8 @@ export async function createOmrAssessment(req, res) {
       return res.status(400).json({ message: 'totalMarks is required' });
     }
 
-    let questions = parseQuestionsBody(body, totalQuestions);
-    if (!questions.length) {
-      questions = Array.from({ length: totalQuestions }, (_, i) => ({
-        number: i + 1,
-        correctAnswers: ['A'],
-        marks: totalMarks / totalQuestions,
-        negativeMarks: 0,
-      }));
-    }
+    // No invented answer key: a paper without one can only be a draft.
+    const questions = parseQuestionsBody(body, totalQuestions);
 
     const targetSchoolAdminIds = Array.isArray(body.targetSchoolAdminIds)
       ? body.targetSchoolAdminIds.map(oid).filter(Boolean)
@@ -582,6 +585,8 @@ export async function createOmrAssessment(req, res) {
 
     const publish = Boolean(body.publish);
     if (publish) {
+      const missingKey = missingAnswerKeyNumbers(questions, totalQuestions);
+      if (missingKey.length) return res.status(400).json(answerKeyMissingBody(missingKey));
       const sheetTestName = normalizeTestNameLabel(body.testName);
       const sheetProgram = normalizeProgramLabel(body.program);
       if (!sheetTestName) {
@@ -832,6 +837,8 @@ export async function updateOmrAssessment(req, res) {
           message: 'Sheet Program bubble is required to publish (needed for Test reports)',
         });
       }
+      const missingKey = missingAnswerKeyNumbers(doc.questions, doc.totalQuestions);
+      if (missingKey.length) return res.status(400).json(answerKeyMissingBody(missingKey));
       doc.status = 'published';
       doc.publishedAt = doc.publishedAt || new Date();
     } else if (body.status === 'draft' || body.status === 'closed') {
@@ -893,8 +900,13 @@ export async function importOmrAnswerKey(req, res) {
     const rows = parseAnswerKeyCsv(text);
     if (!rows.length) return res.status(400).json({ message: 'No valid answer rows found' });
 
-    doc.questions = buildQuestionsFromKey(rows, doc.totalQuestions || rows.length);
-    doc.totalQuestions = Math.max(doc.totalQuestions || 0, doc.questions.length);
+    const questions = buildQuestionsFromKey(rows, doc.totalQuestions || rows.length);
+    const totalQuestions = Math.max(doc.totalQuestions || 0, questions.length);
+    // A published paper is graded with this key, so it must stay complete.
+    const missingKey = missingAnswerKeyNumbers(questions, totalQuestions);
+    if (doc.status === 'published' && missingKey.length) return res.status(400).json(answerKeyMissingBody(missingKey));
+    doc.questions = questions;
+    doc.totalQuestions = totalQuestions;
     if (!doc.totalMarks) {
       doc.totalMarks = doc.questions.reduce((s, q) => s + (Number(q.marks) || 0), 0);
     }
@@ -1352,6 +1364,13 @@ function normalizeOmrRoll(roll) {
   return String(roll || '').trim().toUpperCase();
 }
 
+/** Stored rolls that are the same student as `roll` ("8" = "08" = "008"). */
+function omrRollQuery(roll) {
+  const key = rosterRollKey(roll);
+  return /^\d+$/.test(key) ? { $regex: new RegExp(`^0*${key}$`) }
+    : { $regex: new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') };
+}
+
 /** Rolls already stored for this assessment at this school (excludes error rows). */
 async function loadScannedRollSet(assessmentId, schoolAdminId, section) {
   if (!assessmentId || !schoolAdminId) return new Set();
@@ -1365,7 +1384,7 @@ async function loadScannedRollSet(assessmentId, schoolAdminId, section) {
   })
     .select('rollNumber')
     .lean();
-  return new Set(rows.map((r) => normalizeOmrRoll(r.rollNumber)).filter(Boolean));
+  return new Set(rows.map((r) => rosterRollKey(r.rollNumber)).filter(Boolean));
 }
 
 async function isRollAlreadyScanned(assessmentId, schoolAdminId, rollNumber, section) {
@@ -1377,7 +1396,7 @@ async function isRollAlreadyScanned(assessmentId, schoolAdminId, rollNumber, sec
     schoolAdminId,
     section: normalizedSection || { $in: [null, ''] },
     status: { $in: ['pending', 'processed', 'manual'] },
-    rollNumber: { $regex: new RegExp(`^${roll.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+    rollNumber: omrRollQuery(roll),
   })
     .select('_id')
     .lean();
@@ -2299,8 +2318,8 @@ export async function submitTeacherOmrSheets(req, res) {
     const seenInBatch = new Set();
     const batchDupes = [];
     for (const roll of batchRolls) {
-      if (seenInBatch.has(roll)) batchDupes.push(roll);
-      else seenInBatch.add(roll);
+      if (seenInBatch.has(rosterRollKey(roll))) batchDupes.push(roll);
+      else seenInBatch.add(rosterRollKey(roll));
     }
     if (batchDupes.length) {
       return res.status(409).json({
@@ -2309,7 +2328,7 @@ export async function submitTeacherOmrSheets(req, res) {
       });
     }
     const scannedSet = await loadScannedRollSet(assessmentId, schoolAdminId, section);
-    const alreadyScanned = batchRolls.filter((roll) => scannedSet.has(roll));
+    const alreadyScanned = batchRolls.filter((roll) => scannedSet.has(rosterRollKey(roll)));
     if (alreadyScanned.length) {
       const unique = [...new Set(alreadyScanned)];
       return res.status(409).json({
@@ -2673,9 +2692,7 @@ export async function updateOmrSheetResult(req, res) {
           schoolAdminId: sheet.schoolAdminId,
           section: targetSection || { $in: [null, ''] },
           status: { $in: ['pending', 'processed', 'manual'] },
-          rollNumber: {
-            $regex: new RegExp(`^${nextRoll.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
-          },
+          rollNumber: omrRollQuery(nextRoll),
         })
           .select('_id')
           .lean();

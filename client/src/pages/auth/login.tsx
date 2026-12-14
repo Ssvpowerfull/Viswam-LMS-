@@ -130,7 +130,7 @@ const Login = () => {
           /ROUTER_EXTERNAL_TARGET|An error occurred/i.test(raw);
         setError(
           serverDown
-            ? 'Server is temporarily unavailable. The production API backend is not reachable — try again shortly or contact your administrator.'
+            ? 'Server is temporarily unavailable. The SkillHour server could not be reached — try again shortly or contact your administrator.'
             : raw.slice(0, 160) || 'Login failed — invalid server response.',
         );
         return;

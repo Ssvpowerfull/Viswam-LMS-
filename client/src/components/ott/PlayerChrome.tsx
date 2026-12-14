@@ -9,12 +9,15 @@ export function PlayerChrome({
   onClose,
   children,
   controls,
+  headerRight,
   className,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   controls?: ReactNode;
+  /** Extra header actions on the right (e.g. the Windows app Cast button). */
+  headerRight?: ReactNode;
   className?: string;
 }) {
   return (
@@ -32,6 +35,7 @@ export function PlayerChrome({
         <DialogTitle className="min-w-0 flex-1 truncate text-sm font-medium text-white/90">
           {title}
         </DialogTitle>
+        {headerRight}
       </div>
       <div className="relative min-h-0 flex-1 overflow-hidden bg-black">{children}</div>
       {controls ? <div className="shrink-0 border-t border-white/10 bg-slate-950">{controls}</div> : null}

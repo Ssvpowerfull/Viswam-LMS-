@@ -1,3 +1,4 @@
+import { loadFailed } from '@/src/lib/http-error';
 import { saFetch } from './fetch';
 import { createListCache } from './list-cache';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -252,9 +253,11 @@ export function clearProductsCache(): void {
   productsCache.clear();
 }
 
-export async function fetchProducts(opts?: { includeInactive?: boolean }): Promise<Product[]> {
+// shortcut: only callers passing strict see failures (HUI-096); the rest (labels, pickers) still read failure as [].
+export async function fetchProducts(opts?: { includeInactive?: boolean; strict?: boolean }): Promise<Product[]> {
   const qs = opts?.includeInactive ? '?all=1' : '';
   const res = await saFetch<Product[]>(`/api/super-admin/products${qs}`);
+  if (!res.ok && opts?.strict) throw loadFailed(res, 'products');
   const rows = res.ok && Array.isArray(res.data) ? res.data : [];
   if (rows.length && !opts?.includeInactive) {
     productsCache.persist(rows);

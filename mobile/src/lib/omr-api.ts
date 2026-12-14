@@ -281,6 +281,8 @@ export type OmrScanResult = {
       confidence: number;
       threshold?: number;
       marked: string[];
+      /** Option(s) the scanner thinks the child meant when it sent the question for review. */
+      candidate?: string | null;
       bubbles: Record<
         string,
         { fillRatio: number; darkness: number; confidence: number; localContrast?: number }
@@ -292,6 +294,8 @@ export type OmrScanResult = {
   skippedQuestions?: number[];
   /** Questions the decoder flagged as too low-confidence to trust. */
   uncertain?: number[];
+  /** Roll grid + handwritten digit boxes, as 0..1 fractions of the corrected sheet image. */
+  rollRegion?: { x: number; y: number; w: number; h: number } | null;
   /** Overall sheet decode confidence (0..1). Scans below the server minimum are rejected. */
   scanConfidence?: number;
   /** True once every question the scanner flagged as multi/uncertain has been resolved by a teacher. */
@@ -1388,6 +1392,13 @@ export async function saImportOmrRoster(schoolId: string, file: { uri: string; n
 export type OmrSchoolRank = { schoolAdminId: string; schoolName: string; state?: string | null;
   rankNational: number | null; rankState: number | null; stateRankReleased?: boolean;
   nationalRankReleased?: boolean; averagePercentage: number; sheetsCount: number };
+/** Matching key for roll numbers: children bubble "8", "08" or "008" for the same roll, so
+ * digit-only rolls compare without leading zeros (same rule as the backend's rosterRollKey). */
+export function omrRollKey(value: string | null | undefined): string {
+  const roll = String(value ?? '').trim().toUpperCase();
+  return /^\d+$/.test(roll) ? roll.replace(/^0+(?=\d)/, '') : roll;
+}
+
 export function omrStudentLabel(student: { studentName?: string | null; rollNumber?: string | null }): string {
   return [student.rollNumber ? `Roll ${student.rollNumber}` : null, student.studentName || 'Name not matched'].filter(Boolean).join(' — ');
 }

@@ -11,7 +11,7 @@ const badgeVariants = cva(
         default:
           "border-transparent bg-[var(--brand-navy)] text-white",
         secondary:
-          "border-transparent bg-[var(--brand-emerald)] text-white",
+          "border-transparent bg-[var(--brand-emerald-strong)] text-white",
         destructive:
           "border-transparent bg-destructive text-destructive-foreground",
         outline: "text-foreground border-[var(--border)]",

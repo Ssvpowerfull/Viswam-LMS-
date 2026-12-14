@@ -52,7 +52,10 @@ export function resolveOmrTestName(row: Pick<OmrAssessment, 'testName' | 'name'>
 export function resolveOmrClassNumber(row: Pick<OmrAssessment, 'classNumber' | 'name'>): string {
   const explicit = String(row.classNumber || '').trim();
   if (explicit) return explicit;
-  const m = String(row.name || '').match(/\b(\d{1,2})(?:th|st|nd|rd)?\b/i);
+  // only explicit class markers ("Class 7", "Grade 7", "Std 7", "7th"); a bare number such as OT-1 is not a class (HUI-S07)
+  const name = String(row.name || '');
+  const m =
+    name.match(/\b(?:class|grade|std)\.?\s*-?\s*(\d{1,2})\b/i) || name.match(/\b(\d{1,2})(?:th|st|nd|rd)\b/i);
   return m ? m[1] : '—';
 }
 

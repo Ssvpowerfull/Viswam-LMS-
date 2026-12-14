@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'wouter';
 import { clearAuthData } from '@/lib/auth-utils';
 import { TvShell } from '../components/TvShell';
@@ -9,20 +9,29 @@ import { fetchTvOttCatalog, groupVideosBySubject, resolveTvOttRole } from '../li
 export default function TvHome() {
   const [, setLocation] = useLocation();
   const [subjects, setSubjects] = useState<string[]>([]);
-  const { containerRef, focusFirst } = useTvFocus({ columns: 3 });
+  const { containerRef, focusFirst } = useTvFocus();
+  // Subject tiles come from the catalog; when it fails we say so instead of silently dropping them (HUI-063).
+  const [catalogError, setCatalogError] = useState(false);
 
-  useEffect(() => {
+  const loadSubjects = useCallback(() => {
     const role = resolveTvOttRole();
     if (!role) {
       setLocation('/tv/login');
       return;
     }
-    void fetchTvOttCatalog(role).then((videos) => {
-      const groups = groupVideosBySubject(videos);
-      setSubjects(groups.map((g) => g.name));
-      setTimeout(focusFirst, 100);
-    });
+    setCatalogError(false);
+    void fetchTvOttCatalog(role)
+      .then((videos) => {
+        const groups = groupVideosBySubject(videos);
+        setSubjects(groups.map((g) => g.name));
+      })
+      .catch(() => setCatalogError(true))
+      .finally(() => setTimeout(focusFirst, 100));
   }, [focusFirst, setLocation]);
+
+  useEffect(() => {
+    loadSubjects();
+  }, [loadSubjects]);
 
   const tiles = useMemo(
     () => [
@@ -52,6 +61,14 @@ export default function TvHome() {
       }
     >
       <div ref={containerRef}>
+        {catalogError ? (
+          <div role="alert" className="mb-4 flex items-center gap-4 text-red-300">
+            <span>Could not load your video subjects.</span>
+            <TvFocusable className="px-4 py-2 bg-white/10 text-sm text-white" onClick={loadSubjects}>
+              Retry
+            </TvFocusable>
+          </div>
+        ) : null}
         <p className="text-white/70 text-lg mb-8">Choose a subject — use arrow keys and OK on your remote.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl">
           {tiles.map((tile) => (

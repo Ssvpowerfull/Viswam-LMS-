@@ -118,6 +118,8 @@
 }
 
 .eco-progress-ring-inner {
+  display: grid;
+  place-items: center;
   width: calc(var(--ring-size) - 10px);
   height: calc(var(--ring-size) - 10px);
   border-radius: 50%;

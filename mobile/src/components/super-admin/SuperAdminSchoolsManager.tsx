@@ -1,4 +1,6 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,7 +13,6 @@ import {
   TextInput,
   View,
   type ScrollView,
-  type RefObject,
   type View as RNView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -48,6 +49,7 @@ import {
   deleteAbacusSchool,
 } from '@/src/lib/abacus/admin';
 import {
+  ABACUS_DEFAULT_MAX_STRENGTH,
   buildAbacusProductAssignment,
   defaultNonAbacusProduct,
   findAbacusProductCode,
@@ -93,7 +95,14 @@ export function SuperAdminSchoolsManager({
   const [refreshing, setRefreshing] = useState(false);
   const [schools, setSchools] = useState<SchoolAdmin[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [msg, setMsg] = useState('');
+  // tone comes from the outcome, not from guessing at the message text (HUI-016)
+  const [msg, setMsgText] = useState('');
+  const [msgIsError, setMsgIsError] = useState(false);
+  const setMsg = (text: string, isError = false) => {
+    setMsgText(text);
+    setMsgIsError(isError);
+  };
+  const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -143,7 +152,7 @@ export function SuperAdminSchoolsManager({
     const scroll = formScrollRef?.current;
     if (!target || !scroll) return;
     target.measureInWindow((_x, y) => {
-      scroll.measureInWindow((_sx, scrollY) => {
+      scroll.getNativeScrollRef()?.measureInWindow((_sx, scrollY) => {
         scroll.scrollTo({ y: Math.max(0, y - scrollY - 72), animated: true });
       });
     });
@@ -199,6 +208,7 @@ export function SuperAdminSchoolsManager({
     [filteredSchools, visibleCount],
   );
 
+  const [productsError, setProductsError] = useState('');
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = opts?.silent === true;
     if (silent) setRefreshing(true);
@@ -217,10 +227,23 @@ export function SuperAdminSchoolsManager({
 
       const [admins, prods] = await Promise.all([
         fetchSchoolAdmins(),
-        fetchProducts({ includeInactive: true }),
+        // a product failure must not hide the school list, and must not look like "no products" (HUI-096)
+        fetchProducts({ includeInactive: true, strict: true }).then(
+          (rows) => {
+            setProductsError('');
+            return rows;
+          },
+          (err: unknown) => {
+            setProductsError(loadErrorMessage(err, 'products'));
+            return [] as Product[];
+          },
+        ),
       ]);
       setSchools((prev) => mergeListOnRefresh(prev, admins, silent || !!cachedAdmins?.length));
       if (prods.length) setProducts(prods);
+      setLoadError('');
+    } catch (err) {
+      setLoadError(loadErrorMessage(err, 'schools'));
     } finally {
       setBootLoading(false);
       setRefreshing(false);
@@ -350,7 +373,7 @@ export function SuperAdminSchoolsManager({
       const abacusCode = findAbacusProductCode(products);
       const abacusRow = buildAbacusProductAssignment(
         products,
-        Number(totalStrength) > 0 ? Number(totalStrength) : 40,
+        Number(totalStrength) > 0 ? Number(totalStrength) : ABACUS_DEFAULT_MAX_STRENGTH,
       );
       const withoutAbacus = validAssignments.filter((a) => !isAbacusProductRef(a.productCode));
       validAssignments = [...withoutAbacus, abacusRow];
@@ -414,6 +437,7 @@ export function SuperAdminSchoolsManager({
         setMsg(
           'School created - Abacus setup failed: ' +
             (abacusErr instanceof Error ? abacusErr.message : 'try again from school menu'),
+          true,
         );
         resetForm();
         await load({ silent: true });
@@ -441,16 +465,16 @@ export function SuperAdminSchoolsManager({
       requirePassword: !editId,
     });
     if (coreIssue) {
-      setMsg(coreIssue.message);
+      setMsg(coreIssue.message, true);
       scrollToSection(coreIssue.section);
       return;
     }
     if (!isValidOptionalPhoneTenDigits(phone) || !isValidOptionalPhoneTenDigits(secondaryContactPhone)) {
-      setMsg('Phone numbers must be 10 digits or empty');
+      setMsg('Phone numbers must be 10 digits or empty', true);
       return;
     }
     if (formHasAbacus && (!abacusCategory || !abacusLevel)) {
-      setMsg('Select Abacus category and level');
+      setMsg('Select Abacus category and level', true);
       return;
     }
     let rowsWithDefaults = resolveAssignmentRows();
@@ -458,7 +482,7 @@ export function SuperAdminSchoolsManager({
     const abacusActive =
       abacusEnabled || productAssignmentRowsIncludeAbacus(allAssignments, products);
     if (!abacusActive && !allAssignments.length) {
-      setMsg('Select at least one product (IIT, EEL, or Abacus), or enable Abacus portal.');
+      setMsg('Select at least one product (IIT, EEL, or Abacus), or enable Abacus portal.', true);
       scrollToSection('products');
       return;
     }
@@ -494,6 +518,7 @@ export function SuperAdminSchoolsManager({
               setMsg(
                 'School updated - Abacus setup failed: ' +
                   (abacusErr instanceof Error ? abacusErr.message : 'try again from school menu'),
+                true,
               );
               resetForm();
               await load({ silent: true });
@@ -554,6 +579,7 @@ export function SuperAdminSchoolsManager({
           res.duplicateValue
             ? `Username "${res.duplicateValue}" is already in use. Choose a different admin username.`
             : 'This admin username is already in use. Choose a different username.',
+          true,
         );
         scrollToSection('admin');
         return;
@@ -563,6 +589,7 @@ export function SuperAdminSchoolsManager({
           res.duplicateValue
             ? `School code "${res.duplicateValue}" is already in use. Pick a different school code.`
             : 'This school code is already in use. Pick a different school code.',
+          true,
         );
         scrollToSection('school');
         return;
@@ -570,12 +597,15 @@ export function SuperAdminSchoolsManager({
       if (duplicateField === 'registrationnumber' || duplicateReg) {
         setMsg(
           'Could not save school - server registration index conflict. Retry once; if it persists, update the API server.',
+          true,
         );
         scrollToSection('admin');
         return;
       }
 
-      setMsg(errorMessage);
+      setMsg(errorMessage, true);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Save failed', true);
     } finally {
       setSaving(false);
       saveLock.current = false;
@@ -600,10 +630,10 @@ export function SuperAdminSchoolsManager({
         setSchools((prev) => prev.filter((x) => x._id !== id));
         setMsg(`${label} deleted`);
       } else {
-        setMsg(res.message || 'Delete failed');
+        setMsg(res.message || 'Delete failed', true);
       }
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'Delete failed');
+      setMsg(err instanceof Error ? err.message : 'Delete failed', true);
     } finally {
       setDeletingId(null);
     }
@@ -630,7 +660,7 @@ export function SuperAdminSchoolsManager({
   const handleResetQuota = (s: SchoolAdmin) => {
     const schoolId = s.schoolId;
     if (!schoolId) {
-      setMsg('School id missing - cannot reset quota');
+      setMsg('School id missing - cannot reset quota', true);
       return;
     }
     Alert.alert(
@@ -644,7 +674,7 @@ export function SuperAdminSchoolsManager({
           onPress: () => {
             void (async () => {
               const res = await resetSchoolOttQuota(schoolId);
-              setMsg(res.ok ? res.message || 'Quota reset' : res.message || 'Reset failed');
+              setMsg(res.ok ? res.message || 'Quota reset' : res.message || 'Reset failed', !res.ok);
             })();
           },
         },
@@ -665,10 +695,11 @@ export function SuperAdminSchoolsManager({
       const errCount = result?.errors?.length || 0;
       setMsg(
         `Imported ${result?.created ?? 0} of ${result?.totalRows ?? 0} school(s)${errCount ? ` · ${errCount} row error(s)` : ''}`,
+        errCount > 0,
       );
       if (!errCount || (result?.created ?? 0) > 0) setShowBulkUpload(false);
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'CSV upload failed');
+      setMsg(err instanceof Error ? err.message : 'CSV upload failed', true);
     } finally {
       setSaving(false);
     }
@@ -682,9 +713,7 @@ export function SuperAdminSchoolsManager({
       <SaMessage
         text={msg}
         type={
-          msg.includes('fail') || msg.includes('required') || msg.includes('error') || msg.includes('rejected')
-            ? 'error'
-            : 'ok'
+          msgIsError ? 'error' : 'ok'
         }
       />
       {!showForm && !showBulkUpload ? (
@@ -717,7 +746,7 @@ export function SuperAdminSchoolsManager({
                   ),
                 )
                 .catch((err) =>
-                  setMsg(err instanceof Error ? err.message : 'Download failed'),
+                  setMsg(err instanceof Error ? err.message : 'Download failed', true),
                 );
             }}
             variant="outline"
@@ -900,6 +929,7 @@ export function SuperAdminSchoolsManager({
             </View>
           ) : null}
 
+          {productsError ? <LoadErrorView message={productsError} onRetry={() => void load()} /> : null}
           {products.length ? (
             <View
               ref={(node) => {
@@ -924,7 +954,11 @@ export function SuperAdminSchoolsManager({
                 </Text>
               )}
               <SaField
-                label="Default max students (optional)"
+                label={
+                  abacusEnabled
+                    ? `Default max students (optional - Abacus classes get ${ABACUS_DEFAULT_MAX_STRENGTH} each if empty)`
+                    : 'Default max students (optional)'
+                }
                 value={totalStrength}
                 onChangeText={(v) => {
                   const digits = v.replace(/\D/g, '');
@@ -1033,8 +1067,9 @@ export function SuperAdminSchoolsManager({
           </Text>
         </Pressable>
       ) : null}
+      {loadError ? <LoadErrorView message={loadError} onRetry={() => void load()} /> : null}
       {!schools.length ? (
-        <Text style={styles.empty}>No schools yet.</Text>
+        loadError ? null : <Text style={styles.empty}>No schools yet.</Text>
       ) : !filteredSchools.length ? (
         <Text style={styles.empty}>No schools match your search.</Text>
       ) : null}
@@ -1059,7 +1094,7 @@ export function SuperAdminSchoolsManager({
         onRequestClose={closeSchoolMenu}
       >
         <View style={styles.sheetBackdrop}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={closeSchoolMenu} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={closeSchoolMenu} />
           {menuSchool ? (
             <View style={styles.sheet}>
               <View style={styles.sheetHandle} />

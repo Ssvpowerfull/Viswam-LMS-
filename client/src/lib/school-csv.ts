@@ -1,11 +1,9 @@
 import { API_BASE_URL } from '@/lib/api-config';
 import { downloadTextFile } from '@/lib/download-text-file';
 
+// HUI-014: templates are header-only — no sample identities or passwords to import by mistake.
 export const SCHOOL_CSV_HEADERS =
   'admin_name,username,password,school_name,school_code,state,district,city,product_code';
-
-export const SCHOOL_CSV_EXAMPLE_ROW =
-  'John Doe,john_doe,Secret@123,Green Valley School,GREEN_VALLEY,Telangana,Rangareddy,Hyderabad,ASLI_EXCLUSIVE';
 
 /** Static file — triggers a direct browser download (no blob JS). */
 export const SCHOOL_CSV_TEMPLATE_PATH = '/schools-template.csv';
@@ -21,7 +19,7 @@ export type SchoolCsvUploadResult = {
 };
 
 export function downloadSchoolCsvTemplate() {
-  const content = `${SCHOOL_CSV_HEADERS}\n${SCHOOL_CSV_EXAMPLE_ROW}\n`;
+  const content = `${SCHOOL_CSV_HEADERS}\n`;
   void downloadTextFile('schools-template.csv', content);
 }
 

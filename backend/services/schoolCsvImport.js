@@ -10,6 +10,7 @@ import {
   isValidOptionalPhoneTenDigits,
 } from './schoolService.js';
 import { parseCSVLine, normalizeCsvHeader } from './teacherCsvImport.js';
+import { isPublishedSamplePassword, PUBLISHED_SAMPLE_PASSWORD_ERROR } from '../utils/samplePasswords.js';
 import {
   buildAccountLookupFilter,
   isValidUsername,
@@ -31,11 +32,9 @@ export const SCHOOL_CSV_HEADERS = [
   'product_code',
 ].join(',');
 
-export const SCHOOL_CSV_EXAMPLE_ROW =
-  'John Doe,john_doe,Secret@123,Green Valley School,GREEN_VALLEY,Telangana,Rangareddy,Hyderabad,ASLI_EXCLUSIVE';
 
 export function buildSchoolCsvTemplateContent() {
-  return `${SCHOOL_CSV_HEADERS}\n${SCHOOL_CSV_EXAMPLE_ROW}\n`;
+  return `${SCHOOL_CSV_HEADERS}\n`;
 }
 
 const HEADER_ALIASES = {
@@ -136,6 +135,9 @@ function validateCreateBody(body) {
   const plainPassword = String(body.password || '').trim();
   if (!plainPassword || plainPassword.length < 6) {
     return 'Password is required and must be at least 6 characters';
+  }
+  if (isPublishedSamplePassword(plainPassword)) {
+    return `Password: ${PUBLISHED_SAMPLE_PASSWORD_ERROR}`;
   }
   if (!body.schoolName?.trim()) return 'School name is required';
   if (!body.schoolDetails?.city?.trim()) return 'City is required';

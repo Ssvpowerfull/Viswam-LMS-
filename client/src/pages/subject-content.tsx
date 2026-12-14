@@ -95,6 +95,7 @@ export default function SubjectContent() {
   const [, setLocation] = useLocation();
   const [subject, setSubject] = useState<Subject | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<Video | null>(null);
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'journey' | 'calendar'>('journey');
@@ -238,6 +239,8 @@ export default function SubjectContent() {
   };
 
   const fetchSubjectContent = async (subjectId: string) => {
+    setLoading(true);
+    setLoadError(false);
     try {
       const token = localStorage.getItem('authToken');
       const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
@@ -274,46 +277,15 @@ export default function SubjectContent() {
           subjectName = subjectData.subject.name;
           console.log('Subject name:', subjectName);
         } else {
-          console.warn('Subject response is not JSON, using fallback data');
-          // Fallback data
-          setSubject({
-            _id: subjectId,
-            name: 'Sample Subject',
-            description: 'This is a sample subject for demonstration',
-            category: 'Education',
-            difficulty: 'Intermediate',
-            duration: '2 hours',
-            subjects: ['Math', 'Science'],
-            color: 'bg-blue-100 text-blue-600',
-            icon: '📚',
-            videos: [],
-            quizzes: [],
-            students: 0,
-            rating: 4.5,
-            progress: 0
-          });
-          subjectName = 'Sample Subject';
+          console.warn('Subject response is not JSON');
+          throw new Error('Subject response was not JSON');
         }
       } else {
-        console.warn('Subject API failed, using fallback data');
-        // Fallback data
-        setSubject({
-          _id: subjectId,
-          name: 'Sample Subject',
-          description: 'This is a sample subject for demonstration',
-          category: 'Education',
-          difficulty: 'Intermediate',
-          duration: '2 hours',
-          subjects: ['Math', 'Science'],
-          color: 'bg-blue-100 text-blue-600',
-          icon: '📚',
-          videos: [],
-          quizzes: [],
-          students: 0,
-          rating: 4.5,
-          progress: 0
-        });
-        subjectName = 'Sample Subject';
+        if (subjectResponse.status === 404) {
+          setSubject(null);
+          return;
+        }
+        throw new Error(`Subject request failed (${subjectResponse.status})`);
       }
       
       // Attach subject-specific videos
@@ -394,23 +366,8 @@ export default function SubjectContent() {
 
     } catch (error) {
       console.error('Failed to fetch subject content:', error);
-      // Set fallback data on error
-      setSubject({
-        _id: subjectId,
-        name: 'Sample Subject',
-        description: 'This is a sample subject for demonstration',
-        category: 'Education',
-        difficulty: 'Intermediate',
-        duration: '2 hours',
-        subjects: ['Math', 'Science'],
-        color: 'bg-blue-100 text-blue-600',
-        icon: '📚',
-        videos: [],
-        quizzes: [],
-        students: 0,
-        rating: 4.5,
-        progress: 0
-      });
+setSubject(null);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -445,7 +402,15 @@ export default function SubjectContent() {
         <Navigation />
         <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8">
           <div className="text-center">
-            <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-4">Subject not found</h1>
+            {loadError ? (
+              <div role="alert" className="mb-4">
+                <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-2">Couldn't load this subject</h1>
+                <p className="text-sm text-gray-600 mb-4">Check your connection and try again.</p>
+                <Button onClick={() => params?.id && fetchSubjectContent(params.id)} className="mb-3">Retry</Button>
+              </div>
+            ) : (
+              <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-4">Subject not found</h1>
+            )}
             <Link href="/learning-paths">
               <Button
                 variant="outline"

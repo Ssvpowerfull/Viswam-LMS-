@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { HardDrive } from "lucide-react";
 import { apiFetch } from "@/lib/api-config";
 import { cn } from "@/lib/utils";
+import { LoadError } from "@/components/LoadError";
 
 export type ServerStorageVolume = {
   id: string;
   label: string;
-  path: string;
   totalBytes: number;
   usedBytes: number;
   freeBytes: number;
@@ -91,25 +91,25 @@ export function ServerStorageCard({ className }: { className?: string }) {
             <HardDrive className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-slate-900">Server storage</h2>
+            <h2 className="text-base font-bold text-slate-900">Server disk</h2>
             <p className="text-xs text-slate-500">
-              Live disk reading. Available is the space a new upload can use.
+              Live disk reading. Available is the space a new upload can use. Files in DigitalOcean Spaces are not counted here.
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-          <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden />
-          {snapshot?.updatedAt ? `Live · ${formatUpdatedAt(snapshot.updatedAt)}` : "Live"}
-        </span>
+        {snapshot && !error ? (
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden />
+            {snapshot.updatedAt ? `Live · ${formatUpdatedAt(snapshot.updatedAt)}` : "Live"}
+          </span>
+        ) : null}
       </div>
 
       {loading && !snapshot ? (
         <p className="text-sm text-slate-500">Reading server disk…</p>
       ) : null}
 
-      {error && !snapshot ? (
-        <p className="text-sm text-red-700">{error}</p>
-      ) : null}
+      {error && !snapshot ? <LoadError message={error} onRetry={() => void load()} /> : null}
 
       {snapshot ? (
         <div className="space-y-4">
@@ -119,9 +119,6 @@ export function ServerStorageCard({ className }: { className?: string }) {
               <div key={volume.id} className="rounded-xl bg-slate-50 p-4">
                 <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-900">{volume.label}</h3>
-                  <p className="truncate text-xs text-slate-500" title={volume.path}>
-                    {volume.path}
-                  </p>
                 </div>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <StorageFigure label="Total" value={formatStorageBytes(volume.totalBytes)} hint="Disk size" />

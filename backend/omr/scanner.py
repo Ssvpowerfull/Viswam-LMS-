@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 
 from . import _engine as eng
-from .boundary_marks import reconcile_boundary_marks
+from .boundary_marks import changed_answer_candidate, reconcile_boundary_marks
 from .aruco import detect_aruco_corners
 from .bubble_shape import (
     annotate_answer_shapes,
@@ -565,7 +565,20 @@ def scan(
     # Primary alignment: snap every sample point to the printed bubble rings.
     # Works on blank sheets and corrects drift that varies across the page
     # (folds, soft warps) which a single global offset cannot.
+    canonical_fit = None
     if canonical_input:
+        # NEW-OMR-04: a template-sized image (e.g. a saved corrected sheet or a
+        # scanner-app crop) is not always pixel-exact; snapping to the printed
+        # rings is cheap and fixes it. Assume a perfect fit only if that fails.
+        canonical_fit, canonical_diag = build_alignment(gray, template)
+        if canonical_fit is None or not _align_trusted(canonical_diag):
+            canonical_fit = None
+    if canonical_fit is not None:
+        align_field, align_diag = canonical_fit, canonical_diag
+        align_trusted = True
+        ring_anchor_evidence = int(align_diag.get('anchors') or 0)
+        warnings.append('canonical-input:ring-aligned')
+    elif canonical_input:
         align_field = AlignmentField(None, np.empty((0, 2)), np.empty((0, 2)), 440)
         align_diag = {
             'anchors': 440,
@@ -2137,10 +2150,12 @@ def scan(
                         if bubble.get('finalState') == 'filled'
                     ]
                     if not confirmed:
-                        # Tick/cross/dot/random ink → not an answer.
-                        decision['status'] = 'blank'
+                        # Tick/cross/dot/scribble: not a valid fill, but the child marked
+                        # something, so the teacher decides — never a silent blank.
+                        decision['status'] = 'uncertain'
                         decision['marked'] = []
                         decision['answer'] = None
+                        decision['candidate'] = ','.join(disputed)
                         decision['confidence'] = round(min(float(decision.get('confidence') or 0), 0.25), 4)
                     elif len(confirmed) == 1:
                         decision['status'] = 'answered'
@@ -2191,9 +2206,11 @@ def scan(
                 if too_small:
                     warnings.append(f"q{qnum}-mark-too-small:{','.join(too_small)}")
                     if not kept:
-                        decision['status'] = 'blank'
+                        # A small dot is not an answer, but it is the child's mark → review.
+                        decision['status'] = 'uncertain'
                         decision['marked'] = []
                         decision['answer'] = None
+                        decision['candidate'] = ','.join(t.split(':')[0] for t in too_small)
                         decision['confidence'] = round(
                             min(float(decision.get('confidence') or 0), 0.25), 4
                         )
@@ -2210,9 +2227,19 @@ def scan(
             # Same contract as the shape gate: never abort the scan.
             pass
         decision = reconcile_boundary_marks(gray, question_centers.get(qnum) or [], radius_px, decision)
+        changed = changed_answer_candidate(decision)
+        if changed:
+            # One bubble only circled/outlined, another solidly filled: usually a changed
+            # answer. Grading it as a double mark would cost the child the question.
+            decision.update(status='uncertain', marked=[], answer=None, candidate=changed,
+                            confidence=round(min(float(decision.get('confidence') or 0), 0.5), 4))
+            warnings.append(f'q{qnum}-changed-answer-review:{changed}')
         decisions[qnum] = decision
         if any(b.get('boundaryMark') == 'review' for b in decision['bubbles'].values()):
             warnings.append(f'q{qnum}-outside-bubble-mark-review')
+        not_fill = [lbl for lbl, b in decision['bubbles'].items() if b.get('boundaryReview')]
+        if not_fill:
+            warnings.append(f"q{qnum}-ink-not-a-fill-review:{','.join(not_fill)}")
         status = decision['status']
         # Keep every clearly marked option. Grading awards marks only when the
         # student's set exactly matches Super Admin correctAnswers (1 or many).
@@ -2237,6 +2264,40 @@ def scan(
         elif status == 'uncertain':
             uncertain.append(qnum)
             skipped.append(qnum)
+
+    # NEW-OMR-03: glare washes out the printed circles AND the pencil fill, so
+    # the row reads blank with no flag. A glared row sits near full white with
+    # almost no spread; a normal blank row stays at paper brightness and keeps
+    # its printed outlines (measured: glare std 7-11 at ~250, blank std 17-22).
+    try:
+        row_stats = {}
+        for qnum, centers in question_centers.items():
+            if not centers:
+                continue
+            xs = [int(c[1]) for c in centers]
+            ys = [int(c[2]) for c in centers]
+            pad = int(radius_px * 1.6)
+            y0, y1 = max(0, min(ys) - pad), min(gray.shape[0], max(ys) + pad)
+            x0, x1 = max(0, min(xs) - pad), min(gray.shape[1], max(xs) + pad)
+            patch = gray[y0:y1, x0:x1]
+            if patch.size:
+                row_stats[qnum] = (float(np.median(patch)), float(np.std(patch)))
+        if len(row_stats) >= 10:
+            paper = float(np.median([m for m, _ in row_stats.values()]))
+            # Brighter than this sheet's own paper: an all-white scan can't be "washed out".
+            washed = max(240.0, paper + 15.0)
+            for qnum in list(skipped):
+                if qnum in uncertain or answer_details.get(str(qnum), {}).get('status') not in ('blank', 'erased'):
+                    continue
+                med, spread = row_stats.get(qnum, (0.0, 99.0))
+                if med >= washed and spread < 14.0:
+                    answer_details[str(qnum)]['status'] = 'uncertain'
+                    decisions[qnum]['status'] = 'uncertain'
+                    uncertain.append(qnum)
+                    warnings.append(f'q{qnum}-glare-review')
+    except Exception:
+        # Diagnostic flag only: never abort the scan over it.
+        pass
 
     # Optional YOLO refine for uncertain only
     yolo_updates = refine_uncertain_bubbles(warped, template, uncertain, decisions)
@@ -2292,7 +2353,11 @@ def scan(
     # cap only. Never hard-reject (in-app scanner + gallery must still work).
     if low_res_input:
         warnings.append(f'low-res-input:{original_input_width}x{original_input_height}')
-        overall_confidence = float(min(overall_confidence, 0.78))
+        # OMR-04: a flat cap gave every phone photo the same 0.78; a small penalty keeps
+        # low-res reads below full-res ones while still ranking good and bad sheets.
+        overall_confidence = float(overall_confidence * 0.95)
+    # Each question the teacher must decide lowers trust in the sheet as a whole.
+    overall_confidence = float(overall_confidence * (1 - min(0.5, 0.04 * len(uncertain))))
 
     # Only reject near-empty nonsense on a broken soft warp. If we already
     # decoded a useful number of answers, keep the sheet (teacher can fix roll).
@@ -2411,7 +2476,7 @@ def scan(
         flush=True,
     )
     progress(88, 'Answer interpretation complete')
-    return build_success_payload(
+    payload = build_success_payload(
         roll_number=roll_number,
         roll_mean_conf=roll_mean_conf,
         roll_number_complete=roll_number_complete,
@@ -2437,6 +2502,22 @@ def scan(
         uncertain=uncertain,
         quality_checks=quality_report.get('checks'),
     )
+    payload['rollRegion'] = roll_region(template)
+    return payload
+
+
+def roll_region(template):
+    """Normalized box (0..1 of the corrected sheet) around the roll grid plus the handwritten
+    digit boxes above it, so the review screen can show the teacher both side by side."""
+    points = [o for position in template.get('rollNumber') or [] for o in position.get('options') or []]
+    if not points:
+        return None
+    xs = [float(o['x']) for o in points]
+    ys = [float(o['y']) for o in points]
+    step = (max(ys) - min(ys)) / 9 if len(set(ys)) > 1 else 0.015
+    left, right = max(0.0, min(xs) - 2 * step), min(1.0, max(xs) + 2 * step)
+    top, bottom = max(0.0, min(ys) - 2.6 * step), min(1.0, max(ys) + step)
+    return {'x': round(left, 4), 'y': round(top, 4), 'w': round(right - left, 4), 'h': round(bottom - top, 4)}
 
 
 def main(argv=None):

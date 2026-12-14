@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -39,12 +41,19 @@ export function AdminPeriodsScreen() {
     setPeriods([]);
   }, [selectedProduct]);
 
+  const [loadError, setLoadError] = useState('');
   const loadPeriods = useCallback(async () => {
     setLoading(true);
-    const rows = await fetchAdminPeriods(
-      selectedProduct === 'all' ? undefined : selectedProduct,
-    );
-    setPeriods(rows);
+    setLoadError('');
+    try {
+      const rows = await fetchAdminPeriods(
+        selectedProduct === 'all' ? undefined : selectedProduct,
+      );
+      setPeriods(rows);
+    } catch (err) {
+      setPeriods([]);
+      setLoadError(loadErrorMessage(err, 'periods'));
+    }
     setLoading(false);
   }, [selectedProduct]);
 
@@ -141,11 +150,15 @@ export function AdminPeriodsScreen() {
         contentContainerStyle={styles.list}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={
-          <DsText variant="body" color="muted" style={styles.empty}>
-            {periods.length
-              ? 'No periods match your filters. Try a different class or subject.'
-              : 'No periods for this product yet. Super admin creates periods in the platform.'}
-          </DsText>
+          loadError ? (
+            <LoadErrorView message={loadError} onRetry={() => void loadPeriods()} />
+          ) : (
+            <DsText variant="body" color="muted" style={styles.empty}>
+              {periods.length
+                ? 'No periods match your filters. Try a different class or subject.'
+                : 'No periods for this product yet. Super admin creates periods in the platform.'}
+            </DsText>
+          )
         }
         renderItem={({ item }) => (
           <Pressable

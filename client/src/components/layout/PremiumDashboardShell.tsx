@@ -3,7 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import { LogOut, Menu } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ViswamLogo } from "@/components/brand/ViswamLogo";
 import { PortalNavButton } from "@/components/portal/PortalNavButton";
 import { cn } from "@/lib/utils";
@@ -211,7 +211,8 @@ export function PremiumDashboardShell({
                   <Menu className="h-4 w-4" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="right" className="w-[min(20rem,92vw)] flex flex-col">
+              <SheetContent side="right" className="w-[min(20rem,92vw)] flex flex-col" aria-describedby={undefined}>
+                <SheetTitle className="sr-only">Navigation menu</SheetTitle>
                 <div className="mb-4">
                   <p className="text-sm font-semibold text-slate-900">{userName}</p>
                   {userEmail ? <p className="text-xs text-slate-500 truncate">{userEmail}</p> : null}

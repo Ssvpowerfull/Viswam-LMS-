@@ -130,8 +130,7 @@ export function resolveLargeUploadApiBaseUrl(): string {
  */
 export const MEDIA_BASE_URL =
   import.meta.env.VITE_MEDIA_BASE_URL?.trim().replace(/\/$/, "") ||
-  DEV_DIRECT_API ||
-  "http://68.183.90.4:5000";
+  DEV_DIRECT_API;
 
 /**
  * Runtime media/API origin — on desktop uses Electron proxy target (local or VPS).

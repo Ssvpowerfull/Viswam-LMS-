@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { omrStudentLabel } from '@/src/lib/omr-api';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -569,24 +571,19 @@ export function StudentOmrResultsScreen() {
   const [rows, setRows] = useState<OmrSheetResult[]>([]);
   const [detailSheet, setDetailSheet] = useState<OmrSheetResult | null>(null);
   const [browse, setBrowse] = useState<OmrBrowseLevel>({ level: 'tests' });
+  const [papersError, setPapersError] = useState('');
+  const [rowsError, setRowsError] = useState('');
 
   const load = useCallback(async (soft?: boolean) => {
     if (soft) setRefreshing(true);
     else setLoading(true);
-    try {
-      const [nextPapers, nextRows] = await Promise.all([
-        studentListOmrAssessments().catch(() => [] as OmrAssessment[]),
-        studentListOmrResults().catch(() => [] as OmrSheetResult[]),
-      ]);
-      setPapers(nextPapers);
-      setRows(nextRows);
-    } catch {
-      setPapers([]);
-      setRows([]);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+    const [p, r] = await Promise.allSettled([studentListOmrAssessments(), studentListOmrResults()]);
+    setPapers(p.status === 'fulfilled' ? p.value : []);
+    setRows(r.status === 'fulfilled' ? r.value : []);
+    setPapersError(p.status === 'rejected' ? loadErrorMessage(p.reason, 'OMR papers') : '');
+    setRowsError(r.status === 'rejected' ? loadErrorMessage(r.reason, 'your OMR results') : '');
+    setLoading(false);
+    setRefreshing(false);
   }, []);
 
   useEffect(() => {
@@ -647,7 +644,9 @@ export function StudentOmrResultsScreen() {
                 ? 'Classes'
                 : 'Published papers'}
           </Text>
-          {papers.length === 0 ? (
+          {papersError ? (
+            <LoadErrorView message={papersError} onRetry={() => void load()} />
+          ) : papers.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>No papers yet</Text>
               <Text style={styles.emptySub}>
@@ -693,7 +692,9 @@ export function StudentOmrResultsScreen() {
           {browse.level === 'tests' ? (
             <>
               <Text style={[styles.cardTitle, { marginTop: 16, marginBottom: 8 }]}>Your results</Text>
-              {rows.length === 0 ? (
+              {rowsError ? (
+                <LoadErrorView message={rowsError} onRetry={() => void load()} />
+              ) : rows.length === 0 ? (
                 <View style={styles.empty}>
                   <Text style={styles.emptyTitle}>No results yet</Text>
                   <Text style={styles.emptySub}>
@@ -1053,14 +1054,19 @@ function AssessmentResultsHub({
     [reportBrowse, reportGroups],
   );
 
+  const [assessmentsError, setAssessmentsError] = useState('');
+  const [reportGroupsError, setReportGroupsError] = useState('');
+  const [resultsError, setResultsError] = useState('');
   const load = useCallback(
     async (soft?: boolean) => {
       if (soft) setRefreshing(true);
       else setLoading(true);
+      setAssessmentsError('');
       try {
         setAssessments(await loadAssessments());
-      } catch {
+      } catch (err) {
         setAssessments([]);
+        setAssessmentsError(loadErrorMessage(err, 'OMR assessments'));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -1073,10 +1079,12 @@ function AssessmentResultsHub({
     async (soft?: boolean) => {
       if (soft) setRefreshing(true);
       else setReportGroupsLoading(true);
+      setReportGroupsError('');
       try {
         setReportGroups(await loadTestReportGroups());
-      } catch {
+      } catch (err) {
         setReportGroups([]);
+        setReportGroupsError(loadErrorMessage(err, 'test reports'));
       } finally {
         setReportGroupsLoading(false);
         setRefreshing(false);
@@ -1097,14 +1105,12 @@ function AssessmentResultsHub({
     if (row.id !== selected?.id) setRollSearch('');
     setSelected(row);
     setResultsLoading(true);
+    setResultsError('');
     try {
       setResults(await loadResults(row.id));
     } catch (e) {
       setResults([]);
-      Alert.alert(
-        'Could not load results',
-        e instanceof Error ? e.message : 'Pull to refresh and try again.',
-      );
+      setResultsError(loadErrorMessage(e, 'results'));
     } finally {
       setResultsLoading(false);
     }
@@ -1172,6 +1178,8 @@ function AssessmentResultsHub({
       >
         {resultsLoading ? (
           <ActivityIndicator />
+        ) : resultsError ? (
+          <LoadErrorView message={resultsError} onRetry={() => void openResults(selected)} />
         ) : results.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>No sheets yet</Text>
@@ -1293,6 +1301,8 @@ function AssessmentResultsHub({
       {mode === 'subject' ? (
         loading ? (
           <ActivityIndicator />
+        ) : assessmentsError ? (
+          <LoadErrorView message={assessmentsError} onRetry={() => void load()} />
         ) : assessments.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>No OMR assessments</Text>
@@ -1331,6 +1341,8 @@ function AssessmentResultsHub({
         )
       ) : reportGroupsLoading ? (
         <ActivityIndicator />
+      ) : reportGroupsError ? (
+        <LoadErrorView message={reportGroupsError} onRetry={() => void loadReportGroups()} />
       ) : reportGroups.length === 0 ? (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>No test reports yet</Text>

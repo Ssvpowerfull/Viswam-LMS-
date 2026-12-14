@@ -1,3 +1,5 @@
+import { LoadError } from '@/components/LoadError';
+import { loadErrorMessage } from '@/lib/http-error';
 import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -40,11 +42,16 @@ export function StudentPeriodsPanel() {
   const [videoEmbedUrl, setVideoEmbedUrl] = useState<string | null>(null);
   const [videoTitle, setVideoTitle] = useState('');
 
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
+    setLoading(true);
+    setLoadError('');
     fetchStudentPeriods()
       .then(setPeriods)
+      .catch((err) => setLoadError(loadErrorMessage(err, 'your periods')))
       .finally(() => setLoading(false));
-  }, []);
+  }, [reloadKey]);
 
   const closePreviews = () => {
     setPreviewUrl(null);
@@ -103,6 +110,8 @@ export function StudentPeriodsPanel() {
       </Card>
     );
   }
+
+  if (loadError) return <LoadError message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />;
 
   if (!periods.length) return null;
 

@@ -6,7 +6,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import { useColorScheme } from 'react-native';
+import { useColorScheme, type ColorSchemeName } from 'react-native';
 import { createTheme } from './createTheme';
 import { saveThemePreference } from './storage';
 import type { DesignTheme, ThemePreference } from './types';
@@ -21,7 +21,7 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-function resolveMode(preference: ThemePreference, system: 'light' | 'dark' | null | undefined): 'light' | 'dark' {
+function resolveMode(preference: ThemePreference, system: ColorSchemeName): 'light' | 'dark' {
   if (preference === 'system') return system === 'dark' ? 'dark' : 'light';
   return preference;
 }

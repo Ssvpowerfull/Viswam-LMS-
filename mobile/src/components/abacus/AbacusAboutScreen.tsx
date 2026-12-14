@@ -188,7 +188,7 @@ export function AbacusAboutScreen({ badge, portalRole, onBack }: Props) {
             </View>
             <View style={styles.featureText}>
               <Text style={styles.featureTitle}>How it works</Text>
-              <Text style={styles.p}>100% speed & accuracy - mental math without pen or paper.</Text>
+              <Text style={styles.p}>Builds speed and accuracy - mental math without pen or paper.</Text>
             </View>
           </View>
 

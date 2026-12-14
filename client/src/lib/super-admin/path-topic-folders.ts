@@ -1,3 +1,4 @@
+import { loadFailed } from "@/lib/http-error";
 import { apiFetch } from "@/lib/api-config";
 
 export type PathTopicFolder = {
@@ -13,18 +14,15 @@ export async function fetchPathTopicFolders(
   productCode?: string,
   options?: { includeInactive?: boolean },
 ): Promise<PathTopicFolder[]> {
-  try {
-    const params = new URLSearchParams();
-    if (productCode) params.set("productCode", productCode);
-    if (options?.includeInactive) params.set("includeInactive", "1");
-    const q = params.toString() ? `?${params.toString()}` : "";
-    const res = await apiFetch(`/api/super-admin/path-topic-folders${q}`);
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) return [];
-    return Array.isArray(json?.data) ? (json.data as PathTopicFolder[]) : [];
-  } catch {
-    return [];
-  }
+  const params = new URLSearchParams();
+  if (productCode) params.set("productCode", productCode);
+  if (options?.includeInactive) params.set("includeInactive", "1");
+  const q = params.toString() ? `?${params.toString()}` : "";
+  const res = await apiFetch(`/api/super-admin/path-topic-folders${q}`);
+  // a failed read must not look like an empty hierarchy (HUI-071)
+  if (!res.ok) throw loadFailed(res, "folders");
+  const json = await res.json().catch(() => ({}));
+  return Array.isArray(json?.data) ? (json.data as PathTopicFolder[]) : [];
 }
 
 export async function createPathTopicFolder(payload: {

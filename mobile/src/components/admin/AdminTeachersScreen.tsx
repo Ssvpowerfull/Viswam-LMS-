@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,16 +26,20 @@ export function AdminTeachersScreen() {
     { code?: string; name?: string; structureType?: string }[]
   >(() => cachedWorkspace?.products || []);
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
     else setLoading(true);
 
-    const [rows, workspace] = await Promise.all([
+    setLoadError('');
+    const [rows, workspace] = await Promise.allSettled([
       fetchAdminTeachers(),
       fetchAdminProductWorkspace(refresh ? { refresh: true } : undefined),
     ]);
-    setTeachers(rows);
-    setProductCatalog(workspace?.products || []);
+    if (rows.status === 'fulfilled') setTeachers(rows.value);
+    else setLoadError(loadErrorMessage(rows.reason, 'teachers'));
+    // null workspace = failed read; keep current product names rather than blanking them (HUI-039)
+    if (workspace.status === 'fulfilled' && workspace.value) setProductCatalog(workspace.value.products || []);
     setLoading(false);
     setRefreshing(false);
   }, []);
@@ -106,7 +112,7 @@ export function AdminTeachersScreen() {
           </View>
         }
         ListEmptyComponent={
-          <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          loadError ? <LoadErrorView message={loadError} onRetry={() => void load(true)} /> : <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Ionicons name="people-outline" size={24} color={colors.textMuted} />
             <Text style={[styles.emptyText, { color: colors.textMuted }]}>
               No teachers yet. Ask your platform administrator to add teacher accounts.

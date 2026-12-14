@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -89,14 +91,33 @@ export function QuestionOfTheDayScreen({ role }: { role: Role }) {
     }
   };
 
+  const [loadError, setLoadError] = useState('');
+  const [revealError, setRevealError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
-    const data = await fetchTodayDailyDose({ type: 'question' });
-    const q = data?.question ?? null;
-    setQuestion(q);
-    setSecondsUntilNext(data?.secondsUntilNext ?? q?.secondsUntilNext ?? 0);
+    try {
+      const data = await fetchTodayDailyDose({ type: 'question' });
+      const q = data?.question ?? null;
+      setQuestion(q);
+      setSecondsUntilNext(data?.secondsUntilNext ?? q?.secondsUntilNext ?? 0);
+      setLoadError('');
+    } catch (err) {
+      // keep the last good question on a failed 60s refresh
+      setLoadError(loadErrorMessage(err, 'Question of the Day'));
+    }
     setLoading(false);
   }, []);
+
+  const revealAnswer = async () => {
+    setRevealError('');
+    setRevealedAnswer('');
+    try {
+      const data = await fetchTodayDailyDose({ type: 'question', revealAnswer: true });
+      setRevealedAnswer(data?.question?.answer || 'No answer was added for this question.');
+    } catch (err) {
+      setRevealError(loadErrorMessage(err, 'the answer'));
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -122,9 +143,7 @@ export function QuestionOfTheDayScreen({ role }: { role: Role }) {
         if (prev <= 1) {
           clearTimer();
           setPhase('revealed');
-          void fetchTodayDailyDose({ type: 'question', revealAnswer: true }).then((data) => {
-            setRevealedAnswer(data?.question?.answer || '');
-          });
+          void revealAnswer();
           return 0;
         }
         return prev - 1;
@@ -153,7 +172,9 @@ export function QuestionOfTheDayScreen({ role }: { role: Role }) {
 
         <DailyDoseCountdown secondsUntilNext={secondsUntilNext} />
 
-        {!question?.question ? (
+        {loadError ? <LoadErrorView message={loadError} onRetry={() => void load()} /> : null}
+
+        {loadError && !question?.question ? null : !question?.question ? (
           <View style={[styles.empty, { borderColor: theme.border, backgroundColor: theme.surface }]}>
             <Ionicons name="sparkles" size={32} color={colors.emerald} />
             <Text style={[styles.emptyTitle, { color: theme.text }]}>No question scheduled right now</Text>
@@ -218,7 +239,11 @@ export function QuestionOfTheDayScreen({ role }: { role: Role }) {
                       <Text style={[styles.answerLabel, { color: theme.text }]}>The answer</Text>
                     </View>
                   </View>
-                  <Text style={[styles.answerText, { color: theme.text }]}>{revealedAnswer || 'Loading answer…'}</Text>
+                  {revealError ? (
+                    <LoadErrorView message={revealError} onRetry={() => void revealAnswer()} />
+                  ) : (
+                    <Text style={[styles.answerText, { color: theme.text }]}>{revealedAnswer || 'Loading answer…'}</Text>
+                  )}
                   <Pressable style={styles.secondaryBtn} onPress={reset}>
                     <Ionicons name="refresh" size={16} color={colors.navy} />
                     <Text style={styles.secondaryBtnText}>Try again</Text>

@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '@/lib/api-config';
+import { HttpError } from '@/lib/http-error';
 import type { Product, SchoolProductAssignment } from '@/lib/products';
 
 function authHeaders(): Record<string, string> {
@@ -23,6 +24,7 @@ async function swFetch<T>(path: string, options: RequestInit = {}) {
   const payload = json as { data?: T; message?: string; success?: boolean };
   return {
     ok: res.ok && payload.success !== false,
+    status: res.status,
     data: (payload.data ?? json) as T,
     message: payload.message || (json as { message?: string }).message,
   };
@@ -40,7 +42,8 @@ export type SchoolWorkspaceProfile = {
 
 export type SchoolWorkspaceDetail = {
   profile: SchoolWorkspaceProfile | null;
-  stats: { students: number; teachers: number };
+  /** null when the detail request failed: show "—", never a fake 0 (HUI-010). */
+  stats: { students: number; teachers: number } | null;
   productAssignments?: SchoolProductAssignment[];
 };
 
@@ -84,6 +87,10 @@ export type SchoolStudent = {
   isActive?: boolean;
 };
 
+// a failed list read must not look like an empty school (HUI-010)
+const listFailed = (status: number, what: string) =>
+  new HttpError(status, `Could not load ${what}.`);
+
 function schoolBase(adminId: string) {
   return `/api/super-admin/schools/${encodeURIComponent(adminId)}`;
 }
@@ -96,7 +103,7 @@ export async function fetchSchoolWorkspaceDetail(
     stats?: { students?: number; teachers?: number };
     productAssignments?: SchoolProductAssignment[];
   }>(`/api/super-admin/admins/${encodeURIComponent(schoolAdminId)}/school-detail`);
-  if (!res.ok) return { profile: null, stats: { students: 0, teachers: 0 } };
+  if (!res.ok) return { profile: null, stats: null };
   const d = res.data;
   return {
     profile: d?.profile ?? null,
@@ -126,6 +133,7 @@ export async function fetchSchoolClasses(schoolAdminId: string): Promise<SchoolC
   const res = await swFetch<SchoolClassRow[] | { classes?: SchoolClassRow[] }>(
     `${schoolBase(schoolAdminId)}/classes`,
   );
+  if (!res.ok) throw listFailed(res.status, 'classes');
   const raw = res.data;
   if (Array.isArray(raw)) {
     return raw.map((c) => ({
@@ -141,6 +149,7 @@ export async function fetchSchoolClasses(schoolAdminId: string): Promise<SchoolC
 
 export async function fetchSchoolStudents(schoolAdminId: string): Promise<SchoolStudent[]> {
   const res = await swFetch<SchoolStudent[]>(`${schoolBase(schoolAdminId)}/students`);
+  if (!res.ok) throw listFailed(res.status, 'students');
   const arr = Array.isArray(res.data) ? res.data : [];
   return arr.map((s) => ({
     ...s,
@@ -151,6 +160,7 @@ export async function fetchSchoolStudents(schoolAdminId: string): Promise<School
 
 export async function fetchSchoolTeachers(schoolAdminId: string): Promise<SchoolTeacher[]> {
   const res = await swFetch<SchoolTeacher[]>(`${schoolBase(schoolAdminId)}/teachers`);
+  if (!res.ok) throw listFailed(res.status, 'teachers');
   const arr = Array.isArray(res.data) ? res.data : [];
   return arr.map((t) => ({
     ...t,

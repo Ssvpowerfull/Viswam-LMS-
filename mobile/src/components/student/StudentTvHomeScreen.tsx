@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Image,
   Platform,
@@ -17,7 +17,7 @@ import { TvHorizontalRow, type TvRowItem } from '@/src/components/tv/TvHorizonta
 import { tvTabBarBottomInset } from '@/src/navigation/TvRoleTabBar';
 import { TV, tvScale } from '@/src/theme/tv';
 import type { DashboardBootstrap, DashboardSubject } from '@/src/lib/student';
-import type { OttVideo } from '@/src/lib/ott';
+import { fetchContinueWatchingIds, type OttVideo } from '@/src/lib/ott';
 import { MY_CLASSES_LABEL, openPathsBrowse } from '@/src/lib/paths-navigation';
 
 type Props = {
@@ -53,13 +53,35 @@ export function StudentTvHomeScreen({
 
   const featured = ottVideos[0] ?? null;
 
-  const continueWatching = useMemo(
-    () => ottVideos.slice(0, 8).map((v) => toRowItem(v, openOtt)),
-    [ottVideos, openOtt],
-  );
+  // Continue Watching = videos with saved progress (server order: last watched first),
+  // not simply the first catalog videos (HUI-102).
+  const [continueIds, setContinueIds] = useState<string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchContinueWatchingIds().then((ids) => {
+      if (!cancelled) setContinueIds(ids);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const continueWatching = useMemo(() => {
+    const byId = new Map(ottVideos.map((v) => [v.id, v]));
+    return continueIds
+      .map((id) => byId.get(id))
+      .filter((v): v is OttVideo => Boolean(v))
+      .slice(0, 8)
+      .map((v) => toRowItem(v, openOtt));
+  }, [continueIds, ottVideos, openOtt]);
 
   const recentlyAdded = useMemo(
-    () => [...ottVideos].reverse().slice(0, 10).map((v) => toRowItem(v, openOtt)),
+    () =>
+      [...ottVideos]
+        .filter((v) => v.createdAt)
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+        .slice(0, 10)
+        .map((v) => toRowItem(v, openOtt)),
     [ottVideos, openOtt],
   );
 
@@ -243,11 +265,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   heroImage: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     opacity: 0.45,
   },
   heroOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   heroContent: {
     padding: TV.spacing,

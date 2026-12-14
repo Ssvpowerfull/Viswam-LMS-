@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -128,8 +130,11 @@ export function SuperAdminProductsManager() {
     return true;
   };
 
+  // A failed product read must not look like "No products yet" (HUI-096).
+  const [productsError, setProductsError] = useState('');
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = opts?.silent === true;
+    setProductsError('');
     if (silent) setRefreshing(true);
     else setBootLoading(true);
     try {
@@ -138,7 +143,11 @@ export function SuperAdminProductsManager() {
         setProducts((prev) => (prev.length ? prev : cached));
         setBootLoading(false);
       }
-      const list = await fetchProducts();
+      const list = await fetchProducts({ strict: true }).catch((err: unknown) => {
+        setProductsError(loadErrorMessage(err, 'products'));
+        return null;
+      });
+      if (!list) return;
       setProducts((prev) => mergeListOnRefresh(prev, list, silent));
       const catalogMap: Record<string, ProductCatalogEdit> = {};
       const metaMap: Record<string, ProductMetaEdit> = {};
@@ -842,7 +851,11 @@ export function SuperAdminProductsManager() {
         })}
           </View>
         ))}
-        {!products.length ? <Text style={styles.empty}>No products yet.</Text> : null}
+        {productsError ? (
+          <LoadErrorView message={productsError} onRetry={() => void load()} />
+        ) : !products.length ? (
+          <Text style={styles.empty}>No products yet.</Text>
+        ) : null}
       </ScrollView>
 
       <Modal

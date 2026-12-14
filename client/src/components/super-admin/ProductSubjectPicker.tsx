@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import {
@@ -119,7 +121,7 @@ function StepRow({
           className={cn(
             "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold",
             done
-              ? "bg-[var(--brand-emerald)] text-white"
+              ? "bg-[var(--brand-emerald-strong)] text-white"
               : active
                 ? "bg-[var(--brand-navy)] text-white"
                 : "bg-slate-200 text-slate-600",
@@ -128,7 +130,7 @@ function StepRow({
           {done && !active ? "✓" : step}
         </span>
         <Label className="flex items-center gap-1.5 text-sm font-semibold text-[var(--brand-navy)]">
-          <Icon className="h-4 w-4 text-[var(--brand-emerald)]" />
+          <Icon className="h-4 w-4 text-[var(--brand-emerald-strong)]" />
           {label}
         </Label>
       </div>
@@ -141,6 +143,8 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
   const [loading, setLoading] = useState(false);
   const [curriculum, setCurriculum] = useState<ProductCurriculum | null>(null);
   const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
+  const [abacusError, setAbacusError] = useState("");
+  const [abacusReload, setAbacusReload] = useState(0);
 
   const productCode = value.productCode || "";
   const catalogSubject = value.catalogSubject || "";
@@ -193,14 +197,21 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
     if (isAbacusProductRef(productCode, selectedProduct?.name)) {
       tasks.push(
         fetchAbacusCatalog()
-          .then((rows) => setAbacusCatalog(sanitizeAbacusCatalog(rows)))
-          .catch(() => setAbacusCatalog([])),
+          .then((rows) => {
+            setAbacusCatalog(sanitizeAbacusCatalog(rows));
+            setAbacusError("");
+          })
+          .catch((err) => {
+            setAbacusCatalog([]);
+            setAbacusError(loadErrorMessage(err, "Abacus categories"));
+          }),
       );
     } else {
       setAbacusCatalog([]);
+      setAbacusError("");
     }
     void Promise.all(tasks).finally(() => setLoading(false));
-  }, [productCode, selectedProduct?.name]);
+  }, [productCode, selectedProduct?.name, abacusReload]);
 
   useEffect(() => {
     if (!productCode) return;
@@ -407,9 +418,11 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
         >
           {loading ? (
             <div className="flex items-center gap-2 py-2 text-sm text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-emerald)]" />
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-emerald-strong)]" />
               Loading {tagLabel.toLowerCase()}s…
             </div>
+          ) : isAbacusProduct && abacusError ? (
+            <LoadError message={abacusError} onRetry={() => setAbacusReload((n) => n + 1)} />
           ) : catalogSubjects.length === 0 ? (
             <p className="text-sm text-amber-900 bg-amber-50 border border-amber-100 rounded-lg p-3">
               {isAbacusProduct
@@ -524,7 +537,7 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
           )}
         >
           {subjectReady ? (
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--brand-emerald)]" />
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--brand-emerald-strong)]" />
           ) : (
             <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
           )}

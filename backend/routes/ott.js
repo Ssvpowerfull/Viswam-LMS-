@@ -144,6 +144,9 @@ router.get('/downloads/serve/:contentId', async (req, res) => {
 /** POST /api/student/ott/stream/request — Bunny Stream playback URL (no view increment) */
 router.post('/stream/request', requestStudentOttStreamHandler);
 
+/** POST /api/student/ott/stream/refresh — new signed link for a view already started (no view check or increment) */
+router.post('/stream/refresh', requestStudentOttStreamHandler);
+
 /** POST /api/student/ott/stream/start — increment view count when playback starts */
 router.post('/stream/start', confirmStudentOttStreamStartHandler);
 

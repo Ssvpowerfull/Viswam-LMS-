@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
-import { SUPER_ADMIN_CREDENTIALS_LIST } from '../constants/superAdminConstants.js';
+import { superAdminBootstrapCredentials } from '../constants/superAdminConstants.js';
 import {
   SUPER_ADMIN_MODULE_IDS,
   normalizeSuperAdminModules,
@@ -30,7 +30,7 @@ export function formatSuperAdminOperator(user) {
 export async function ensurePrimarySuperAdminUsers() {
   await ensureUserOptionalEmailIndex(User);
 
-  for (const cred of SUPER_ADMIN_CREDENTIALS_LIST) {
+  for (const cred of superAdminBootstrapCredentials()) {
     const username = normalizeLoginId(cred.username || cred.email);
     if (!username) continue;
     const lookup = buildAccountLookupFilter(username);

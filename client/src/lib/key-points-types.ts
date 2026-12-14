@@ -74,12 +74,9 @@ export function normalizeKeyPoint(p: KeyPoint, index: number): KeyPoint {
     pointNumber: p.pointNumber ?? index + 1,
     title: `Key point ${index + 1}`,
     description: p.text || '',
-    importance: 'medium',
-    examFrequency: 'important',
-    difficulty: 'medium',
-    rememberTip: p.whyItMatters || '—',
-    example: '—',
-    relatedConcept: '—',
+    // HUI-099: legacy points were never rated — leave importance/frequency/difficulty and examples absent so
+    // previews, filter counts and exports show nothing instead of invented "Medium / Important" ratings.
+    rememberTip: p.whyItMatters || undefined,
   };
 }
 

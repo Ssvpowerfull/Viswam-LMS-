@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Content from '../models/Content.js';
 import OttDownload from '../models/OttDownload.js';
+import OttDownloadTransfer from '../models/OttDownloadTransfer.js';
 import User from '../models/User.js';
 import { DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB } from '../constants/ottDefaults.js';
 import {
@@ -78,6 +79,53 @@ export function getDeliveryPolicy(restrictions) {
   };
 }
 
+/**
+ * Reject GB limits that getQuotaLimits would silently reinterpret (0 → default, negative kept) (HUI-008).
+ * School limits must be > 0; the per-student default may be 0, meaning "no per-student limit".
+ * Returns an error message, or null when the limits are acceptable.
+ */
+export function validateOttQuotaLimits(limits) {
+  if (!limits || typeof limits !== 'object') return null;
+  for (const key of ['schoolMonthlyDownloadGB', 'monthlyBandwidthGB']) {
+    if (limits[key] === undefined || limits[key] === null || limits[key] === '') continue;
+    const n = Number(limits[key]);
+    if (!Number.isFinite(n) || n <= 0) return `${key} must be a number greater than 0`;
+  }
+  const student = limits.defaultStudentMonthlyDownloadGB;
+  if (student !== undefined && student !== null && student !== '') {
+    const n = Number(student);
+    if (!Number.isFinite(n) || n < 0) return 'defaultStudentMonthlyDownloadGB must be 0 or more';
+  }
+  const resetDay = limits.quotaResetDayOfMonth;
+  if (resetDay !== undefined && resetDay !== null && resetDay !== '') {
+    const n = Number(resetDay);
+    // getQuotaLimits would otherwise clamp it silently
+    if (!Number.isInteger(n) || n < 1 || n > 28) return 'quotaResetDayOfMonth must be a whole number from 1 to 28';
+  }
+  return null;
+}
+
+/**
+ * Per-student monthly download overrides. getStudentOverrideGB ignores rows that are not > 0, so a bad row
+ * would silently fall back to the school default; refuse it instead. Returns an error message or null.
+ */
+export function validateStudentDownloadQuotas(list) {
+  if (list === undefined || list === null) return null;
+  if (!Array.isArray(list)) return 'studentDownloadQuotas must be a list';
+  const seen = new Set();
+  for (const [i, row] of list.entries()) {
+    const userId = String(row?.userId ?? '').trim();
+    if (!userId) return `studentDownloadQuotas[${i}] needs a userId`;
+    if (seen.has(userId)) return `studentDownloadQuotas has more than one row for user ${userId}`;
+    seen.add(userId);
+    const gb = Number(row.monthlyDownloadGB);
+    if (row.monthlyDownloadGB === '' || row.monthlyDownloadGB === null || !Number.isFinite(gb) || gb <= 0) {
+      return `studentDownloadQuotas[${i}].monthlyDownloadGB must be a number greater than 0`;
+    }
+  }
+  return null;
+}
+
 export function getQuotaLimits(restrictions) {
   const r = restrictions || mergeOttRestrictions(null);
   const limits = r.limits || {};
@@ -141,8 +189,9 @@ async function buildPerUserQuotaStatus(restrictions, userId, { isStudent = false
   };
 }
 
+// HUI-103: quota = bytes actually delivered this month (OttDownloadTransfer), not entitlement rows.
 export async function sumSchoolBytesThisMonth(schoolId, monthKey = currentMonthKey()) {
-  const agg = await OttDownload.aggregate([
+  const agg = await OttDownloadTransfer.aggregate([
     { $match: { schoolId: new mongoose.Types.ObjectId(schoolId), monthKey } },
     { $group: { _id: null, total: { $sum: '$bytes' } } },
   ]);
@@ -150,7 +199,7 @@ export async function sumSchoolBytesThisMonth(schoolId, monthKey = currentMonthK
 }
 
 export async function sumStudentBytesThisMonth(userId, monthKey = currentMonthKey()) {
-  const agg = await OttDownload.aggregate([
+  const agg = await OttDownloadTransfer.aggregate([
     { $match: { userId: new mongoose.Types.ObjectId(userId), monthKey } },
     { $group: { _id: null, total: { $sum: '$bytes' } } },
   ]);
@@ -169,7 +218,7 @@ export async function getQuotaStatusForSchool(school, monthKey = currentMonthKey
   let peakUserBytes = 0;
   let activeDownloadUsers = 0;
   if (schoolId && mongoose.Types.ObjectId.isValid(String(schoolId))) {
-    const userAgg = await OttDownload.aggregate([
+    const userAgg = await OttDownloadTransfer.aggregate([
       { $match: { schoolId: new mongoose.Types.ObjectId(String(schoolId)), monthKey } },
       { $group: { _id: '$userId', bytes: { $sum: '$bytes' } } },
       {
@@ -212,12 +261,15 @@ export async function getQuotaStatusForSchool(school, monthKey = currentMonthKey
   };
 }
 
-/** Super admin: zero this school's counted downloads for a calendar month. */
+/**
+ * Super admin: zero this school's counted downloads for a calendar month. HUI-103: clears the monthly ledger
+ * only — students keep their offline downloads (entitlements), which a reset used to delete.
+ */
 export async function resetSchoolOttQuotaForMonth(schoolId, monthKey = currentMonthKey()) {
   if (!mongoose.Types.ObjectId.isValid(schoolId)) {
     throw Object.assign(new Error('Invalid school id'), { status: 400 });
   }
-  const result = await OttDownload.deleteMany({
+  const result = await OttDownloadTransfer.deleteMany({
     schoolId: new mongoose.Types.ObjectId(schoolId),
     monthKey: String(monthKey),
   });
@@ -298,6 +350,26 @@ async function createOttDownloadEntitlement({
       }
     }
     throw err;
+  }
+}
+
+/**
+ * The file route must honour what the request route enforced (S-2): downloads switched on for the school
+ * now, and a download granted to this user by request*Download (which is where the quota is checked).
+ */
+export async function assertOttServeAllowed(userId, contentId, restrictions) {
+  assertSchoolOttAccess(restrictions, 'download');
+  if (!getDeliveryPolicy(restrictions).mobileDownloads) {
+    throw Object.assign(new Error('Downloads are disabled for your school.'), {
+      status: 403,
+      code: 'MOBILE_DOWNLOADS_DISABLED',
+    });
+  }
+  if (!(await OttDownload.exists({ userId, contentId }))) {
+    throw Object.assign(new Error('Request this download in the app first.'), {
+      status: 403,
+      code: 'DOWNLOAD_NOT_REQUESTED',
+    });
   }
 }
 
@@ -412,6 +484,7 @@ export async function requestAdminDownload(adminId, contentId) {
 
   const existing = await OttDownload.findOne({ userId: adminId, contentId }).lean();
   if (existing) {
+    await assertCanDownloadContentForAdmin(adminId, { size: existing.bytes });
     return {
       alreadyDownloaded: true,
       download: existing,
@@ -543,6 +616,8 @@ export async function requestDownload(userId, contentId) {
 
   const existing = await OttDownload.findOne({ userId, contentId }).lean();
   if (existing) {
+    // HUI-103: a re-download is a new download — it must fit this month's quota.
+    await assertCanDownloadContent(student, { size: existing.bytes });
     return {
       alreadyDownloaded: true,
       download: existing,
@@ -952,6 +1027,7 @@ export async function requestTeacherDownload(teacherId, contentId) {
 
   const existing = await OttDownload.findOne({ userId: teacherId, contentId }).lean();
   if (existing) {
+    await assertCanDownloadContentForTeacher(teacherId, { size: existing.bytes });
     return {
       alreadyDownloaded: true,
       download: existing,

@@ -5,7 +5,7 @@ import Teacher from '../models/Teacher.js';
 import User from '../models/User.js';
 import Product from '../models/Product.js';
 import { normalizeProductCode } from '../constants/products.js';
-import { productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
+import { canonicalProductCode, productCodesMatchCatalog } from '../utils/productCatalogMatch.js';
 import {
   getProductAssignmentsForAdmin,
   classLicensedInAssignment,
@@ -140,7 +140,7 @@ export function enrichTeacherProductAssignmentSubjects(rows, schoolAssignments) 
   );
 
   for (const row of rows || []) {
-    const schoolRow = schoolByCode.get(normalizeProductCode(row.productCode));
+    const schoolRow = schoolByCode.get(canonicalProductCode(row.productCode));
     if (!schoolRow) continue;
 
     for (const slot of row.classLicenses || []) {
@@ -160,9 +160,10 @@ export function enrichTeacherProductAssignmentSubjects(rows, schoolAssignments) 
  * Ensure teacher assignments are a subset of the school's licensed products.
  */
 export async function validateTeacherProductAssignments(adminId, rows) {
+  const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
   const schoolAssignments = await getProductAssignmentsForAdmin(adminId);
   if (!schoolAssignments.length) {
-    throw new Error(
+    throw badRequest(
       'School has no licensed book products. Assign products to the school in School Management first.',
     );
   }
@@ -174,21 +175,21 @@ export async function validateTeacherProductAssignments(adminId, rows) {
   );
 
   for (const row of rows) {
-    const schoolRow = schoolByCode.get(normalizeProductCode(row.productCode));
+    const schoolRow = schoolByCode.get(canonicalProductCode(row.productCode));
     if (!schoolRow) {
-      throw new Error(
+      throw badRequest(
         `Product ${row.productCode} is not licensed for this school.`,
       );
     }
     for (const slot of row.classLicenses) {
       if (!teacherSlotAllowedBySchool(schoolRow, slot.classNumber, slot.subjects)) {
-        throw new Error(
+        throw badRequest(
           `Class/level ${slot.classNumber} or selected subjects are outside the school license for ${row.productCode}.`,
         );
       }
       const schoolSubjects = schoolSlotSubjects(schoolRow, slot.classNumber);
       if (!slot.subjects.length && schoolSubjects.length) {
-        throw new Error(
+        throw badRequest(
           `Pick at least one subject or category for ${row.productCode} — class/level ${slot.classNumber}.`,
         );
       }

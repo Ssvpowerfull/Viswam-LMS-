@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Eye, EyeOff, Mail, Lock, User, ArrowLeft, CheckCircle, Loader2 } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
 import { AuthSplitLayout } from '@/components/layout/AuthSplitLayout';
@@ -19,7 +18,6 @@ const Register = () => {
     email: '',
     password: '',
     confirmPassword: '',
-    role: 'student',
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -51,7 +49,6 @@ const Register = () => {
           fullName: formData.fullName,
           email: formData.email,
           password: formData.password,
-          role: formData.role,
         }),
       });
       const data = await response.json();
@@ -87,7 +84,7 @@ const Register = () => {
   return (
     <AuthSplitLayout
       title="Create account"
-      description={`Create your ${PRODUCT_NAME} account for your school or institution.`}
+      description={`Create your ${PRODUCT_NAME} student account.`}
       footer={
         <Link href="/" className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)] hover:text-[var(--brand-navy)]">
           <ArrowLeft className="h-4 w-4" />
@@ -116,19 +113,6 @@ const Register = () => {
             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-secondary)] pointer-events-none" />
             <Input id="email" name="email" type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="pl-10" required />
           </div>
-        </div>
-
-        <div className="space-y-2">
-          <Label>Account type</Label>
-          <Select value={formData.role} onValueChange={(role) => setFormData({ ...formData, role })}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select type" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="student">Student</SelectItem>
-              <SelectItem value="admin">School admin</SelectItem>
-            </SelectContent>
-          </Select>
         </div>
 
         <div className="space-y-2">

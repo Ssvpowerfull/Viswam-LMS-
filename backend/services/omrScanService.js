@@ -161,7 +161,8 @@ export async function processOmrSheet(
       PROCESS_TIMEOUT_MS,
     );
     console.log(
-      `[omr-debug] WORKER_RESULT ok=${result?.ok} status=${result?.status ?? '-'} error=${result?.error ?? '-'}`,
+      `[omr-debug] WORKER_RESULT ok=${result?.ok} status=${result?.status ?? '-'} error=${result?.error ?? '-'}`
+        + ` timings=${JSON.stringify(result?.timings ?? null)}`, // OMR-05: per-stage ms, cold = first job of this worker
     );
     const workerError = String(result?.error || '');
     const infrastructureFailure =
@@ -186,9 +187,11 @@ export async function processOmrSheet(
   if (Number.isInteger(rollLength)) extraArgs.push('--roll-length', String(rollLength));
   if (rollAlignment === 'right') extraArgs.push('--roll-alignment', 'right');
   if (Number.isInteger(totalQuestions)) extraArgs.push('--total-questions', String(totalQuestions));
+  const coldStarted = Date.now();
   const coldResult = await runScanner(imagePath, extraArgs, PROCESS_TIMEOUT_MS);
   console.log(
-    `[omr-debug] COLD_SPAWN_RESULT ok=${coldResult?.ok} status=${coldResult?.status ?? '-'} error=${coldResult?.error ?? '-'}`,
+    `[omr-debug] COLD_SPAWN_RESULT ok=${coldResult?.ok} status=${coldResult?.status ?? '-'} error=${coldResult?.error ?? '-'}`
+      + ` totalMs=${Date.now() - coldStarted}`, // OMR-05: includes Python start-up
   );
   return coldResult;
 }

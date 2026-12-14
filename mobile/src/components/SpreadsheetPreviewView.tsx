@@ -60,6 +60,20 @@ export function SpreadsheetPreviewView({ fileUrl, title, onDownload, style }: Pr
     );
   }
 
+  // fetch failures throw, so [] here is a real, blank workbook (HUI-083)
+  if (!error && rows && rows.length === 0) {
+    return (
+      <View style={[styles.center, style]}>
+        <Text style={styles.statusText}>This spreadsheet is empty.</Text>
+        {onDownload ? (
+          <Pressable onPress={onDownload} style={[styles.primaryBtn, styles.secondaryBtn]}>
+            <Text style={styles.secondaryBtnText}>Download file</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  }
+
   if (error || !rows?.length) {
     return (
       <View style={[styles.center, style]}>

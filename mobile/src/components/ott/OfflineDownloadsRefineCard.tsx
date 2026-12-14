@@ -100,14 +100,14 @@ export function OfflineDownloadsRefineCard({
           colors={['#ffffff', '#f8fafc', '#ecfdf5']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={[StyleSheet.absoluteFillObject, styles.cardBg]}
+          style={[StyleSheet.absoluteFill, styles.cardBg]}
         />
       ) : (
         <LinearGradient
           colors={['#141414', '#1A1A1A', '#0B1F3A']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={[StyleSheet.absoluteFillObject, styles.cardBg]}
+          style={[StyleSheet.absoluteFill, styles.cardBg]}
         />
       )}
       <View style={[styles.header, isDark && styles.headerDark]}>

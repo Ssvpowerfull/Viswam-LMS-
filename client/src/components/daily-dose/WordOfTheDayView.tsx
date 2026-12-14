@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/LoadError";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, BookOpen, Loader2, Sparkles } from "lucide-react";
 import { Link } from "wouter";
@@ -25,8 +26,10 @@ export function WordOfTheDayView({ role, className }: Props) {
     setLoading(true);
     setLoadError("");
     const result = await fetchTodayDailyDose({ type: "word" });
-    setWord(result.data?.word ?? null);
-    setSecondsUntilNext(result.data?.secondsUntilNext ?? result.data?.word?.secondsUntilNext ?? 0);
+    if (!result.error) {
+      setWord(result.data?.word ?? null);
+      setSecondsUntilNext(result.data?.secondsUntilNext ?? result.data?.word?.secondsUntilNext ?? 0);
+    }
     if (result.error === "not_found") {
       setLoadError(`Daily Dose is not available on ${dailyDoseApiLabel()} yet.`);
     } else if (result.error === "unauthorized") {
@@ -66,17 +69,13 @@ export function WordOfTheDayView({ role, className }: Props) {
 
         <DailyDoseCountdown secondsUntilNext={secondsUntilNext} className="mb-5" />
 
-        {loadError ? (
-          <div className="mb-4 rounded-2xl border px-4 py-3 text-sm" style={{ borderColor: "var(--m-border)", color: "var(--m-text-muted)" }}>
-            {loadError}
-          </div>
-        ) : null}
+        {loadError ? <LoadError className="mb-4" message={loadError} onRetry={() => void load()} /> : null}
 
         {loading ? (
           <div className="flex justify-center py-24">
             <Loader2 className="h-8 w-8 animate-spin" style={{ color: "var(--m-accent)" }} />
           </div>
-        ) : !word ? (
+        ) : loadError && !word ? null : !word ? (
           <div className="mx-auto max-w-lg rounded-3xl border p-10 text-center shadow-sm" style={{ borderColor: "var(--m-border)", background: "var(--m-surface)" }}>
             <Sparkles className="mx-auto h-10 w-10 text-amber-500 mb-3" />
             <p className="font-semibold" style={{ color: "var(--m-text)" }}>No word scheduled right now</p>

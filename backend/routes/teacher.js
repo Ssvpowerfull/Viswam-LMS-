@@ -6,6 +6,10 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
+  createTeacherOttQuotaResetRequestHandler,
+  getTeacherOttQuotaResetRequestHandler,
+} from '../controllers/ottQuotaResetRequestController.js';
+import {
   verifyToken,
   verifyTeacher,
   extractTeacherId
@@ -91,34 +95,6 @@ function parseDateKeyToUtc(dateStr) {
   return new Date(Date.UTC(y, mo, d));
 }
 
-// Test route without any middleware
-router.post('/test-video', async (req, res) => {
-  try {
-    console.log('=== SIMPLE TEST VIDEO ===');
-    console.log('Body:', req.body);
-    
-    const testVideo = new Video({
-      title: 'Simple Test',
-      description: 'Test',
-      subjectId: 'test',
-      duration: 3600,
-      videoUrl: 'https://test.com',
-      youtubeUrl: 'https://test.com',
-      isYouTubeVideo: true,
-      difficulty: 'beginner',
-      createdBy: new mongoose.Types.ObjectId('507f1f77bcf86cd799439011'),
-      adminId: new mongoose.Types.ObjectId('507f1f77bcf86cd799439011'),
-      isPublished: true
-    });
-    
-    await testVideo.save();
-    res.json({ success: true, message: 'Simple test passed', id: testVideo._id });
-  } catch (error) {
-    console.error('Simple test error:', error);
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
-
 // Configure multer for file uploads
 const upload = multer({
   storage: multer.diskStorage({
@@ -177,6 +153,7 @@ router.post('/ott/downloads/request', requestTeacherOttDownloadHandler);
 router.get('/ott/downloads/serve/:contentId', serveTeacherOttDownloadHandler);
 router.post('/ott/downloads/confirm', confirmTeacherOttDownloadHandler);
 router.post('/ott/stream/request', requestTeacherOttStreamHandler);
+router.post('/ott/stream/refresh', requestTeacherOttStreamHandler);
 router.post('/ott/stream/start', confirmTeacherOttStreamStartHandler);
 router.get('/ott/progress', async (req, res) => {
   try {
@@ -200,6 +177,9 @@ router.post('/ott/progress', async (req, res) => {
     res.status(400).json({ success: false, message: err.message || 'Failed to save progress' });
   }
 });
+// OTT quota-reset requests (the apps' "request more quota"); handlers existed but were never routed.
+router.get('/ott/quota-reset-request', getTeacherOttQuotaResetRequestHandler);
+router.post('/ott/quota-reset-request', createTeacherOttQuotaResetRequestHandler);
 router.get('/ott/continue-watching', async (req, res) => {
   try {
     const { getContinueWatching } = await import('../services/ottService.js');
@@ -585,45 +565,6 @@ router.get('/videos', async (req, res) => {
   } catch (error) {
     console.error('Get teacher videos error:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch videos' });
-  }
-});
-
-// Test endpoint without middleware
-router.post('/videos-test', async (req, res) => {
-  try {
-    console.log('=== VIDEO TEST ENDPOINT ===');
-    console.log('Raw request body:', req.body);
-    console.log('Headers:', req.headers);
-    
-    const { title, description, subject, duration, videoUrl, difficulty } = req.body;
-    
-    // Simple test video creation
-    const testVideo = new Video({
-      title: title || 'Test Video',
-      description: description || 'Test Description',
-      subjectId: subject || 'test',
-      duration: parseInt(duration) * 60 || 3600,
-      videoUrl: videoUrl || 'https://test.com',
-      youtubeUrl: videoUrl || 'https://test.com',
-      isYouTubeVideo: true,
-      difficulty: 'beginner',
-      createdBy: new mongoose.Types.ObjectId('507f1f77bcf86cd799439011'), // Test ObjectId
-      adminId: new mongoose.Types.ObjectId('507f1f77bcf86cd799439011'), // Test ObjectId
-      isPublished: true
-    });
-    
-    console.log('Test video object:', testVideo);
-    await testVideo.save();
-    console.log('Test video saved successfully:', testVideo._id);
-    
-    res.json({ success: true, message: 'Test video created', data: testVideo });
-  } catch (error) {
-    console.error('=== TEST VIDEO ERROR ===');
-    console.error('Error message:', error.message);
-    console.error('Error name:', error.name);
-    console.error('Error stack:', error.stack);
-    console.error('Full error:', error);
-    res.status(500).json({ success: false, message: 'Test failed', error: error.message, details: error });
   }
 });
 

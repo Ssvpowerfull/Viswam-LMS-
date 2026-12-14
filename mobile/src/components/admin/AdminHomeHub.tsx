@@ -1,3 +1,4 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -91,7 +92,10 @@ export function AdminHomeHub() {
     };
   }, []);
 
+  // fetchAdminProductWorkspace returns null only when the request failed (HUI-042).
+  const [workspaceError, setWorkspaceError] = useState('');
   const load = useCallback(async () => {
+    setWorkspaceError('');
     const cached = getCachedAdminProductWorkspace();
     if (cached) {
       const scope = buildSchoolAdminProductScope(cached);
@@ -107,10 +111,14 @@ export function AdminHomeHub() {
     const statsPromise = apiFetch<{ data?: DashboardStats }>('/api/admin/dashboard/stats');
 
     const workspace = await workspacePromise;
-    const scope = buildSchoolAdminProductScope(workspace);
-    setProductScope(scope);
-    setClassCount(workspace?.classes?.length ?? 0);
     setLoading(false);
+    if (workspace) {
+      setProductScope(buildSchoolAdminProductScope(workspace));
+      setClassCount(workspace.classes?.length ?? 0);
+    } else if (!cached) {
+      // keep any cached programs on screen; stats and banners below still load
+      setWorkspaceError('Could not load your licensed programs. Check your connection and try again.');
+    }
 
     const statsRes = await statsPromise;
     const body = statsRes.data as { data?: DashboardStats };
@@ -118,10 +126,13 @@ export function AdminHomeHub() {
     setStats(nextStats);
     setClassCount(workspace?.classes?.length ?? nextStats.totalClasses ?? 0);
 
-    void persistAdminHomeScreenCache({
-      workspace,
-      stats: nextStats,
-    });
+    // never persist a failed workspace read over the last good one
+    if (workspace) {
+      void persistAdminHomeScreenCache({
+        workspace,
+        stats: nextStats,
+      });
+    }
 
     void refreshBanners();
 
@@ -197,6 +208,7 @@ export function AdminHomeHub() {
       contentContainerStyle={[styles.scroll, { paddingBottom: tabBarInset + dsSpacing['6'] }]}
       showsVerticalScrollIndicator={false}
     >
+      {workspaceError ? <LoadErrorView message={workspaceError} onRetry={() => void load()} /> : null}
       <StreamingDashboardShell
         welcomeName={welcomeName}
         roleCaption="School admin - students, teachers & learning library"

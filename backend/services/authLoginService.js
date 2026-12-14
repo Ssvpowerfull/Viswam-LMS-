@@ -2,7 +2,8 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import Teacher from '../models/Teacher.js';
-import { SUPER_ADMIN_CREDENTIALS_LIST } from '../constants/superAdminConstants.js';
+import { superAdminBootstrapCredentials } from '../constants/superAdminConstants.js';
+import { jwtSecret } from '../utils/requiredSecret.js';
 import {
   buildAccountLookupFilter,
   resolveLoginIdFromBody,
@@ -18,9 +19,6 @@ import {
 import { collectSchoolProductCodes } from '../utils/productCatalogMatch.js';
 import { recordLoginEvent } from './loginEventService.js';
 
-function jwtSecret() {
-  return process.env.JWT_SECRET || 'your-secret-key';
-}
 
 function jwtExpiresIn() {
   return process.env.JWT_EXPIRES_IN || '30d';
@@ -57,34 +55,6 @@ async function signAccountToken(payload, opts = {}) {
   return jwt.sign({ ...payload, sessionId }, jwtSecret(), { expiresIn: jwtExpiresIn() });
 }
 
-async function superAdminToken(cred) {
-  const username = cred.username || cred.email;
-  return signAccountToken({
-    id: 'super-admin-001',
-    userId: 'super-admin-001',
-    username,
-    email: cred.email || '',
-    fullName: cred.fullName,
-    role: 'super-admin',
-    isSuperAdminOwner: true,
-    superAdminModules: null,
-  });
-}
-
-function superAdminUser(cred) {
-  const username = cred.username || cred.email;
-  return {
-    id: 'super-admin-001',
-    _id: 'super-admin-001',
-    username,
-    email: cred.email || '',
-    fullName: cred.fullName,
-    role: 'super-admin',
-    isSuperAdminOwner: true,
-    superAdminModules: null,
-  };
-}
-
 /**
  * Shared username + password login (super-admin, teacher, student, school admin).
  */
@@ -96,7 +66,7 @@ export async function authenticateWithUsernamePassword(reqBody) {
     return { status: 400, body: { success: false, message: 'Username and password are required' } };
   }
 
-  const superCred = matchSuperAdminCredential(SUPER_ADMIN_CREDENTIALS_LIST, loginId, password);
+  const superCred = matchSuperAdminCredential(superAdminBootstrapCredentials(), loginId, password);
   if (superCred) {
     try {
       await import('../services/superAdminOperatorService.js').then((m) => m.ensurePrimarySuperAdminUsers());
@@ -147,13 +117,10 @@ export async function authenticateWithUsernamePassword(reqBody) {
         },
       };
     }
+    // NEW-SEC-03: never a super-admin token without a real account behind it.
     return {
-      status: 200,
-      body: {
-        success: true,
-        token: await superAdminToken(superCred),
-        user: superAdminUser(superCred),
-      },
+      status: 503,
+      body: { success: false, message: 'The super admin account is not set up yet. Try again shortly.' },
     };
   }
 

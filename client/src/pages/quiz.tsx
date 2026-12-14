@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/LoadError';
 import { useState, useEffect } from 'react';
 import { useRoute, useLocation } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -95,7 +96,10 @@ export default function QuizPage() {
     }
   }, [quiz, isSubmitted]);
 
+  // Only 404/403 mean "not found / no access"; anything else is an outage shown with Retry (HUI-077).
+  const [loadError, setLoadError] = useState('');
   const fetchQuiz = async () => {
+    setLoadError('');
     try {
       setIsLoading(true);
       const token = localStorage.getItem('authToken');
@@ -114,20 +118,12 @@ export default function QuizPage() {
       if (response.ok) {
         const data = await response.json();
         setQuiz(data.data || data);
-      } else {
-        toast({
-          title: 'Error',
-          description: 'Failed to fetch quiz. Please try again.',
-          variant: 'destructive'
-        });
+      } else if (response.status !== 404 && response.status !== 403) {
+        setLoadError(`Could not load this quiz.`);
       }
     } catch (error) {
       console.error('Error fetching quiz:', error);
-      toast({
-        title: 'Error',
-        description: 'An error occurred while fetching the quiz.',
-        variant: 'destructive'
-      });
+      setLoadError('Could not load this quiz. Check your connection and try again.');
     } finally {
       setIsLoading(false);
     }
@@ -252,6 +248,17 @@ export default function QuizPage() {
     );
   }
 
+  if (!quiz && loadError) {
+    return (
+      <div className="min-h-screen bg-sky-50">
+        <Navigation />
+        <div className="container mx-auto px-4 py-4 sm:py-6 lg:py-8 max-w-4xl">
+          <LoadError message={loadError} onRetry={() => void fetchQuiz()} />
+        </div>
+      </div>
+    );
+  }
+
   if (!quiz) {
     return (
       <div className="min-h-screen bg-sky-50">
@@ -327,7 +334,7 @@ export default function QuizPage() {
                 </div>
                 <p className="text-gray-600">Score: {results.score} / {quiz.totalPoints} points</p>
                 {results.passed && results.xpAwarded ? (
-                  <p className="mt-2 text-sm font-semibold text-[var(--brand-emerald)]">
+                  <p className="mt-2 text-sm font-semibold text-[var(--brand-emerald-strong)]">
                     +{results.xpAwarded} XP · Next chapter unlocked
                   </p>
                 ) : null}
@@ -354,7 +361,7 @@ export default function QuizPage() {
               <div className="flex flex-col gap-2 sm:flex-row">
                 {quizContext.subjectId ? (
                   <Button
-                    className="flex-1 bg-[var(--brand-emerald)] hover:opacity-90 text-white"
+                    className="flex-1 bg-[var(--brand-emerald-strong)] hover:opacity-90 text-white"
                     onClick={() => setLocation(`/subject/${quizContext.subjectId}`)}
                   >
                     Back to subject

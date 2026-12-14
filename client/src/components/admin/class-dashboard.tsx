@@ -117,6 +117,7 @@ const ClassDashboard = ({
   const adminApi = (path: string) => schoolAdminApiUrl(path, schoolAdminId);
   const { toast } = useToast();
   const [classes, setClasses] = useState<Class[]>([]);
+  const [classesLoadError, setClassesLoadError] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedProduct, setSelectedProduct] = useState('all');
   const [products, setProducts] = useState<Product[]>([]);
@@ -238,6 +239,7 @@ const ClassDashboard = ({
   };
 
   const fetchClasses = async () => {
+    setClassesLoadError(false);
     try {
       const token = localStorage.getItem('authToken');
       const response = await fetch(`${adminApi('')}/classes`, {
@@ -277,35 +279,8 @@ const ClassDashboard = ({
       setClasses(data);
     } catch (error) {
       console.error('Failed to fetch classes:', error);
-      // Set mock data for development
-      setClasses([
-        {
-          id: '10A',
-          name: 'Class 10A',
-          description: 'Grade 10 Section A',
-          subject: 'General',
-          grade: '10',
-          teacher: 'Ms. Sarah Wilson',
-          schedule: 'Mon-Fri 9:00 AM - 3:00 PM',
-          room: 'Room 101',
-          studentCount: 2,
-          students: [],
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: '12B',
-          name: 'Class 12B',
-          description: 'Grade 12 Section B',
-          subject: 'General',
-          grade: '12',
-          teacher: 'Mr. David Brown',
-          schedule: 'Mon-Fri 10:00 AM - 4:00 PM',
-          room: 'Room 201',
-          studentCount: 1,
-          students: [],
-          createdAt: new Date().toISOString()
-        }
-      ]);
+      setClasses([]);
+      setClassesLoadError(true);
     }
   };
 
@@ -936,6 +911,15 @@ const ClassDashboard = ({
             </div>
           </div>
             ))
+          ) : classesLoadError ? (
+            <AdminPanel variant={uiVariant} className="text-center py-12">
+              <div role="alert">
+                <GraduationCap className="w-12 h-12 text-slate-300 mx-auto mb-3" aria-hidden />
+                <p className="text-slate-700 font-medium">Couldn't load classes</p>
+                <p className="text-slate-500 text-sm mt-1 mb-4">Check your connection and try again.</p>
+                <Button variant="outline" onClick={() => void fetchClasses()}>Retry</Button>
+              </div>
+            </AdminPanel>
           ) : (
             <AdminPanel variant={uiVariant} className="text-center py-12">
               <GraduationCap className="w-12 h-12 text-slate-300 mx-auto mb-3" />

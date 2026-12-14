@@ -46,6 +46,7 @@ import {
   findActiveBookGeneratorJob,
 } from '../services/aiStudio/bookGeneratorJobService.js';
 import { releaseGenerationLock, buildLockScopeKey } from '../services/aiStudio/bookGeneratorLockService.js';
+import BookKnowledgeBase from '../models/BookKnowledgeBase.js';
 
 function ok(res, data, status = 200) {
   return res.status(status).json({ success: true, data });
@@ -249,9 +250,15 @@ export async function getBatchJob(req, res) {
 
 export async function postReleaseLock(req, res) {
   try {
+    // HUI-033: resolve the board exactly as runBookGeneratorBatch does, so the release key matches the lock.
+    let board = req.body?.board;
+    if (!req.body?.scopeKey && !board && req.body?.bookId) {
+      const book = await BookKnowledgeBase.findById(req.body.bookId).select('board').lean();
+      board = book?.board || '';
+    }
     const scopeKey = req.body?.scopeKey || buildLockScopeKey({
       toolSlug: req.body.toolSlug || req.body.tool,
-      board: req.body.board,
+      board,
       className: req.body.className || req.body.classNumber,
       subjectName: req.body.subjectName || req.body.subject,
       topicName: req.body.topicName || req.body.topic,

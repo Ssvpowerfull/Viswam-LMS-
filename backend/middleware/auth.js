@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { jwtSecret } from '../utils/requiredSecret.js';
 
 // Enhanced middleware to verify JWT token and extract user info
 export const verifyToken = async (req, res, next) => {
@@ -9,7 +10,7 @@ export const verifyToken = async (req, res, next) => {
   }
   
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+    const decoded = jwt.verify(token, jwtSecret());
     const { isActiveSession } = await import('../services/sessionAuthService.js');
     const active = await isActiveSession(decoded);
     if (!active) {

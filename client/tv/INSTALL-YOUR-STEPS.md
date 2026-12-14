@@ -9,7 +9,7 @@
 | Samsung Tizen app folder | `client/tv/samsung/` |
 | **LG installer (.ipk)** | `client/tv/dist/com.viswamedutech.skillhour.tv_1.0.0_all.ipk` |
 | **Samsung installer (.wgt)** | `client/tv/dist/skillhour-tv-unsigned.wgt` (unsigned) |
-| API URL in TV build | `http://68.183.90.4:5000` |
+| API URL in TV build | `VITE_API_URL_PROD=https://<api-domain>` — required; the build refuses plain HTTP (HUI-020) |
 
 Rebuild anytime:
 
@@ -66,7 +66,7 @@ ares-launch -d myTV com.viswamedutech.skillhour.tv
 
 ### Step 4 — Use the app
 
-1. TV must be on **Wi‑Fi** (same network as internet, or reach `68.183.90.4`).
+1. Connect the TV to a network that can reach the configured HTTPS API origin.
 2. Open **SkillHour TV** on the TV.
 3. Log in with **student / teacher / admin** account.
 4. Browse OTT → **Watch now** (stream) or **Save to TV** (offline download).
@@ -140,7 +140,7 @@ Install APK on Android TV / Google TV box. See `mobile/tv/README.md`.
 
 | Problem | Fix |
 |---------|-----|
-| Login fails on TV | Check TV internet; server `68.183.90.4:5000` must be up |
+| Login fails on TV | Check TV connectivity, the configured API origin and its certificate. |
 | `ares-install` fails | Developer Mode ON; PC and TV same Wi‑Fi; run `ares-setup-device` again |
 | Samsung install fails | WGT must be **signed**; unsigned file will not install |
 | Black screen after launch | Rebuild: `npm run tv:package` |

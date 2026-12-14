@@ -46,7 +46,7 @@
       "autoIncrement": true,
       "distribution": "store",
       "env": {
-        "EXPO_PUBLIC_API_URL": "http://68.183.90.4:5000",
+        "EXPO_PUBLIC_API_URL": "https://api.your-domain.com",
         "EXPO_PUBLIC_WEB_APP_URL": "https://viswam-lms-frontend.vercel.app"
       },
       "android": {

@@ -35,6 +35,8 @@ export default function TvOttBrowse() {
   const [offlineIds, setOfflineIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // catalog read failure only; `error` also carries download/offline messages, whose Retry must not reload (UI-04)
+  const [loadError, setLoadError] = useState('');
   const [streamPlayer, setStreamPlayer] = useState<{
     title: string;
     url: string;
@@ -46,11 +48,11 @@ export default function TvOttBrowse() {
   const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
 
   const mode = resolveTvOttMode(quota);
-  const showStream = tvStreamingEnabled(quota, mode);
-  const showDownload = tvDownloadsEnabled(quota, mode);
+  // No school policy loaded: offer neither instead of assuming hybrid (HUI-081).
+  const showStream = quota ? tvStreamingEnabled(quota, mode) : false;
+  const showDownload = quota ? tvDownloadsEnabled(quota, mode) : false;
 
-  const columns = 4;
-  const { containerRef, focusFirst } = useTvFocus({ columns });
+  const { containerRef, focusFirst } = useTvFocus();
 
   const refreshOfflineFlags = useCallback(async (r: TvOttRole, list: TeacherOttVideo[]) => {
     const ids = new Set<string>();
@@ -66,13 +68,14 @@ export default function TvOttBrowse() {
     async (ottRole: TvOttRole) => {
       setLoading(true);
       setError('');
+      setLoadError('');
       try {
         const [list, q] = await Promise.all([fetchTvOttCatalog(ottRole), fetchTvOttQuota(ottRole)]);
         setVideos(list);
         setQuota(q);
         await refreshOfflineFlags(ottRole, list);
       } catch {
-        setError('Could not load videos.');
+        setLoadError('Could not load videos.');
       } finally {
         setLoading(false);
         setTimeout(focusFirst, 100);
@@ -152,7 +155,8 @@ export default function TvOttBrowse() {
       });
       setOfflineIds((prev) => new Set(prev).add(video._id));
       const q = await fetchTvOttQuota(role);
-      setQuota(q);
+      if (q) setQuota(q);
+      else setError('Saved to this TV, but the school usage figure could not be refreshed.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Download failed');
     } finally {
@@ -199,9 +203,28 @@ export default function TvOttBrowse() {
                   : 'OTT delivery'}{' '}
             · School remaining {formatFileSize(quota.schoolBytesRemaining)}
           </p>
+        ) : !loading && !loadError ? (
+          <div role="alert" className="mb-4 flex items-center gap-4 text-red-300">
+            <span>Could not load your school's video settings, so Watch and Save are off.</span>
+            {role ? (
+              <TvFocusable className="px-4 py-2 bg-white/10 text-sm text-white" onClick={() => void load(role)}>
+                Retry
+              </TvFocusable>
+            ) : null}
+          </div>
         ) : null}
 
         {loading ? <p className="text-white/70">Loading catalog…</p> : null}
+        {loadError ? (
+          <div role="alert" className="mb-4 flex items-center gap-4 text-red-300">
+            <span>{loadError}</span>
+            {role ? (
+              <TvFocusable className="px-4 py-2 bg-white/10 text-sm text-white" onClick={() => void load(role)}>
+                Retry
+              </TvFocusable>
+            ) : null}
+          </div>
+        ) : null}
         {error ? <p className="text-red-300 mb-4">{error}</p> : null}
 
         {!loading ? (
@@ -253,7 +276,7 @@ export default function TvOttBrowse() {
           </div>
         ) : null}
 
-        {!loading && filtered.length === 0 ? <p className="text-white/60">No videos in this category.</p> : null}
+        {!loading && !loadError && filtered.length === 0 ? <p className="text-white/60">No videos in this category.</p> : null}
       </div>
 
       {streamPlayer ? (

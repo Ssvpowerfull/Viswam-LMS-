@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -32,13 +34,19 @@ export function TextbookLibrary({ onSelectBook, className }: Props) {
   const hasProcessing = (list: BookKnowledgeBase[]) =>
     list.some((b) => b.status === "processing" || b.status === "pending");
 
-  const { data: books = [], isLoading } = useQuery({
+  const { data: books = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["ai-studio-books"],
     queryFn: () => aiStudioApi.listBooks(),
     refetchInterval: (q) => (hasProcessing(q.state.data || []) ? 3000 : false),
   });
 
-  const { data: chunks = [], isLoading: chunksLoading } = useQuery({
+  const {
+    data: chunks = [],
+    isLoading: chunksLoading,
+    isError: chunksError,
+    error: chunksErr,
+    refetch: refetchChunks,
+  } = useQuery({
     queryKey: ["ai-studio-book-chunks", chunksBook?._id],
     queryFn: () => aiStudioApi.getBookChunks(chunksBook!._id),
     enabled: Boolean(chunksBook?._id),
@@ -64,6 +72,10 @@ export function TextbookLibrary({ onSelectBook, className }: Props) {
 
   if (isLoading) {
     return <p className="text-sm text-slate-500">Loading textbooks…</p>;
+  }
+
+  if (isError && !books.length) {
+    return <LoadError message={loadErrorMessage(error, "textbooks")} onRetry={() => void refetch()} />;
   }
 
   if (!books.length) {
@@ -190,6 +202,8 @@ export function TextbookLibrary({ onSelectBook, className }: Props) {
               <Loader2 className="h-4 w-4 animate-spin" />
               Loading chunks…
             </p>
+          ) : chunksError && chunks.length === 0 ? (
+            <LoadError message={loadErrorMessage(chunksErr, "indexed chunks")} onRetry={() => void refetchChunks()} />
           ) : chunks.length === 0 ? (
             <p className="text-sm text-slate-500">No chunks indexed yet.</p>
           ) : (

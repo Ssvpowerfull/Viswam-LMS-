@@ -12,6 +12,8 @@ export type OttVideo = {
   subjectName?: string;
   classLabel?: string;
   durationSeconds?: number;
+  /** ISO upload time, for a real "Recently Added" order (HUI-102). */
+  createdAt?: string;
 };
 
 function mapContent(c: Record<string, unknown>): OttVideo {
@@ -38,6 +40,7 @@ function mapContent(c: Record<string, unknown>): OttVideo {
     subjectName: String(subject?.name || 'General').replace(/_\d+$/, '').replace(/_/g, ' '),
     classLabel: classNum ? `Class ${classNum}` : '',
     durationSeconds: Number(c.duration) || 0,
+    createdAt: c.createdAt ? String(c.createdAt) : undefined,
   };
 }
 

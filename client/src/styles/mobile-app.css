@@ -66,6 +66,23 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+/*
+ * UI-15: the web teacher/admin Overview embeds StreamingDashboardShell outside the desktop shell.
+ * `.vd-streaming-web` (set on that shell only when !isDesktopApp()) gets the light tokens the program
+ * tiles and banner need; everything else on the web stays untouched.
+ */
+.vd-streaming-web {
+  --m-text: #1a2332;
+  --m-text-muted: #6b7280;
+  --m-accent: #b8973a;
+  --m-shadow-sm: 0 1px 3px rgba(26, 53, 87, 0.06), 0 1px 2px rgba(26, 53, 87, 0.04);
+  --m-shadow-md: 0 4px 16px rgba(26, 53, 87, 0.08), 0 2px 6px rgba(26, 53, 87, 0.04);
+  --m-radius-md: 14px;
+  --m-radius-xl: 24px;
+  --m-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --m-transition: 0.2s var(--m-ease);
+}
+
 /* ── Dark — matches darkAppearance (#1E2433 soft navy, not pure black) ── */
 .viswam-desktop-app.viswam-desktop-dark {
   /* So native <select> popups use dark chrome (not white + light text). */
@@ -1329,7 +1346,7 @@
 }
 
 /* ── Program rail cards — wrap across full desktop width ── */
-.viswam-desktop-app .vd-program-rail {
+:is(.viswam-desktop-app, .vd-streaming-web) .vd-program-rail {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
   align-items: start;
@@ -1339,13 +1356,13 @@
 }
 
 @media (min-width: 1100px) {
-  .viswam-desktop-app .vd-program-rail {
+  :is(.viswam-desktop-app, .vd-streaming-web) .vd-program-rail {
     grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
     gap: 1.15rem 1rem;
   }
 }
 
-.viswam-desktop-app .vd-program-tile {
+:is(.viswam-desktop-app, .vd-streaming-web) .vd-program-tile {
   display: flex;
   width: 100%;
   flex-direction: column;
@@ -1360,7 +1377,7 @@
   justify-self: stretch;
 }
 
-.viswam-desktop-app .vd-program-poster {
+:is(.viswam-desktop-app, .vd-streaming-web) .vd-program-poster {
   position: relative;
   display: flex;
   width: 100%;
@@ -1375,7 +1392,7 @@
   transition: box-shadow var(--m-transition);
 }
 
-.viswam-desktop-app .vd-program-poster img {
+:is(.viswam-desktop-app, .vd-streaming-web) .vd-program-poster img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1385,17 +1402,17 @@
   margin: auto;
 }
 
-.viswam-desktop-app .vd-program-tile:hover .vd-program-poster {
+:is(.viswam-desktop-app, .vd-streaming-web) .vd-program-tile:hover .vd-program-poster {
   transform: none;
   box-shadow: var(--m-shadow-md);
 }
 
-.viswam-desktop-app .vd-program-tile:focus-visible .vd-program-poster {
+:is(.viswam-desktop-app, .vd-streaming-web) .vd-program-tile:focus-visible .vd-program-poster {
   outline: 2px solid var(--m-accent);
   outline-offset: 2px;
 }
 
-.viswam-desktop-app .vd-program-tile-title {
+:is(.viswam-desktop-app, .vd-streaming-web) .vd-program-tile-title {
   margin-top: 0.5rem;
   min-height: 2.5rem;
   display: -webkit-box;
@@ -1408,7 +1425,7 @@
   color: var(--m-text);
 }
 
-.viswam-desktop-app .vd-program-tile-sub {
+:is(.viswam-desktop-app, .vd-streaming-web) .vd-program-tile-sub {
   min-height: 2rem;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1420,7 +1437,7 @@
 }
 
 /* ── Banner carousel — compact hero, full image visible ── */
-.viswam-desktop-app .vd-banner-carousel {
+:is(.viswam-desktop-app, .vd-streaming-web) .vd-banner-carousel {
   position: relative;
   margin-top: 0.75rem;
   margin-left: auto;
@@ -1435,7 +1452,7 @@
   box-shadow: var(--m-shadow-md);
 }
 
-.viswam-desktop-app .vd-banner-carousel img {
+:is(.viswam-desktop-app, .vd-streaming-web) .vd-banner-carousel img {
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -2327,13 +2344,13 @@
   .viswam-desktop-app .vd-icon-btn,
   .viswam-desktop-app .vd-btn,
   .viswam-desktop-app .vd-chip,
-  .viswam-desktop-app .vd-program-tile .vd-program-poster {
+  :is(.viswam-desktop-app, .vd-streaming-web) .vd-program-tile .vd-program-poster {
     animation: none;
     transition: none;
   }
 
   .viswam-desktop-app .vd-pressable:hover:not(:disabled),
-  .viswam-desktop-app .vd-program-tile:hover .vd-program-poster {
+  :is(.viswam-desktop-app, .vd-streaming-web) .vd-program-tile:hover .vd-program-poster {
     transform: none;
   }
 }

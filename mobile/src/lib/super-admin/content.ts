@@ -217,6 +217,7 @@ export async function fetchOttCatalogPreview(contentId: string): Promise<{
   ok: boolean;
   data?: OttCatalogPreviewPayload;
   message?: string;
+  code?: string;
 }> {
   const res = await saFetch<OttCatalogPreviewPayload>(
     `/api/super-admin/ott/content/${encodeURIComponent(contentId)}/preview`,
@@ -225,6 +226,7 @@ export async function fetchOttCatalogPreview(contentId: string): Promise<{
     ok: res.ok && !!res.data,
     data: res.data,
     message: res.message,
+    code: res.code,
   };
 }
 

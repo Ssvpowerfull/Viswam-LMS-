@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -60,9 +62,20 @@ export default function TeacherSubjectScreen() {
     ottAudience: 'teacher',
   });
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
-    const rows = await fetchTeacherLearningPaths(String(id));
+    setLoadError('');
+    let rows: Awaited<ReturnType<typeof fetchTeacherLearningPaths>>;
+    try {
+      rows = await fetchTeacherLearningPaths(String(id), { strict: true });
+    } catch (err) {
+      // a failed read must not show as "No materials for this subject yet" (HUI-061)
+      setItems([]);
+      setLoadError(loadErrorMessage(err, 'learning materials'));
+      setLoading(false);
+      return;
+    }
     const match = rows.find((r) => String(r._id) === String(id));
     if (match) {
       setTitle(match.name || 'Subject');
@@ -113,7 +126,13 @@ export default function TeacherSubjectScreen() {
             </Text>
           ) : null
         }
-        ListEmptyComponent={<Text style={styles.empty}>No materials for this subject yet.</Text>}
+        ListEmptyComponent={
+          loadError ? (
+            <LoadErrorView message={loadError} onRetry={() => void load()} />
+          ) : (
+            <Text style={styles.empty}>No materials for this subject yet.</Text>
+          )
+        }
         renderItem={({ item }) => {
           const learningItem = toItem(item);
           const isDoc = isDocumentContent(learningItem);

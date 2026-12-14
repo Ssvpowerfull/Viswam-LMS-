@@ -1,3 +1,4 @@
+import { loadFailed } from '@/lib/http-error';
 import { API_BASE_URL } from '@/lib/api-config';
 
 export type PeriodContentItem = {
@@ -62,7 +63,7 @@ export async function fetchProductPeriods(productCode: string): Promise<ProductP
   const res = await fetch(`${API_BASE_URL}/api/super-admin/periods?${params}`, {
     headers: authHeaders(),
   });
-  if (!res.ok) return [];
+  if (!res.ok) throw loadFailed(res, 'periods');
   const json = await res.json();
   return json.data || [];
 }

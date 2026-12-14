@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useEffect, useState, useMemo } from "react";
 import { useLocation } from "wouter";
 import { Loader2, Sparkles } from "lucide-react";
@@ -26,29 +28,35 @@ export function OttHome() {
   const [catalogMessage, setCatalogMessage] = useState<string | undefined>();
   const [continueIds, setContinueIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [progressError, setProgressError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
+  // Catalog and watch-progress load independently: a progress outage must not blank the catalog (HUI-066/069).
   useEffect(() => {
     let cancelled = false;
     (async () => {
       setLoading(true);
-      try {
-        const [catalog, hydrated] = await Promise.all([
-          fetchOttCatalog(),
-          hydrateOttFromServer(),
-        ]);
-        if (!cancelled) {
-          setVideos(catalog.videos);
-          setCatalogMessage(catalog.message);
-          setContinueIds(hydrated.continueIds);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+      const [catalog, hydrated] = await Promise.allSettled([fetchOttCatalog(), hydrateOttFromServer()]);
+      if (cancelled) return;
+      if (catalog.status === "fulfilled") {
+        setVideos(catalog.value.videos);
+        setCatalogMessage(catalog.value.message);
+      } else {
+        setVideos([]);
+        setCatalogMessage(loadErrorMessage(catalog.reason, "OTT videos"));
       }
+      if (hydrated.status === "fulfilled") {
+        setContinueIds(hydrated.value.continueIds);
+        setProgressError("");
+      } else {
+        setProgressError(loadErrorMessage(hydrated.reason, "your Continue Watching row"));
+      }
+      setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   const filtered = useMemo(() => {
     return videos.filter((v) => {
@@ -98,6 +106,9 @@ export function OttHome() {
   return (
     <div className="viswam-ott">
       <OttTopBar onSearch={() => setLocation("/edu-ott/search")} />
+      {progressError ? (
+        <LoadError className="mx-4 mb-4" message={progressError} onRetry={() => setReloadKey((k) => k + 1)} />
+      ) : null}
       <main className="viswam-ott-main pb-8">
         <OttHeroBanner featured={featured} onPlay={goWatch} />
 

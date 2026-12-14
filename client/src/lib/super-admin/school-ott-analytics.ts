@@ -217,7 +217,7 @@ export async function fetchSchoolsOttUsageAnalytics(
       const message =
         json?.code === "SUPER_ADMIN_MODULE_DENIED"
           ? "This login does not have Usage Report permission yet. Ask the owner to grant Analytics, then sign in again."
-          : json?.message || `Could not load analytics (HTTP ${res.status}).`;
+          : json?.message || `Could not load analytics.`;
       return { data: null, error: message };
     }
     const json = await res.json();

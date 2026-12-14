@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 13, fontWeight: '700', color: Colors.text },
   sectionTitleDark: { color: '#fff' },
   row: {
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.surface,
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,

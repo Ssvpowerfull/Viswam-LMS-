@@ -1,3 +1,4 @@
+import { loadFailed } from '@/src/lib/http-error';
 import { apiFetch, unwrapApiData, API_BASE_URL, getToken } from '@/src/lib/api';
 import { resolveMediaUrl } from '@/src/lib/media-url';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -65,7 +66,10 @@ export const BANNER_ICON_OPTIONS = [
   'extension-puzzle-outline',
 ] as const;
 
-export const BANNER_GRADIENT_PRESETS: { label: string; colors: string[] }[] = [
+/** LinearGradient needs at least two stops. */
+export type GradientStops = [string, string, ...string[]];
+
+export const BANNER_GRADIENT_PRESETS: { label: string; colors: GradientStops }[] = [
   { label: 'Navy', colors: ['#0B1F3A', '#153456', '#1e4a7a'] },
   { label: 'Purple', colors: ['#1e3a5f', '#7c3aed'] },
   { label: 'Teal', colors: ['#0f766e', '#14b8a6'] },
@@ -165,7 +169,7 @@ export async function fetchDashboardBanners(opts?: {
 export async function listDashboardBannersAdmin(includeInactive = true): Promise<DashboardBanner[]> {
   const qs = includeInactive ? '?includeInactive=1' : '';
   const res = await apiFetch(`/api/super-admin/dashboard-banners${qs}`);
-  if (!res.ok) return [];
+  if (!res.ok) throw loadFailed(res, 'banners');
   return unwrapApiData<DashboardBanner[]>(res.data) ?? [];
 }
 

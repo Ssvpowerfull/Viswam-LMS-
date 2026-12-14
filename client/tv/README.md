@@ -97,6 +97,6 @@ See `mobile/tv/README.md` — same OTT experience via React Native APK, not WGT/
    - **LG:** PC + `ares-install` over network, or LG dev USB workflow
    - **Samsung:** Sign WGT in Tizen Studio → `tizen install` over network (unsigned WGT will not install)
 2. App icon appears on the TV home screen (like Netflix).
-3. TV uses **internet** → `http://68.183.90.4:5000` API (baked into the TV build).
+3. TV uses **internet** → the HTTPS API from `VITE_API_URL_PROD` (baked into the TV build; plain HTTP is refused — HUI-020).
 
 Pendrive is only useful to **transfer the installer file** to a laptop that installs to the TV — not to run the app directly from USB.

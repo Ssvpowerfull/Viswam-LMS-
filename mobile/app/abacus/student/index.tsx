@@ -1,6 +1,8 @@
-import { Redirect, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { AbacusPortalHeader } from '@/src/components/abacus/AbacusPortalHeader';
 import { AbacusQuickAccessTile } from '@/src/components/abacus/AbacusQuickAccessTile';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -27,13 +29,19 @@ export default function AbacusStudentOverview() {
   const { signOut, user } = useAuth();
   const { loading, profile, error, authExpired } = useAbacusPortal();
   const [results, setResults] = useState<AbacusPracticeResult[]>([]);
+  const [resultsError, setResultsError] = useState('');
+  const [resultsReload, setResultsReload] = useState(0);
 
   useEffect(() => {
     if (!profile) return;
+    setResultsError('');
     void fetchAbacusPracticeResults()
       .then(setResults)
-      .catch(() => setResults([]));
-  }, [profile]);
+      .catch((err) => {
+        setResults([]);
+        setResultsError(loadErrorMessage(err, 'your practice results'));
+      });
+  }, [profile, resultsReload]);
 
   const stats = useMemo(() => {
     const total = results.length;
@@ -79,10 +87,13 @@ export default function AbacusStudentOverview() {
         onLogout={() => void handleLogout()}
       />
 
+      {resultsError ? (
+        <LoadErrorView message={resultsError} onRetry={() => setResultsReload((n) => n + 1)} />
+      ) : null}
       <View style={styles.grid}>
-        <SaStatCard label="Attempts" value={stats.total} icon="bar-chart-outline" accent="emerald" />
-        <SaStatCard label="Assessments" value={stats.assessments} icon="clipboard-outline" accent="navy" />
-        <SaStatCard label="Average" value={`${stats.avg}%`} icon="trending-up-outline" accent="sky" />
+        <SaStatCard label="Attempts" value={resultsError ? '—' : stats.total} icon="bar-chart-outline" accent="emerald" />
+        <SaStatCard label="Assessments" value={resultsError ? '—' : stats.assessments} icon="clipboard-outline" accent="navy" />
+        <SaStatCard label="Average" value={resultsError ? '—' : `${stats.avg}%`} icon="trending-up-outline" accent="sky" />
         <SaStatCard
           label="Assigned up to"
           value={formatAbacusCeilingLabel(profile.user.category, profile.user.level)}

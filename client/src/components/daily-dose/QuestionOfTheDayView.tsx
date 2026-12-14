@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/LoadError";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Brain, Lightbulb, Loader2, Play, RotateCcw, Sparkles } from "lucide-react";
 import { Link } from "wouter";
@@ -42,9 +43,11 @@ export function QuestionOfTheDayView({ role, className }: Props) {
     setLoading(true);
     setLoadError("");
     const result = await fetchTodayDailyDose({ type: "question" });
-    const q = result.data?.question ?? null;
-    setQuestion(q);
-    setSecondsUntilNext(result.data?.secondsUntilNext ?? q?.secondsUntilNext ?? 0);
+    if (!result.error) {
+      const q = result.data?.question ?? null;
+      setQuestion(q);
+      setSecondsUntilNext(result.data?.secondsUntilNext ?? q?.secondsUntilNext ?? 0);
+    }
     if (result.error === "not_found") {
       setLoadError(`Daily Dose is not available on ${dailyDoseApiLabel()} yet.`);
     } else if (result.error === "unauthorized") {
@@ -68,6 +71,18 @@ export function QuestionOfTheDayView({ role, className }: Props) {
     clearTimer();
   }, [question?.id, thinkSeconds, clearTimer]);
 
+  const [revealError, setRevealError] = useState("");
+  const revealAnswer = async () => {
+    setRevealError("");
+    setRevealedAnswer("");
+    const result = await fetchTodayDailyDose({ type: "question", revealAnswer: true });
+    if (result.error) {
+      setRevealError("Could not load the answer. Check your connection and try again.");
+      return;
+    }
+    setRevealedAnswer(result.data?.question?.answer || "No answer was added for this question.");
+  };
+
   const startThinking = () => {
     clearTimer();
     setPhase("thinking");
@@ -77,9 +92,7 @@ export function QuestionOfTheDayView({ role, className }: Props) {
         if (prev <= 1) {
           clearTimer();
           setPhase("revealed");
-          void fetchTodayDailyDose({ type: "question", revealAnswer: true }).then((result) => {
-            setRevealedAnswer(result.data?.question?.answer || "");
-          });
+          void revealAnswer();
           return 0;
         }
         return prev - 1;
@@ -119,17 +132,13 @@ export function QuestionOfTheDayView({ role, className }: Props) {
 
         <DailyDoseCountdown secondsUntilNext={secondsUntilNext} className="mb-5" />
 
-        {loadError ? (
-          <div className="mb-4 rounded-2xl border px-4 py-3 text-sm" style={{ borderColor: "var(--m-border)", color: "var(--m-text-muted)" }}>
-            {loadError}
-          </div>
-        ) : null}
+        {loadError ? <LoadError className="mb-4" message={loadError} onRetry={() => void load()} /> : null}
 
         {loading ? (
           <div className="flex justify-center py-24">
             <Loader2 className="h-8 w-8 animate-spin" style={{ color: "var(--m-accent)" }} />
           </div>
-        ) : !question?.question ? (
+        ) : loadError && !question?.question ? null : !question?.question ? (
           <div className="rounded-3xl border p-10 text-center" style={{ borderColor: "var(--m-border)", background: "var(--m-surface)" }}>
             <Sparkles className="mx-auto h-10 w-10 text-emerald-600 mb-3" />
             <p className="font-semibold" style={{ color: "var(--m-text)" }}>No question scheduled right now</p>
@@ -211,9 +220,13 @@ export function QuestionOfTheDayView({ role, className }: Props) {
                       <Lightbulb className="h-5 w-5" />
                       <span className="text-xs font-bold uppercase tracking-wide">Answer</span>
                     </div>
-                    <p className="whitespace-pre-line text-lg font-semibold leading-relaxed" style={{ color: "var(--m-text)" }}>
-                      {revealedAnswer || "Loading answer…"}
-                    </p>
+                    {revealError ? (
+                      <LoadError message={revealError} onRetry={() => void revealAnswer()} />
+                    ) : (
+                      <p className="whitespace-pre-line text-lg font-semibold leading-relaxed" style={{ color: "var(--m-text)" }}>
+                        {revealedAnswer || "Loading answer…"}
+                      </p>
+                    )}
                     <Button type="button" variant="outline" size="sm" className="mt-5 gap-2 rounded-full" onClick={reset}>
                       <RotateCcw className="h-4 w-4" />
                       Try again

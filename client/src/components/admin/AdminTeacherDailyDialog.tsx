@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/LoadError';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Dialog,
@@ -123,23 +124,27 @@ export function AdminTeacherDailyDialog({
     return map;
   }, [assignedClasses]);
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
     if (!teacherId) return;
     setLoading(true);
+    setLoadError('');
     try {
       const token = localStorage.getItem('authToken');
       const res = await fetch(
         `${API_BASE_URL}/api/admin/teacher-work-diary?teacherId=${encodeURIComponent(teacherId)}&limit=40`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      const data = await res.json();
-      if (data.success && Array.isArray(data.data)) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && Array.isArray(data.data)) {
         setEntries(data.data);
       } else {
         setEntries([]);
+        setLoadError(data?.message || `Could not load daily entries.`);
       }
     } catch {
       setEntries([]);
+      setLoadError('Could not load daily entries. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -222,6 +227,8 @@ export function AdminTeacherDailyDialog({
             <div className="flex justify-center py-12">
               <Loader2 className="h-7 w-7 animate-spin text-indigo-500" />
             </div>
+          ) : loadError ? (
+            <LoadError message={loadError} onRetry={() => void load()} />
           ) : entries.length === 0 ? (
             <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-4 py-8 text-center text-sm text-gray-500">
               No daily entries yet for this teacher.

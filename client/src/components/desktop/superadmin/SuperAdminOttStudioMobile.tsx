@@ -1,3 +1,4 @@
+import { loadErrorMessage } from "@/lib/http-error";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HardDrive, CloudUpload, Pencil, PlayCircle, ShieldCheck, Trash2, CheckCircle2 } from "lucide-react";
 import { SuperAdminPageShell } from "./SuperAdminPageShell";
@@ -171,12 +172,12 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
     setLoading(true);
     setMsg("");
     try {
-      const prods = await fetchProducts();
+      const prods = await fetchProducts({ strict: true });
       setProducts(prods);
       setProductCode((prev) => prev || prods[0]?.code || "");
       await refreshVideos();
-    } catch {
-      setMsg("Could not load OTT studio. Check your connection and sign in again.");
+    } catch (err) {
+      setMsg(loadErrorMessage(err, "the OTT studio"));
     } finally {
       setLoading(false);
     }
@@ -408,7 +409,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
 
 
   const isErrorMsg = (text: string) =>
-    /fail|required|upload video and fill/i.test(text);
+    /fail|required|upload video and fill|not deleted|could not/i.test(text);
 
   const isSuccessMsg = (text: string) =>
     /added to ott catalog|video uploaded|ready to publish|cloud streaming setup continues|is saved/i.test(
@@ -610,12 +611,14 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
   };
 
   const remove = async (row: CatalogRow) => {
-    if (!window.confirm(`Delete "${row.title}" from the OTT catalog?`)) return;
+    if (!window.confirm(`Delete "${row.title}" permanently?\n\nThe video, its Bunny Stream copy and the uploaded file are removed. This can't be undone.`)) return;
     const res = await deleteChannelContent(row._id);
-    if (res.ok) {
-      if (previewVideo?._id === row._id) closePreview();
-      void refreshVideos();
+    if (!res.ok) {
+      setMsg(res.message || "Video not deleted. Please try again.");
+      return;
     }
+    if (previewVideo?._id === row._id) closePreview();
+    void refreshVideos();
   };
 
   const previewRow = previewVideo ? videos.find((x) => x._id === previewVideo._id) : null;
@@ -623,7 +626,8 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
   const previewDialog = (
     <>
       <Dialog open={previewLoading} onOpenChange={() => {}}>
-        <DialogContent className="sm:max-w-xs">
+        <DialogContent className="sm:max-w-xs" aria-describedby={undefined}>
+          <DialogTitle className="sr-only">Preparing video preview</DialogTitle>
           <div className="flex flex-col items-center gap-3 py-4">
             <p className="text-sm text-muted-foreground">Preparing video preview…</p>
           </div>

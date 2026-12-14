@@ -73,6 +73,7 @@ export async function fetchOttCatalogPreview(contentId: string): Promise<{
   ok: boolean;
   data?: OttCatalogPreviewPayload;
   message?: string;
+  code?: string;
 }> {
   try {
     const res = await apiFetch(
@@ -84,6 +85,7 @@ export async function fetchOttCatalogPreview(contentId: string): Promise<{
       ok: res.ok && !!data,
       data,
       message: json?.message || (res.ok ? undefined : "Preview unavailable"),
+      code: json?.code,
     };
   } catch {
     return { ok: false, message: "Preview request failed" };

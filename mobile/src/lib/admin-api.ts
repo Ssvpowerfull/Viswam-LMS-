@@ -1,3 +1,4 @@
+import { loadFailed } from '@/src/lib/http-error';
 import { apiFetch, unwrapApiRows } from '@/src/lib/api';
 import { normalizePathTopicFolderId } from '@/src/lib/path-folder-id';
 import { sortLearningPathContentRows, extractPeriodNumber, sortLicensedProductsByCatalogOrder, sortProductsByCatalogOrder } from '@/src/lib/catalog-order';
@@ -231,6 +232,8 @@ export function formatEventDate(iso: string): string {
 
 export async function fetchAdminClasses(): Promise<AdminClassRow[]> {
   const res = await apiFetch<AdminClassRow[] | { classes?: AdminClassRow[] }>('/api/admin/classes');
+  // a failed read must not show as an empty roster (HUI-087)
+  if (!res.ok) throw loadFailed(res, 'classes');
   const raw = res.data;
   if (Array.isArray(raw)) return raw;
   if (raw && Array.isArray((raw as { classes?: AdminClassRow[] }).classes)) {
@@ -332,7 +335,7 @@ export async function fetchAdminTeachers(): Promise<AdminTeacherRow[]> {
     : Array.isArray((raw as { data?: AdminTeacherRow[] })?.data)
       ? (raw as { data: AdminTeacherRow[] }).data
       : [];
-  if (!res.ok) return [];
+  if (!res.ok) throw loadFailed(res, 'teachers');
   return arr.map((t) => ({
     ...t,
     id: String(t.id || (t as { _id?: string })._id || ''),
@@ -526,7 +529,7 @@ export async function fetchAdminProductWorkspace(opts?: { refresh?: boolean }): 
 function findWorkspaceProduct(
   workspace: AdminProductWorkspace | null,
   assignmentCode?: string,
-): AdminProductWorkspace['products'][number] | undefined {
+): NonNullable<AdminProductWorkspace['products']>[number] | undefined {
   const catalog = workspace?.products || [];
   const normalized = normProductCode(assignmentCode);
   const exact = catalog.find((p) => normProductCode(p.code) === normalized);

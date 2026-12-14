@@ -25,6 +25,8 @@ type Props = {
   schoolAdminId: string;
   products: Product[];
   schoolAssignments: SchoolProductAssignment[];
+  /** Set when the school's licenses failed to load, so the empty text never claims there are none. */
+  licensesError?: string;
   schoolHasAbacus?: boolean;
   abacusCatalog?: AbacusCategory[];
   abacusDefaults?: { category: string; level: string };
@@ -46,6 +48,7 @@ export function AddTeacherModalNative({
   schoolAdminId,
   products,
   schoolAssignments: initialAssignments,
+  licensesError,
   schoolHasAbacus = false,
   abacusCatalog = [],
   abacusDefaults = { category: '', level: '' },
@@ -229,7 +232,7 @@ export function AddTeacherModalNative({
             </View>
           ) : (
             <Text style={styles.warn}>
-              No licensed products. Assign products in School Management first.
+              {licensesError || 'No licensed products. Assign products in School Management first.'}
             </Text>
           )}
 

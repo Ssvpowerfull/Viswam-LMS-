@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/LoadError";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ChevronDown,
@@ -23,6 +24,9 @@ type Props = {
   onPreview: (item: LearningPathContentRow) => void;
   importing?: boolean;
   savingOrder?: boolean;
+  /** Catalog failed to load: show it instead of "No content" / "nothing to import" (HUI-072). */
+  loadError?: string;
+  onRetry?: () => void;
 };
 
 function channelLabel(row: LearningPathContentRow): string {
@@ -139,6 +143,8 @@ export function TopicPathContentEditor({
   onPreview,
   importing = false,
   savingOrder = false,
+  loadError = "",
+  onRetry,
 }: Props) {
   const [ordered, setOrdered] = useState<LearningPathContentRow[]>([]);
 
@@ -168,7 +174,7 @@ export function TopicPathContentEditor({
       <ImportCatalogPanel
         title="Import from Viswam OTT"
         subtitle="Uploaded MP4 / streaming videos from OTT Studio"
-        emptyMessage="No OTT videos to import — upload in the OTT tab first, or all are already in this folder."
+        emptyMessage={loadError || "No OTT videos to import — upload in the OTT tab first, or all are already in this folder."}
         candidates={ottImportCandidates}
         importing={importing}
         onImport={onImport}
@@ -177,7 +183,7 @@ export function TopicPathContentEditor({
       <ImportCatalogPanel
         title="Import from Content Studio"
         subtitle="YouTube videos and uploaded PDFs from Content Studio"
-        emptyMessage="No Content Studio items to import — add YouTube links or PDFs in Content Studio first, or all are already in this folder. PDF import requires the latest backend (use npm run start:local)."
+        emptyMessage={loadError || "No Content Studio items to import — add YouTube links or PDFs in Content Studio first, or all are already in this folder. PDF import requires the latest backend (use npm run start:local)."}
         candidates={contentStudioImportCandidates}
         importing={importing}
         onImport={onImport}
@@ -193,7 +199,9 @@ export function TopicPathContentEditor({
             Saving order…
           </p>
         ) : null}
-        {!ordered.length ? (
+        {!ordered.length && loadError ? (
+          <LoadError message={loadError} onRetry={onRetry} />
+        ) : !ordered.length ? (
           <p className="py-6 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
             No content in this topic yet. Import from Viswam OTT or Content Studio above.
           </p>

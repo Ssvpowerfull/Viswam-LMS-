@@ -1,3 +1,4 @@
+import { loadFailed } from '@/src/lib/http-error';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { sortLearningPathContentRows } from '@/src/lib/catalog-order';
 import { apiFetch, unwrapApiRows } from './api';
@@ -208,7 +209,7 @@ export async function fetchStudentSubjectContent(
   const res = await apiFetch<{ data?: StudentSubjectContentRow[] }>(
     `/api/student/vishwam-edu-content?subject=${q}&channel=learning_path`,
   );
-  if (!res.ok) return [];
+  if (!res.ok) throw loadFailed(res, 'subject materials');
   return Array.isArray(res.data?.data) ? res.data.data : [];
 }
 
@@ -313,6 +314,8 @@ export async function fetchStudentLearningPathsChannelFallback(): Promise<Studen
     apiFetch('/api/student/vishwam-edu-content?channel=learning_path'),
     apiFetch('/api/student/vishwam-edu-content?channel=ott'),
   ]);
+  // Both sources failed: that is an outage, not "no products licensed" — and must not be cached (HUI-100).
+  if (!lpRes.ok && !ottRes.ok) throw loadFailed(lpRes, 'your programs');
   const lp = lpRes.ok
     ? unwrapApiRows<StudentLearningPathRow>(lpRes.data).map(mapStudentLearningRow)
     : [];

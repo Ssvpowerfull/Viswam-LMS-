@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -408,12 +410,25 @@ export function SuperAdminOmrManager() {
     return () => sub.remove();
   }, [detailSheet, editDraft, mode, reportStream]);
 
+  const [loadError, setLoadError] = useState('');
+  const [productsError, setProductsError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const [list, prods, storage] = await Promise.all([
         saListOmrAssessments(),
-        fetchProducts().catch(() => [] as Product[]),
+        // the OMR list still loads; the product picker says products failed instead of "No products available" (HUI-096)
+        fetchProducts({ strict: true }).then(
+          (rows) => {
+            setProductsError('');
+            return rows;
+          },
+          (err: unknown) => {
+            setProductsError(loadErrorMessage(err, 'products'));
+            return [] as Product[];
+          },
+        ),
         saGetOmrStorageStats().catch(() => null),
       ]);
       setRows(list);
@@ -421,7 +436,7 @@ export function SuperAdminOmrManager() {
       setOmrStorage(storage);
       if (!productCode && withCbaProgramme(prods)[0]?.code) setProductCode(withCbaProgramme(prods)[0].code);
     } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'Failed to load');
+      setLoadError(loadErrorMessage(e, 'OMR assessments'));
     } finally {
       setLoading(false);
     }
@@ -561,15 +576,8 @@ export function SuperAdminOmrManager() {
     const tag = assignmentTag.trim();
     const streamCode = isAcademicStreamCode(tag) ? normalizeAcademicStream(tag) : '';
     const cbaSubject = cbaProgramme ? (isAcademicStreamCode(tag) || !tag ? 'English' : tag) : '';
-    const qs = questions.length
-      ? questions
-      : Array.from({ length: Number(totalQuestions) || 1 }, (_, i) => ({
-          number: i + 1,
-          subject: (cbaProgramme ? cbaSubject : tag) || undefined,
-          correctAnswers: ['A'],
-          marks: 1,
-          negativeMarks: 0,
-        }));
+    // No invented key: without one the paper saves as a draft and the server refuses to publish it.
+    const qs = questions;
     return {
       name: name.trim(),
       examName: (cbaProgramme ? normalizeCbaExamName(examName) : examName.trim()) || undefined,
@@ -1084,7 +1092,12 @@ export function SuperAdminOmrManager() {
           <SaButton label="Test reports" variant="outline" onPress={() => void openReports()} />
           <OmrRosterManagement />
           <View style={{ height: 12 }} />
-          {rows.length === 0 ? (
+          {productsError && !loadError ? (
+            <LoadErrorView message={productsError} onRetry={() => void load()} />
+          ) : null}
+          {loadError ? (
+            <LoadErrorView message={loadError} onRetry={() => void load()} />
+          ) : rows.length === 0 ? (
             <Text style={styles.meta}>No OMR assessments yet. Create the first one for a program.</Text>
           ) : (
             rows.map((row) => (
@@ -1496,7 +1509,7 @@ export function SuperAdminOmrManager() {
                         ? `[${normalizeProductGroup(p.productGroup)}] ${p.name || p.code}`
                         : p.name || p.code,
                     }))
-                : [{ value: '', label: 'No products available' }]
+                : [{ value: '', label: productsError ? 'Products could not be loaded' : 'No products available' }]
             }
             onChange={(code) => {
               if (!code) return;
@@ -1744,7 +1757,7 @@ export function SuperAdminOmrManager() {
 
       <Modal visible={!!editDraft} transparent animationType="slide" onRequestClose={() => setEditDraft(null)}>
         <View style={styles.modalBackdrop}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setEditDraft(null)} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditDraft(null)} />
           <View style={styles.modalSheet}>
             <Text style={styles.modalTitle}>Edit Q{editDraft?.number}</Text>
             <SaField

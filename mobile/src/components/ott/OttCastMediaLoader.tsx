@@ -1,11 +1,23 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import { MediaStreamType, useRemoteMediaClient } from 'react-native-google-cast';
+import {
+  MediaPlayerIdleReason,
+  MediaPlayerState,
+  MediaStreamType,
+  useCastDevice,
+  useMediaStatus,
+  useRemoteMediaClient,
+  useStreamPosition,
+} from 'react-native-google-cast';
+import { CAST_HANDOFF_REWIND_S, type CastTvListener } from '@/src/lib/ott-cast-handoff';
 import {
   isCastableStreamUrl,
   isHlsCastUrl,
   resolveCastContentType,
 } from '@/src/lib/ott-cast-media';
+import { signedLinkExpiresSoon } from '@/src/lib/ott-link-expiry';
+
+export type CastUrls = { url: string; fallbackUrl: string | null };
 
 type Props = {
   mediaUrl: string | null | undefined;
@@ -14,6 +26,19 @@ type Props = {
   title?: string;
   posterUrl?: string;
   offlineDownload?: boolean;
+  /** S-02: fresh signed links for the view already in progress (null when the server refuses). */
+  refreshUrls?: () => Promise<CastUrls | null>;
+  /** NEW-CAST-01: the phone player's position; the TV starts there. */
+  getStartTime?: () => number;
+};
+
+/** C-03: a short code the user can quote to support; never a raw error. */
+type CastErrorCode = 'LOAD_FAILED' | 'TV_ERROR' | 'LINK_EXPIRED';
+
+const CAST_ERROR_TEXT: Record<CastErrorCode, string> = {
+  LOAD_FAILED: "The TV couldn't start this video. Check that the TV and phone are on the same Wi‑Fi.",
+  TV_ERROR: 'The TV reported a playback error.',
+  LINK_EXPIRED: "The video link expired and couldn't be renewed. Start the video again on your phone.",
 };
 
 async function loadOntoCast(
@@ -22,9 +47,11 @@ async function loadOntoCast(
   title: string | undefined,
   posterUrl: string | undefined,
   streamType: (typeof MediaStreamType)[keyof typeof MediaStreamType],
+  startTime: number,
 ) {
   await client.loadMedia({
     autoplay: true,
+    startTime,
     mediaInfo: {
       contentUrl: url,
       contentType: resolveCastContentType(url),
@@ -43,14 +70,16 @@ async function loadCastCandidate(
   url: string,
   title: string | undefined,
   posterUrl: string | undefined,
+  startTime: number,
 ): Promise<void> {
   const primary = MediaStreamType.BUFFERED;
   const alternate = isHlsCastUrl(url) ? MediaStreamType.LIVE : MediaStreamType.BUFFERED;
   try {
-    await loadOntoCast(client, url, title, posterUrl, primary);
+    await loadOntoCast(client, url, title, posterUrl, primary, startTime);
   } catch (err) {
     if (alternate === primary) throw err;
-    await loadOntoCast(client, url, title, posterUrl, alternate);
+    // A LIVE stream has no position to start from.
+    await loadOntoCast(client, url, title, posterUrl, alternate, 0);
   }
 }
 
@@ -61,9 +90,44 @@ export function OttCastMediaLoader({
   title,
   posterUrl,
   offlineDownload = false,
+  refreshUrls,
+  getStartTime,
 }: Props) {
   const client = useRemoteMediaClient();
+  const getStartTimeRef = useRef(getStartTime);
+  getStartTimeRef.current = getStartTime;
   const loadedKeyRef = useRef<string | null>(null);
+  const errorShownRef = useRef(false);
+  /** One TV-error alert per load: the TV repeats idleReason=ERROR on every later status update. */
+  const tvErrorReportedRef = useRef(false);
+  const [attempt, setAttempt] = useState(0);
+
+  const showCastError = useCallback((code: CastErrorCode) => {
+    if (errorShownRef.current) return;
+    errorShownRef.current = true;
+    Alert.alert("Couldn't play on the TV", `${CAST_ERROR_TEXT[code]}\n\nCode: ${code}`, [
+      { text: 'Close', style: 'cancel', onPress: () => { errorShownRef.current = false; } },
+      {
+        text: 'Retry',
+        onPress: () => {
+          errorShownRef.current = false;
+          loadedKeyRef.current = null;
+          setAttempt((n) => n + 1);
+        },
+      },
+    ]);
+  }, []);
+
+  // C-03: the TV can accept the load and fail later (bad stream, expired link) — surface that too.
+  useEffect(() => {
+    if (!client) return;
+    const sub = client.onMediaStatusUpdated((status) => {
+      if (status?.idleReason !== MediaPlayerIdleReason.ERROR || tvErrorReportedRef.current) return;
+      tvErrorReportedRef.current = true;
+      showCastError('TV_ERROR');
+    });
+    return () => sub.remove();
+  }, [client, showCastError]);
 
   useEffect(() => {
     if (!client) {
@@ -82,26 +146,88 @@ export function OttCastMediaLoader({
         : null;
     const loadKey = `${url}|${nextFallback || ''}`;
     if (loadedKeyRef.current === loadKey) return;
-
     loadedKeyRef.current = loadKey;
-    const candidates = nextFallback ? [url, nextFallback] : [url];
+    tvErrorReportedRef.current = false;
 
     void (async () => {
-      let lastError: unknown;
+      let urls: CastUrls = { url, fallbackUrl: nextFallback };
+      // S-02: signed links last 4 hours; a retry/reconnect after that must not reuse the dead link.
+      if (refreshUrls && signedLinkExpiresSoon(url)) {
+        const fresh = await refreshUrls().catch(() => null);
+        if (!fresh) {
+          loadedKeyRef.current = null;
+          showCastError('LINK_EXPIRED');
+          return;
+        }
+        urls = fresh;
+      }
+      const candidates = urls.fallbackUrl ? [urls.url, urls.fallbackUrl] : [urls.url];
+      const startTime = Math.max(0, (getStartTimeRef.current?.() || 0) - CAST_HANDOFF_REWIND_S);
       for (const candidate of candidates) {
         try {
-          await loadCastCandidate(client, candidate, title, posterUrl);
+          await loadCastCandidate(client, candidate, title, posterUrl, startTime);
           return;
-        } catch (err) {
-          lastError = err;
+        } catch {
+          // try the next candidate; the message below covers all of them failing
         }
       }
       loadedKeyRef.current = null;
-      if (lastError && nextFallback) {
-        Alert.alert('Cast', 'Could not cast this video. Check the TV connection and try again.');
-      }
+      showCastError('LOAD_FAILED');
     })();
-  }, [client, mediaUrl, fallbackUrl, title, posterUrl, offlineDownload]);
+  }, [client, mediaUrl, fallbackUrl, title, posterUrl, offlineDownload, refreshUrls, attempt, showCastError]);
+
+  return null;
+}
+
+/**
+ * NEW-CAST-01: reports what the TV is doing to the phone player (position, length, playing) with remote
+ * controls, and the TV's last position when the session ends. Render only where the Cast module exists.
+ */
+export function OttCastTvBridge({
+  onTvState,
+  getStartTime,
+}: {
+  onTvState: CastTvListener;
+  getStartTime?: () => number;
+}) {
+  const client = useRemoteMediaClient();
+  const status = useMediaStatus();
+  const streamPosition = useStreamPosition(1);
+  const device = useCastDevice();
+  const lastPositionRef = useRef<number | null>(null);
+  const activeRef = useRef(false);
+  const onTvStateRef = useRef(onTvState);
+  onTvStateRef.current = onTvState;
+  const getStartTimeRef = useRef(getStartTime);
+  getStartTimeRef.current = getStartTime;
+
+  useEffect(() => {
+    if (!client) {
+      if (activeRef.current) {
+        activeRef.current = false;
+        onTvStateRef.current(null, lastPositionRef.current);
+      }
+      lastPositionRef.current = null;
+      return;
+    }
+    activeRef.current = true;
+    // Until the TV reports, it is loading at the phone's spot.
+    const position =
+      streamPosition ??
+      status?.streamPosition ??
+      lastPositionRef.current ??
+      Math.max(0, (getStartTimeRef.current?.() || 0) - CAST_HANDOFF_REWIND_S);
+    lastPositionRef.current = position;
+    onTvStateRef.current({
+      name: device?.friendlyName || 'TV',
+      position,
+      duration: status?.mediaInfo?.streamDuration || 0,
+      playing: status?.playerState === MediaPlayerState.PLAYING,
+      play: () => void client.play().catch(() => undefined),
+      pause: () => void client.pause().catch(() => undefined),
+      seek: (seconds) => void client.seek({ position: Math.max(0, seconds) }).catch(() => undefined),
+    });
+  }, [client, status, streamPosition, device]);
 
   return null;
 }

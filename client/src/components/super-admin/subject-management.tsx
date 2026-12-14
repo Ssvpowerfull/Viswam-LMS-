@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { LoadError } from '@/components/LoadError';
+import { useState, useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -51,8 +52,14 @@ export default function SubjectManagement() {
     setFilterByClass('all');
   }, [selectedBoard]);
 
+  // Board switches can overlap; only the latest board's response may land (HUI-058).
+  const subjectsRequest = useRef(0);
+  const [loadError, setLoadError] = useState('');
   const fetchSubjects = async () => {
+    const request = ++subjectsRequest.current;
     setIsLoading(true);
+    setLoadError('');
+    setSubjects([]);
     try {
       const token = localStorage.getItem('authToken');
       const response = await fetch(`${API_BASE_URL}/api/super-admin/boards/${selectedBoard}/subjects`, {
@@ -62,21 +69,16 @@ export default function SubjectManagement() {
         }
       });
 
-      if (response.ok) {
-        const data = await response.json();
-        if (data.success) {
-          setSubjects(data.data || []);
-        }
-      }
+      const data = response.ok ? await response.json() : null;
+      if (request !== subjectsRequest.current) return;
+      if (data?.success) setSubjects(data.data || []);
+      else setLoadError(`Could not load subjects for this board.`);
     } catch (error) {
+      if (request !== subjectsRequest.current) return;
       console.error('Failed to fetch subjects:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to fetch subjects',
-        variant: 'destructive'
-      });
+      setLoadError('Could not load subjects for this board. Check your connection and try again.');
     } finally {
-      setIsLoading(false);
+      if (request === subjectsRequest.current) setIsLoading(false);
     }
   };
 
@@ -347,6 +349,8 @@ export default function SubjectManagement() {
           <div className="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
           <p className="text-gray-600">Loading subjects...</p>
         </div>
+      ) : loadError ? (
+        <LoadError message={loadError} onRetry={() => void fetchSubjects()} />
       ) : subjects.length === 0 ? (
         <Card>
           <CardContent className="p-12 text-center">

@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -11,11 +13,16 @@ export default function StudentPeriodsScreen() {
   const [periods, setPeriods] = useState<SchoolPeriod[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
+    setLoading(true);
+    setLoadError('');
     fetchStudentPeriods()
       .then(setPeriods)
+      .catch((err) => setLoadError(loadErrorMessage(err, 'your periods')))
       .finally(() => setLoading(false));
-  }, []);
+  }, [reloadKey]);
 
   const sorted = useMemo(
     () => [...periods].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
@@ -33,7 +40,9 @@ export default function StudentPeriodsScreen() {
       />
       <Text style={styles.caption}>TIMETABLE - TAP A PERIOD TO OPEN</Text>
 
-      {sorted.length === 0 ? (
+      {loadError ? (
+        <LoadErrorView message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
+      ) : sorted.length === 0 ? (
         <Text style={styles.empty}>No periods assigned yet.</Text>
       ) : (
         sorted.map((period) => (

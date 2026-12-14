@@ -1,3 +1,5 @@
+import { loadErrorMessage } from "@/lib/http-error";
+import { LoadError } from "@/components/LoadError";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -145,6 +147,7 @@ export default function ExamManagement() {
   const [questions, setQuestions] = useState<ExamQuestion[]>([]);
   const [questionsLoading, setQuestionsLoading] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
+  const [productsError, setProductsError] = useState("");
   const [schools, setSchools] = useState<SchoolAdminOption[]>([]);
   const [schoolSearch, setSchoolSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
@@ -257,14 +260,24 @@ export default function ExamManagement() {
     [toast],
   );
 
+  const loadProducts = () =>
+    fetchProducts({ strict: true })
+      .then((list) => {
+        setProductsError("");
+        return list;
+      })
+      .catch((err: unknown) => {
+        setProductsError(loadErrorMessage(err, "products")); // shown, not read as "no products" (F-7)
+        return [] as Product[];
+      })
+      .then((list) => setProducts(list.filter((p) => p.isActive !== false)));
+
   useEffect(() => {
     void loadExams();
     void fetchSchoolAdmins()
       .then(setSchools)
       .catch(() => {});
-    void fetchProducts()
-      .then((list) => setProducts(list.filter((p) => p.isActive !== false)))
-      .catch(() => {});
+    void loadProducts();
   }, [loadExams]);
 
   useEffect(() => {
@@ -555,6 +568,7 @@ export default function ExamManagement() {
 
   return (
     <SuperAdminInnerPage>
+      {productsError ? <LoadError className="mb-4" message={productsError} onRetry={() => void loadProducts()} /> : null}
       <ExamPerformanceReports />
       <div className={cn('mb-4 flex flex-col gap-3 sm:flex-row sm:items-center', desktopApp ? 'sm:justify-end' : 'sm:justify-between')}>
         {!desktopApp ? (
@@ -578,7 +592,7 @@ export default function ExamManagement() {
         <Card className="rounded-2xl border-slate-200/80 shadow-sm">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <ClipboardCheck className="h-5 w-5 text-[var(--brand-emerald)]" />
+              <ClipboardCheck className="h-5 w-5 text-[var(--brand-emerald-strong)]" />
               All exams ({exams.length})
             </CardTitle>
           </CardHeader>

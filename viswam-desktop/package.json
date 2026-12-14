@@ -12,6 +12,7 @@
     "dev": "electron . --dev",
     "dev:local": "node scripts/start-local.mjs",
     "generate-icon": "node scripts/generate-icon.mjs",
+    "test": "node --test tests/",
     "test:ott-player": "electron scripts/test-ott-player-controls.cjs",
     "test:media-visibility": "electron scripts/test-media-preview-visibility.cjs",
     "build:client": "node scripts/build-web-bundle.mjs",
@@ -115,6 +116,7 @@
   },
   "dependencies": {
     "dotenv": "^16.4.7",
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "multicast-dns": "7.2.5"
   }
 }

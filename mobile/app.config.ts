@@ -1,9 +1,14 @@
 import type { ConfigContext } from 'expo/config';
 
-/** HTTP LMS API host - keep in sync with `src/lib/api.ts` → PRODUCTION_URLS */
+/**
+ * HUI-021: plain-HTTP exceptions are for local development only (Expo Go / `development` EAS profile).
+ * Every other EAS profile (production, apk, android-tv, preview, instrumentation) ships HTTPS-only.
+ */
+const ALLOW_DEV_CLEARTEXT =
+  !process.env.EAS_BUILD_PROFILE || process.env.EAS_BUILD_PROFILE === 'development';
+
+/** Local/LAN API hosts allowed over HTTP in development builds only. */
 const INSECURE_HTTP_HOSTS = [
-  '68.183.90.4',
-  '206.189.179.75',
   '192.168.200.220',
   '10.142.27.195',
   'localhost',
@@ -12,7 +17,7 @@ const INSECURE_HTTP_HOSTS = [
 ] as const;
 
 const PRODUCTION_URLS = {
-  API: 'http://68.183.90.4:5000',
+  API: 'https://api.your-domain.com', // keep in sync with src/lib/api.ts; real domain pending (B1)
   WEB_APP: 'https://viswam-lms-frontend.vercel.app',
 } as const;
 
@@ -58,10 +63,9 @@ export default ({ config }: ConfigContext) => ({
         'UIInterfaceOrientationLandscapeLeft',
         'UIInterfaceOrientationLandscapeRight',
       ],
-      NSAppTransportSecurity: {
-        NSAllowsLocalNetworking: true,
-        NSExceptionDomains: atsExceptionDomains(),
-      },
+      NSAppTransportSecurity: ALLOW_DEV_CLEARTEXT
+        ? { NSAllowsLocalNetworking: true, NSExceptionDomains: atsExceptionDomains() }
+        : {},
       UIBackgroundModes: ['fetch', 'processing', 'remote-notification'],
     },
   },
@@ -170,7 +174,7 @@ export default ({ config }: ConfigContext) => ({
       'expo-build-properties',
       {
         android: {
-          usesCleartextTraffic: true,
+          usesCleartextTraffic: ALLOW_DEV_CLEARTEXT,
           useLegacyPackaging: true,
         },
       },

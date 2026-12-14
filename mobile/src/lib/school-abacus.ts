@@ -36,7 +36,7 @@ export const LMS_ABACUS_ASSIGNED_PRODUCT = {
 export function withLmsAbacusProductAssignments<T extends { productCode?: string; productName?: string }>(
   rows: T[],
   includeAbacus?: boolean,
-): T[] {
+): Array<T | (Partial<T> & typeof LMS_ABACUS_ASSIGNED_PRODUCT)> {
   if (!includeAbacus) {
     return filterOutAbacusProducts(rows);
   }
@@ -45,7 +45,9 @@ export function withLmsAbacusProductAssignments<T extends { productCode?: string
   if (abacusFromList) {
     return [abacusFromList, ...rest];
   }
-  return [LMS_ABACUS_ASSIGNED_PRODUCT as T, ...rest];
+  // TS can't prove a literal is Partial<T> for a generic T; it has none of T's other fields, which Partial allows.
+  const synthetic = LMS_ABACUS_ASSIGNED_PRODUCT as Partial<T> & typeof LMS_ABACUS_ASSIGNED_PRODUCT;
+  return [synthetic, ...rest];
 }
 
 export function filterOutAbacusProducts<T extends { productCode?: string; productName?: string }>(
@@ -144,10 +146,13 @@ export function defaultNonAbacusProduct(products: Product[]): Product | undefine
   );
 }
 
+/** Seats per Abacus class slot when the super admin leaves "Default max students" empty (shown in that field's label). */
+export const ABACUS_DEFAULT_MAX_STRENGTH = 40;
+
 /** Minimal license row when Abacus is toggled on separately from book products. */
 export function buildAbacusProductAssignment(
   products: Product[],
-  maxStrength = 40,
+  maxStrength = ABACUS_DEFAULT_MAX_STRENGTH,
 ): {
   productCode: string;
   classesFrom: string;

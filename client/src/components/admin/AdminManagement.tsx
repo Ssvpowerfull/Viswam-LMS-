@@ -23,6 +23,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { UsersIcon, UserPlusIcon, EditIcon, TrashIcon, Building2, GraduationCapIcon, BookOpenIcon, SearchIcon, Loader2, XIcon, EyeIcon, Eye, EyeOff, Upload, Download, FileSpreadsheet, RotateCcw, Calculator } from "lucide-react";
 import { resetSuperAdminSchoolOttQuota } from "@/lib/ott/quota-api";
 import { useToast } from "@/hooks/use-toast";
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage, loadFailed } from "@/lib/http-error";
 import { API_BASE_URL } from "@/lib/api-config";
 import { downloadSchoolCsvTemplate, uploadSchoolsCsv } from "@/lib/school-csv";
 import { SchoolLocationFields } from "@/components/admin/SchoolLocationFields";
@@ -390,6 +392,9 @@ export default function AdminManagement({
   const [, setLocation] = useLocation();
   const [admins, setAdmins] = useState<Admin[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [productsError, setProductsError] = useState("");
   const [isAddingAdmin, setIsAddingAdmin] = useState(false);
   const addAdminSubmitLock = useRef(false);
   const embedEditOpenedRef = useRef(false);
@@ -788,6 +793,8 @@ export default function AdminManagement({
   // Fetch admins from API
   useEffect(() => {
     const fetchAdmins = async () => {
+      setIsLoading(true);
+      setLoadError("");
       try {
         const token = localStorage.getItem('authToken');
         const response = await fetch(`${API_BASE_URL}/api/super-admin/admins`, {
@@ -807,25 +814,33 @@ export default function AdminManagement({
           } else if (data.data && Array.isArray(data.data)) {
             setAdmins(data.data.map(mapAdminState));
           } else {
-            console.log('No valid admin data found');
-            setAdmins([]);
+            throw new Error('Could not load schools: unexpected server response.');
           }
         } else {
-          console.error('API failed with status:', response.status);
-          setAdmins([]);
+          throw loadFailed(response, 'schools');
         }
       } catch (error) {
         console.error('Error fetching admins:', error);
         setAdmins([]);
+        // shown instead of "No Schools Found" and 0 / 0 / 0, so an outage never looks like an empty platform (F-6)
+        setLoadError(error instanceof Error && error.message.startsWith('Could not load') ? error.message : loadErrorMessage(error, 'schools'));
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchAdmins();
-    fetchProducts({ includeInactive: true }).then(setCatalogProducts);
+    fetchProducts({ strict: true, includeInactive: true })
+    .then((list) => {
+      setProductsError("");
+      return list;
+    })
+    .catch((err: unknown) => {
+      setProductsError(loadErrorMessage(err, "products")); // shown, not read as "no products" (F-7)
+      return [] as Product[];
+    }).then(setCatalogProducts);
     fetchAbacusCatalog().then(setAbacusCatalog).catch(() => setAbacusCatalog([]));
-  }, []);
+  }, [reloadKey]);
 
   const addFormHasAbacus = useMemo(
     () =>
@@ -3580,8 +3595,11 @@ export default function AdminManagement({
             </div>
         </DialogShell>
 
-      {!editOnly ? (
+      {!editOnly && loadError ? (
+        <LoadError message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
+      ) : !editOnly ? (
       <>
+      {productsError ? <LoadError message={productsError} onRetry={() => setReloadKey((k) => k + 1)} /> : null}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <SuperAdminStatCard label="Total schools" value={admins?.length || 0} icon={Building2} accent="gold" />
         <SuperAdminStatCard
@@ -3721,7 +3739,7 @@ export default function AdminManagement({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Students - Orange gradient */}
                   <div className="sa-school-stat text-center p-3">
-                    <UsersIcon className="mx-auto mb-2 h-5 w-5 text-[var(--brand-emerald)]" />
+                    <UsersIcon className="mx-auto mb-2 h-5 w-5 text-[var(--brand-emerald-strong)]" />
                     <p className="text-xl font-bold text-slate-900">{admin?.stats?.students || 0}</p>
                     <p className="text-xs text-slate-500">Students</p>
                   </div>

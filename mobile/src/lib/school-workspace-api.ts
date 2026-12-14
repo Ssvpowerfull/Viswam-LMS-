@@ -13,7 +13,8 @@ export type SchoolWorkspaceProfile = {
 
 export type SchoolWorkspaceDetail = {
   profile: SchoolWorkspaceProfile | null;
-  stats: { students: number; teachers: number };
+  /** null when the detail request failed: show "—", never a fake 0 (HUI-010). */
+  stats: { students: number; teachers: number } | null;
   productAssignments?: SchoolProductAssignment[];
 };
 
@@ -91,7 +92,7 @@ export async function fetchSchoolWorkspaceDetail(
     stats?: { students?: number; teachers?: number };
     productAssignments?: SchoolProductAssignment[];
   }>(`/api/super-admin/admins/${encodeURIComponent(schoolAdminId)}/school-detail`);
-  if (!res.ok) return { profile: null, stats: { students: 0, teachers: 0 } };
+  if (!res.ok) return { profile: null, stats: null };
   const d = res.data;
   return {
     profile: d?.profile ?? null,

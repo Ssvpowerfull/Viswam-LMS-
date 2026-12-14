@@ -8,7 +8,8 @@ import { localPathFromFileUrl } from '../utils/contentFileSize.js';
 import { contentRangeHeader, parseByteRange, streamLocalFileWithRange } from '../utils/httpRange.js';
 import { resolveOttVideoPublicUrl } from './ottVideoStorage.js';
 import { mapUrlToBunnyCdnDownload } from './bunnyOttService.js';
-import { teacherCanAccessOttContent } from './ottDownloadService.js';
+import { assertOttServeAllowed, getOttRestrictionsForTeacher, teacherCanAccessOttContent } from './ottDownloadService.js';
+import { trackOttTransfer } from './ottTransferLedger.js';
 import {
   getOttRestrictionsForAdmin,
   assertAdminCanUseOtt,
@@ -273,6 +274,7 @@ async function assertTeacherServeAccess(teacherId, contentId) {
   if (!allowed) {
     throw Object.assign(new Error('You do not have access to this video'), { status: 403 });
   }
+  await assertOttServeAllowed(teacherId, contentId, await getOttRestrictionsForTeacher(teacherId));
 }
 
 async function assertAdminServeAccess(adminId, contentId, mapped) {
@@ -298,6 +300,7 @@ async function assertAdminServeAccess(adminId, contentId, mapped) {
   if (contentProduct && !productCodes.has(contentProduct)) {
     throw Object.assign(new Error('Video not available for your school products'), { status: 403 });
   }
+  await assertOttServeAllowed(adminId, contentId, restrictions);
 }
 
 async function assertStudentServeAccess(userId, content, mapped) {
@@ -329,6 +332,7 @@ async function assertStudentServeAccess(userId, content, mapped) {
   if (!studentCanAccessOttContent(content, ottCtx, restrictions)) {
     throw Object.assign(new Error('You do not have access to this video'), { status: 403 });
   }
+  await assertOttServeAllowed(userId, content._id, restrictions);
 }
 
 async function streamMappedContent(content, mapped, res) {
@@ -392,6 +396,7 @@ export async function serveTeacherOttDownload(teacherId, contentId, res) {
   const mapped = mapContentMediaUrls(content);
   const filename = safeFilename(mapped?.title || content?.title);
   res.setHeader('Content-Disposition', `attachment; filename="${filename}.mp4"`);
+  trackOttTransfer(res, { userId: teacherId, contentId });
   await streamMappedContent(content, mapped, res);
 }
 
@@ -402,6 +407,7 @@ export async function serveAdminOttDownload(adminId, contentId, res) {
   await assertAdminServeAccess(adminId, contentId, mapped);
   const filename = safeFilename(mapped.title);
   res.setHeader('Content-Disposition', `attachment; filename="${filename}.mp4"`);
+  trackOttTransfer(res, { userId: adminId, contentId });
   await streamMappedContent(content, mapped, res);
 }
 
@@ -416,5 +422,6 @@ export async function serveStudentOttDownload(userId, contentId, res) {
   await assertStudentServeAccess(userId, content, mapped);
   const filename = safeFilename(mapped.title);
   res.setHeader('Content-Disposition', `attachment; filename="${filename}.mp4"`);
+  trackOttTransfer(res, { userId: userId, contentId });
   await streamMappedContent(content, mapped, res);
 }

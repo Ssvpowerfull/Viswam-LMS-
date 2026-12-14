@@ -1,0 +1,47 @@
+# SkillHour / Viswam LMS: release progress
+
+Updated as each step finishes. Branch: `release/viswam-final`, built on `origin/main`.
+
+## Tasks (14 Dec 2026)
+
+| # | Task | Status |
+|---|------|--------|
+| 1 | Final review of every flow against the QA audit PDF (OMR, casting, Spaces, Bunny) | Done; failures fixed below |
+| 2 | Build the SkillHour APK and the Windows EXE, check that both reach the backend | Waiting for the Railway URL |
+| 3 | Copy the APK and the EXE to `C:\Users\LENOVO\Downloads\New folder (2)` | Pending |
+| 4 | Deploy the backend to Railway; push (PDFs we created left out); open the PR | Railway login needed from the user |
+
+## 1. Final review results (local backend + QA database)
+
+| Check | Result |
+|---|---|
+| Backend unit tests | 42/42 pass |
+| OMR engine tests | 78 pass, 2 skipped (private student photos not in the repo) |
+| Desktop tests (includes the cast sender) | 19/19 pass |
+| Client unit tests (includes desktop cast) | 13/13 pass |
+| Mobile type check | Clean |
+| OMR end to end (12 steps: publish, scan, review, retry, submit, grade, duplicates) | 12/12 pass |
+| Live read sweep, all roles | 90 OK, 0 server errors, 32 handled 4xx |
+| DigitalOcean Spaces | Upload OK; signed link 200; plain link 403 (private, correct); delete OK |
+| Bunny Stream | API 200, 18 videos; HLS, MP4, thumbnail and embed URLs all load; a cast URL is produced |
+| Merge with `origin/main` | Clean apart from 1 conflict, resolved by keeping both sides. Code matches the reviewed tree except the user's 14 Dec OMR PR files |
+
+### What failed, and what was done
+
+| # | Item | Kind | Action |
+|---|---|---|---|
+| F1 | 2 OMR tests failed: they need real student photos that are not in the repo | Test setup | Fixed: the tests skip when the private photos are absent |
+| F2 | NEW-OMR-03 (P1): under glare, filled rows read as blank with no flag | Product bug | Fixed: washed-out rows go to teacher review. Glare test: 4/4 flagged; 33 real photos: 0 false flags; new regression test |
+| F3 | NEW-OMR-04 (P2): an already-straightened sheet read only 5/80 | Product bug | Fixed: template-sized images snap to the printed circles. Now 78/80 with exactly the edited rows reported |
+| F4 | `BUNNY_CDN_HOSTNAME` empty: content downloads skip the Bunny CDN | Config | Needs the downloads pull-zone hostname from the Bunny dashboard (user) |
+| F5 | 3 "route missing" results in the sweep | False alarm | The apps only send DELETE there; the sweep probes with GET |
+| F6 | The download page serves the old 10 Dec installer | Release step | Fixed by the new EXE build (step 2) |
+| F7 | Casting not proven on a real phone and TV | Device test | Needs a phone and a Chromecast/TV on the same Wi-Fi |
+| F8 | `origin/main` already contains real student OMR photos (`tmp/omr-real-photos`, `tmp/whatsapp-omr-real`) | Privacy | Reported to the user; only removing them from history (force-push) clears them |
+| F9 | Web client type check: ~193 old errors | Old debt | Not touched; none in the changed files |
+
+## Log
+
+- Tools checked: GitHub CLI logged in with write access. Android toolchain ready in `~/android-build` (JDK 17, SDK 36). Railway CLI installed, not logged in.
+- The local history (from a zip) shares no commits with `origin/main`, so the PR branch is `origin/main` plus our changes applied on top.
+- Fixes F1–F3 made and tested on the PR branch.

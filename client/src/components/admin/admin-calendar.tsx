@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { useToast } from '@/hooks/use-toast';
+import { LoadError } from '@/components/LoadError';
+import { loadErrorMessage, loadFailed } from '@/lib/http-error';
 import { API_BASE_URL } from '@/lib/api-config';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -27,10 +28,10 @@ interface Event {
 }
 
 export default function AdminCalendar() {
-  const { toast } = useToast();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [events, setEvents] = useState<Event[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
 
@@ -43,6 +44,8 @@ export default function AdminCalendar() {
   const fetchEvents = async () => {
     try {
       setIsLoading(true);
+      setLoadError('');
+      setEvents([]); // never show the previous month's events while this one loads or after it fails (F-2)
       const token = localStorage.getItem('authToken');
       const response = await fetch(
         `${API_BASE_URL}/api/admin/calendar/events?month=${monthKey}`,
@@ -55,7 +58,7 @@ export default function AdminCalendar() {
       );
 
       if (!response.ok) {
-        throw new Error(`Failed to load calendar (${response.status})`);
+        throw loadFailed(response, 'the calendar');
       }
 
       const payload = await response.json();
@@ -82,11 +85,7 @@ export default function AdminCalendar() {
       setEvents(calendarEvents);
     } catch (error) {
       console.error('Error fetching events:', error);
-      toast({
-        title: 'Could not load calendar',
-        description: 'Please refresh and try again.',
-        variant: 'destructive',
-      });
+      setLoadError(loadErrorMessage(error, 'the calendar'));
     } finally {
       setIsLoading(false);
     }
@@ -263,7 +262,7 @@ export default function AdminCalendar() {
           {/* Mobile agenda */}
           <div className="sm:hidden mb-4">
             <h4 className="text-xs sm:text-sm font-semibold text-sky-900 mb-2">Upcoming This Month</h4>
-            {monthlyEventsByDate.length === 0 ? (
+            {loadError ? null : monthlyEventsByDate.length === 0 ? (
               <p className="text-xs sm:text-sm text-gray-500">No events or exams scheduled this month.</p>
             ) : (
               <div className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
@@ -373,7 +372,9 @@ export default function AdminCalendar() {
             </div>
           </div>
 
-          {!isLoading && (
+          {loadError ? (
+            <LoadError message={loadError} onRetry={fetchEvents} className="mt-5 border-t border-sky-100" />
+          ) : !isLoading && (
             <div className="mt-5 border-t border-sky-100 pt-4">
               <div className="flex items-center justify-between mb-3">
                 <h4 className="text-sm sm:text-base font-semibold text-sky-900">This Month Events</h4>

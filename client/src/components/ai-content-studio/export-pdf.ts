@@ -12,15 +12,18 @@ export async function exportRecordToPdf(element: HTMLElement, recordId: string, 
     pagebreak: { mode: ["avoid-all", "css", "legacy"] as const },
   };
 
-  await html2pdf().set(opt).from(element).save();
+  // HUI-036: render once, then save that same PDF and report its real page count and size.
+  const pdf = await html2pdf().set(opt).from(element).toPdf().get("pdf");
+  pdf.save(opt.filename);
 
   try {
-    const blob = await html2pdf().set(opt).from(element).outputPdf("blob");
+    const blob: Blob = pdf.output("blob");
     await aiStudioApi.patchPdfMeta(recordId, {
       fileSizeBytes: blob.size,
-      pageCount: 1,
+      pageCount: pdf.internal.getNumberOfPages(),
     });
-  } catch {
-    /* metadata optional */
+  } catch (error) {
+    // The download already succeeded; only the stored metadata is missing.
+    console.warn("AI Studio: could not save PDF metadata", error);
   }
 }

@@ -1,4 +1,5 @@
 import { Suspense, lazy, useState, useEffect } from "react";
+import { LoadError } from "@/components/LoadError";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { useSessionGuard } from "@/hooks/use-session-guard";
 import { motion } from "framer-motion";
@@ -73,6 +74,7 @@ import { SuperAdminAnalyticsMobile } from "@/components/desktop/superadmin/Super
 import { stopModuleUsageTracking } from "@/lib/module-usage-lifecycle";
 const SuperAdminSchoolsMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminSchoolsMobile"));
 const SuperAdminOttStudioMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminOttStudioMobile"));
+const SuperAdminQuotaRequests = lazy(() => import("@/components/super-admin/SuperAdminQuotaRequests"));
 const SuperAdminOttAccessMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminOttAccessMobile"));
 const OttSchoolAccessPanel = lazy(() => import("@/components/super-admin/OttSchoolAccessPanel"));
 const SuperAdminContentStudioMobile = lazy(() => import("@/components/desktop/superadmin/SuperAdminContentStudioMobile"));
@@ -100,7 +102,7 @@ const DESKTOP_APP = isDesktopApp();
 
 const lazySectionFallback = (
   <div className="sa-premium-loading">
-    <RefreshCw className="h-8 w-8 animate-spin text-[var(--brand-emerald)]" />
+    <RefreshCw className="h-8 w-8 animate-spin text-[var(--brand-emerald-strong)]" />
     <p className="text-sm font-medium text-slate-600">Loading premium workspace…</p>
   </div>
 );
@@ -112,14 +114,15 @@ export default function SuperAdminDashboard() {
   const superAdminDrawerNav = useSuperAdminDrawerNav();
   const [currentView, setCurrentView] = useState<SuperAdminView>("dashboard");
   const [user] = useState(() => {
+    // HUI-012: RoleRouteGate has just saved the /api/auth/me user; use it as-is, no forced role or fallback identity.
     const stored = getUser() as SuperAdminAccessUser & {
       fullName?: string;
       email?: string;
     };
     return {
-      fullName: stored?.fullName || "Super Admin",
-      role: "super-admin" as const,
-      email: stored?.email || "super.admin@viswamedutech.com",
+      fullName: stored?.fullName || "",
+      role: stored?.role,
+      email: stored?.email || "",
       id: stored?.id || stored?.userId,
       userId: stored?.userId || stored?.id,
       isSuperAdminOwner: !!stored?.isSuperAdminOwner,
@@ -129,9 +132,6 @@ export default function SuperAdminDashboard() {
     };
   });
   useEffect(() => {
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem("userRole", "super-admin");
-    }
     applyDesktopAppShellClass();
   }, []);
   const [stats, setStats] = useState({
@@ -152,6 +152,9 @@ export default function SuperAdminDashboard() {
     activeStudentsPercentage: 0
   });
   const [isLoadingStats, setIsLoadingStats] = useState(true);
+  // Set when the stats read failed, so tiles show "—" instead of zero totals (HUI-011).
+  const [statsError, setStatsError] = useState("");
+  const [statsReload, setStatsReload] = useState(0);
   const [realtimeAnalytics, setRealtimeAnalytics] = useState<any>(null);
   const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false);
   const [systemSettingsOpen, setSystemSettingsOpen] = useState(false);
@@ -203,6 +206,8 @@ export default function SuperAdminDashboard() {
   // Fetch real dashboard stats
   useEffect(() => {
     const fetchDashboardStats = async () => {
+      setIsLoadingStats(true);
+      setStatsError("");
       try {
         const token = localStorage.getItem('authToken');
         const response = await fetch(`${API_BASE_URL}/api/super-admin/dashboard/stats`, {
@@ -224,6 +229,7 @@ export default function SuperAdminDashboard() {
           setStats(data.data);
         } else {
           console.error('Failed to fetch dashboard stats:', response.status);
+          setStatsError(`Could not load dashboard statistics.`);
           toast({
             title: "Error",
             description: "Failed to fetch dashboard statistics",
@@ -232,6 +238,7 @@ export default function SuperAdminDashboard() {
         }
       } catch (error) {
         console.error('Error fetching dashboard stats:', error);
+        setStatsError("Could not load dashboard statistics. Check your connection and try again.");
         toast({
           title: "Error",
           description: "Failed to fetch dashboard statistics",
@@ -243,7 +250,7 @@ export default function SuperAdminDashboard() {
     };
 
     fetchDashboardStats();
-  }, [toast]);
+  }, [toast, statsReload]);
 
   // Defer heavy analytics request so first paint is faster.
   useEffect(() => {
@@ -299,14 +306,19 @@ export default function SuperAdminDashboard() {
   const [coursesPerBoardData, setCoursesPerBoardData] = useState<Array<{name: string, value: number, color: string}>>([]);
   const [studentsPerAdminData, setStudentsPerAdminData] = useState<Array<{[key: string]: string | number}>>([]);
 
+  const statsErrorBanner = statsError ? (
+    <LoadError className="mb-4" message={statsError} onRetry={() => setStatsReload((n) => n + 1)} />
+  ) : null;
+
   const renderDashboardContent = () => {
     return (
     <div className="sa-premium-scope space-y-6 overflow-x-hidden">
+        {statsErrorBanner}
         <SuperAdminPageHeader
           title={`Welcome back, ${user.fullName.split(" ")[0]}`}
           description="Manage products, schools, content, and enterprise analytics from one command center."
           icon={CrownIcon}
-          badge="Live"
+          badge={statsError ? undefined : "Live"}
           actions={
             <Button
               type="button"
@@ -327,20 +339,20 @@ export default function SuperAdminDashboard() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <SuperAdminStatCard
             label="Total students"
-            value={isLoadingStats ? "…" : (stats.totalStudents || 0).toLocaleString()}
+            value={isLoadingStats ? "…" : statsError ? "—" : (stats.totalStudents || 0).toLocaleString()}
             icon={GraduationCap}
             accent="emerald"
             hint="Across all schools"
           />
           <SuperAdminStatCard
             label="School admins"
-            value={isLoadingStats ? "…" : (stats.totalAdmins || 0).toLocaleString()}
+            value={isLoadingStats ? "…" : statsError ? "—" : (stats.totalAdmins || 0).toLocaleString()}
             icon={School}
             accent="navy"
           />
           <SuperAdminStatCard
             label="Pass rate"
-            value={isLoadingStats ? "…" : `${(stats.passRate || 0).toFixed(0)}%`}
+            value={isLoadingStats ? "…" : statsError ? "—" : `${(stats.passRate || 0).toFixed(0)}%`}
             icon={TrendingUp}
             accent="gold"
           />
@@ -349,7 +361,9 @@ export default function SuperAdminDashboard() {
             value={
               isLoadingStats
                 ? "…"
-                : `${(stats.activeStudents || 0).toLocaleString()} (${stats.activeStudentsPercentage || 0}%)`
+                : statsError
+                  ? "—"
+                  : `${(stats.activeStudents || 0).toLocaleString()} (${stats.activeStudentsPercentage || 0}%)`
             }
             icon={Activity}
             accent="sky"
@@ -357,7 +371,11 @@ export default function SuperAdminDashboard() {
         </div>
 
         <div className="space-y-4">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Quick actions</h2>
+          {(["products", "subjects-and-content", "exams", "omr-assessments", "analytics"] as const).some((m) =>
+            superAdminCanAccessModule(user, m),
+          ) ? (
+            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Quick actions</h2>
+          ) : null}
           {superAdminCanAccessModule(user, "products") ? (
           <SuperAdminActionTile
             title="Product catalog"
@@ -416,14 +434,14 @@ export default function SuperAdminDashboard() {
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="sa-premium-icon-ring h-10 w-10">
-                <Users className="h-4 w-4 text-[var(--brand-emerald)]" />
+                <Users className="h-4 w-4 text-[var(--brand-emerald-strong)]" />
               </div>
               <div>
                 <h3 className="text-lg font-bold text-slate-900">Student analytics</h3>
                 <p className="text-sm text-slate-500">Engagement and assessment depth</p>
               </div>
             </div>
-            <span className="flex items-center gap-1 text-sm font-semibold text-[var(--brand-emerald)]">
+            <span className="flex items-center gap-1 text-sm font-semibold text-[var(--brand-emerald-strong)]">
               View details <ArrowUpRightIcon className="h-4 w-4" />
             </span>
           </div>
@@ -431,19 +449,19 @@ export default function SuperAdminDashboard() {
             <div className="rounded-xl bg-slate-50 px-4 py-3">
               <p className="text-xs text-slate-500">Total students</p>
               <p className="text-lg font-bold text-slate-900">
-                {isLoadingStats ? "…" : (stats.totalStudents || 0).toLocaleString()}
+                {isLoadingStats ? "…" : statsError ? "—" : (stats.totalStudents || 0).toLocaleString()}
               </p>
             </div>
             <div className="rounded-xl bg-slate-50 px-4 py-3">
               <p className="text-xs text-slate-500">Active students</p>
               <p className="text-lg font-bold text-emerald-700">
-                {isLoadingStats ? "…" : (stats.activeStudents || 0).toLocaleString()}
+                {isLoadingStats ? "…" : statsError ? "—" : (stats.activeStudents || 0).toLocaleString()}
               </p>
             </div>
             <div className="rounded-xl bg-slate-50 px-4 py-3">
               <p className="text-xs text-slate-500">Avg exams / student</p>
               <p className="text-lg font-bold text-slate-900">
-                {isLoadingStats ? "…" : (Number(stats.avgExamsPerStudent) || 0).toFixed(1)}
+                {isLoadingStats ? "…" : statsError ? "—" : (Number(stats.avgExamsPerStudent) || 0).toFixed(1)}
               </p>
             </div>
           </div>
@@ -451,7 +469,7 @@ export default function SuperAdminDashboard() {
             <div className="mb-2 flex justify-between text-xs text-slate-600">
               <span>Content engagement</span>
               <span className="font-semibold text-slate-900">
-                {isLoadingStats ? "…" : `${(stats.contentEngagement || 0).toFixed(0)}%`}
+                {isLoadingStats ? "…" : statsError ? "—" : `${(stats.contentEngagement || 0).toFixed(0)}%`}
               </span>
             </div>
             <div className="sa-premium-progress">
@@ -477,7 +495,7 @@ export default function SuperAdminDashboard() {
 
         {isLoadingAnalytics ? (
           <div className="sa-premium-loading">
-            <BarChart3Icon className="h-10 w-10 animate-pulse text-[var(--brand-emerald)]" />
+            <BarChart3Icon className="h-10 w-10 animate-pulse text-[var(--brand-emerald-strong)]" />
             <p className="text-sm text-slate-600">Loading live analytics…</p>
           </div>
         ) : realtimeAnalytics ? (
@@ -586,7 +604,7 @@ export default function SuperAdminDashboard() {
               <Card className="overflow-hidden rounded-2xl border-slate-200/80 bg-gradient-to-br from-slate-50 to-emerald-50/40 shadow-sm">
                 <CardHeader>
                   <CardTitle className="flex items-center text-slate-900">
-                    <TrendingUpIcon className="mr-2 h-5 w-5 text-[var(--brand-emerald)]" />
+                    <TrendingUpIcon className="mr-2 h-5 w-5 text-[var(--brand-emerald-strong)]" />
                     School performance overview
                   </CardTitle>
                 </CardHeader>
@@ -628,7 +646,7 @@ export default function SuperAdminDashboard() {
                 <CardContent className="p-5">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--brand-emerald)]/10">
-                      <BarChart3Icon className="h-5 w-5 text-[var(--brand-emerald)]" />
+                      <BarChart3Icon className="h-5 w-5 text-[var(--brand-emerald-strong)]" />
                     </div>
                     <div>
                       <p className="text-xs sm:text-sm font-medium text-gray-900">
@@ -663,11 +681,12 @@ export default function SuperAdminDashboard() {
 
   const renderStudentAnalyticsContent = () => (
     <div className="sa-premium-scope space-y-6 overflow-x-hidden">
+      {statsErrorBanner}
       <SuperAdminPageHeader
         title="Student analytics"
         description="Engagement, assessments, and learner activity across all schools."
         icon={Users}
-        badge="Live"
+        badge={statsError ? undefined : "Live"}
         actions={
           <Button
             type="button"
@@ -686,25 +705,25 @@ export default function SuperAdminDashboard() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <SuperAdminStatCard
           label="Total students"
-          value={isLoadingStats ? "…" : (stats.totalStudents || 0).toLocaleString()}
+          value={isLoadingStats ? "…" : statsError ? "—" : (stats.totalStudents || 0).toLocaleString()}
           icon={GraduationCap}
           accent="emerald"
         />
         <SuperAdminStatCard
           label="Active students"
-          value={isLoadingStats ? "…" : (stats.activeStudents || 0).toLocaleString()}
+          value={isLoadingStats ? "…" : statsError ? "—" : (stats.activeStudents || 0).toLocaleString()}
           icon={Activity}
           accent="sky"
         />
         <SuperAdminStatCard
           label="Avg exams / student"
-          value={isLoadingStats ? "…" : (Number(stats.avgExamsPerStudent) || 0).toFixed(1)}
+          value={isLoadingStats ? "…" : statsError ? "—" : (Number(stats.avgExamsPerStudent) || 0).toFixed(1)}
           icon={FileTextIcon}
           accent="gold"
         />
         <SuperAdminStatCard
           label="Content engagement"
-          value={isLoadingStats ? "…" : `${(stats.contentEngagement || 0).toFixed(0)}%`}
+          value={isLoadingStats ? "…" : statsError ? "—" : `${(stats.contentEngagement || 0).toFixed(0)}%`}
           icon={TrendingUp}
           accent="navy"
         />
@@ -712,7 +731,7 @@ export default function SuperAdminDashboard() {
 
       {isLoadingAnalytics ? (
         <div className="sa-premium-loading">
-          <BarChart3Icon className="h-10 w-10 animate-pulse text-[var(--brand-emerald)]" />
+          <BarChart3Icon className="h-10 w-10 animate-pulse text-[var(--brand-emerald-strong)]" />
           <p className="text-sm text-slate-600">Loading live analytics…</p>
         </div>
       ) : realtimeAnalytics ? (
@@ -811,7 +830,7 @@ export default function SuperAdminDashboard() {
                 <CardContent className="p-5">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--brand-emerald)]/10">
-                      <BarChart3Icon className="h-5 w-5 text-[var(--brand-emerald)]" />
+                      <BarChart3Icon className="h-5 w-5 text-[var(--brand-emerald-strong)]" />
                     </div>
                     <div>
                       <p className="text-xs sm:text-sm font-medium text-gray-900">
@@ -1002,6 +1021,8 @@ export default function SuperAdminDashboard() {
                 embedded
                 onOpenCatalog={() => handleViewChange("viswam-ott")}
               />
+              <h2 className="mt-8 mb-2 text-base font-semibold text-slate-900">Quota reset requests</h2>
+              <SuperAdminQuotaRequests />
             </SuperAdminPageShell>
           </Suspense>
         );

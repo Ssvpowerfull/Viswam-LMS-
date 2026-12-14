@@ -1,3 +1,5 @@
+import { LoadError } from '@/components/LoadError';
+import { loadErrorMessage } from '@/lib/http-error';
 import { useState, useEffect, useRef } from 'react';
 import { useRoute, useLocation, useSearch } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,6 +35,8 @@ export default function TeacherSubjectContent() {
   const [subject, setSubject] = useState<Subject | null>(null);
   const [loading, setLoading] = useState(true);
   const [contents, setContents] = useState<LearningPathItem[]>([]);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const fetchGenRef = useRef(0);
 
   useEffect(() => {
@@ -46,12 +50,13 @@ export default function TeacherSubjectContent() {
           .filter(Boolean)
       : [];
     void fetchSubjectContent(params.id, mergeIds);
-  }, [params?.id, search]);
+  }, [params?.id, search, reloadKey]);
 
   const fetchSubjectContent = async (subjectId: string, mergeSubjectIds: string[]) => {
     const fetchId = ++fetchGenRef.current;
     try {
       setLoading(true);
+      setLoadError('');
       const token = localStorage.getItem('authToken');
       const headers = {
         Authorization: `Bearer ${token}`,
@@ -60,7 +65,7 @@ export default function TeacherSubjectContent() {
       const subjectIds = Array.from(new Set([subjectId, ...mergeSubjectIds]));
 
       const subjectPromise = fetch(`${API_BASE_URL}/api/subjects/${subjectId}`, { headers });
-      const contentPromises = subjectIds.map((id) => fetchTeacherLearningPaths(id));
+      const contentPromises = subjectIds.map((id) => fetchTeacherLearningPaths(id, { strict: true }));
 
       const [subjectResponse, ...contentRows] = await Promise.all([
         subjectPromise,
@@ -89,6 +94,8 @@ export default function TeacherSubjectContent() {
       if (fetchId === fetchGenRef.current) {
         setSubject({ _id: params?.id || '', name: 'Subject' });
         setContents([]);
+        // a failed read must not show as "No textbooks or videos for this subject yet" (HUI-061)
+        setLoadError(loadErrorMessage(error, 'learning materials'));
       }
     } finally {
       if (fetchId === fetchGenRef.current) {
@@ -132,11 +139,15 @@ export default function TeacherSubjectContent() {
             </p>
           </CardHeader>
           <CardContent>
+            {loadError ? (
+              <LoadError message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
+            ) : (
             <LearningPathMaterials
               items={contents}
               onOpenOttVideo={openViswamOtt}
               emptyMessage="No textbooks or videos for this subject yet. Content appears when your school admin publishes materials for your assigned products."
             />
+            )}
           </CardContent>
         </Card>
       </div>

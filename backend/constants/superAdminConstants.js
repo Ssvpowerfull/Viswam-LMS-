@@ -1,16 +1,19 @@
 // Super Admin Constants
 
-export const SUPER_ADMIN_CREDENTIALS_LIST = [
-  {
-    username: 'Viswamott-2026',
-    email: '',
-    password: 'Viswam',
-    fullName: 'Super Admin',
-  },
-];
+/**
+ * NEW-SEC-03: the bootstrap super-admin. The username is not secret; the password comes only from
+ * SUPER_ADMIN_BOOTSTRAP_PASSWORD (read on use: index.js loads .env after the imports). Without it no
+ * account is created at startup and there is no built-in password. An existing account always signs
+ * in with its own stored password.
+ */
+const BOOTSTRAP_USERNAME = 'Viswamott-2026';
 
-/** @deprecated Use SUPER_ADMIN_CREDENTIALS_LIST — kept for tests/scripts */
-export const SUPER_ADMIN_CREDENTIALS = SUPER_ADMIN_CREDENTIALS_LIST[0];
+export function superAdminBootstrapCredentials() {
+  const password = String(process.env.SUPER_ADMIN_BOOTSTRAP_PASSWORD || '');
+  if (!password) return [];
+  const username = String(process.env.SUPER_ADMIN_BOOTSTRAP_USERNAME || '').trim() || BOOTSTRAP_USERNAME;
+  return [{ username, email: '', password, fullName: 'Super Admin' }];
+}
 
 export const USER_ROLES = {
   STUDENT: 'student',

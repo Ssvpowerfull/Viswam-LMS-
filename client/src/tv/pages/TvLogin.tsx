@@ -14,7 +14,7 @@ export default function TvLogin() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { containerRef, focusFirst } = useTvFocus({ columns: 1 });
+  const { containerRef, focusFirst } = useTvFocus();
 
   useEffect(() => {
     document.documentElement.classList.add('skillhour-tv');
@@ -66,7 +66,7 @@ export default function TvLogin() {
   return (
     <div ref={containerRef} className="tv-login min-h-screen bg-[#0B1F3A] flex items-center justify-center px-12 py-10">
       <div className="w-full max-w-xl">
-        <ViswamLogo variant="light" size="lg" />
+        <ViswamLogo variant="light" size="lg" chip />
         <p className="mt-4 text-white/70 text-lg">{APP_DISPLAY_NAME}</p>
         <p className="mt-1 text-emerald-300/90 text-base">{PRODUCT_TAGLINE}</p>
         <p className="mt-6 text-white/50 text-sm">Platform: {platform}</p>

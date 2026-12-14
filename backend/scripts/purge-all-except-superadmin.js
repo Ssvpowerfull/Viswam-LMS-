@@ -11,7 +11,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
 import { configureMongoDns } from '../config/mongo-dns.js';
-import { SUPER_ADMIN_CREDENTIALS_LIST } from '../constants/superAdminConstants.js';
+import { superAdminBootstrapCredentials } from '../constants/superAdminConstants.js';
 import User from '../models/User.js';
 import School from '../models/School.js';
 import SchoolProductScope from '../models/SchoolProductScope.js';
@@ -47,6 +47,13 @@ import StudentVideoChapterProgress from '../models/StudentVideoChapterProgress.j
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
+
+// The keep-list comes from .env, so build it after loading .env; never run with an empty keep-list.
+const SUPER_ADMIN_CREDENTIALS_LIST = superAdminBootstrapCredentials();
+if (SUPER_ADMIN_CREDENTIALS_LIST.length === 0) {
+  console.error('Refusing to purge: set SUPER_ADMIN_BOOTSTRAP_PASSWORD in backend/.env so the super admin is kept.');
+  process.exit(1);
+}
 
 const SUPER_EMAILS = SUPER_ADMIN_CREDENTIALS_LIST.map((c) => c.email.toLowerCase().trim());
 

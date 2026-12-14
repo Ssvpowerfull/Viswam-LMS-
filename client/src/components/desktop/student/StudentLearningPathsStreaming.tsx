@@ -143,6 +143,7 @@ export default function StudentLearningPathsStreaming() {
         row={preview}
         open={!!preview}
         onClose={() => setPreview(null)}
+        ottAudience="student"
       />
     </div>
   );

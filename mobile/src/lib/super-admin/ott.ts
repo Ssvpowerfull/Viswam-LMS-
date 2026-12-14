@@ -1,3 +1,4 @@
+import { loadFailed } from '@/src/lib/http-error';
 import {
   ensureRestrictionsShape,
   type OttRestrictionsPayload,
@@ -22,7 +23,8 @@ export type OttVideoRow = {
 
 export async function fetchOttSchools(): Promise<OttSchoolRow[]> {
   const res = await saFetch<OttSchoolRow[]>('/api/super-admin/ott/schools');
-  return res.ok && Array.isArray(res.data) ? res.data : [];
+  if (!res.ok) throw loadFailed(res, 'schools');
+  return Array.isArray(res.data) ? res.data : [];
 }
 
 export function mapOttRowsToAccessVideos(rows: OttVideoRow[]): VideoForAccess[] {
@@ -81,6 +83,8 @@ export type SchoolOttQuota = {
   monthKey: string;
   schoolMonthlyDownloadGB: number;
   schoolBytesUsed: number;
+  /** Sent by the backend (ottDownloadService / ottService). */
+  schoolAggregateBytesUsed?: number;
   schoolBytesRemaining: number;
   schoolBytesCap?: number;
   downloadsEnabled: boolean;

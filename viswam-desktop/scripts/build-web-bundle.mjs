@@ -22,7 +22,7 @@ const env = {
   VITE_MEDIA_BASE_URL:
     process.env.VITE_MEDIA_BASE_URL ||
     process.env.VISWAM_API_URL?.replace(/\/$/, '') ||
-    'http://68.183.90.4:5000',
+    'https://api.your-domain.com', // HUI-018: HTTPS only; real domain pending (B1)
 };
 
 function run(cmd, args, cwd) {

@@ -121,8 +121,6 @@ import {
 } from '@/utils/dashboard-stats-cache';
 import { InteractiveBackground, FloatingParticles } from "@/components/background/InteractiveBackground";
 
-// Mock user ID - in a real app, this would come from authentication
-const MOCK_USER_ID = "user-1";
 const initialStoredUser = getStoredUser();
 const initialDashboardStatsCache = readDashboardStatsCache();
 
@@ -339,7 +337,8 @@ function DashboardWeb() {
   }, []);
 
   // Fetch real dashboard data
-  const [stats, setStats] = useState({ questionsAnswered: 0, accuracyRate: 0, rank: 0, examResultCount: 0 });
+  // HUI-013: null = no server value yet (shown as "—"), never a fabricated 0.
+  const [stats, setStats] = useState<{ questionsAnswered: number | null; accuracyRate: number | null; rank: number | null; examResultCount?: number }>({ questionsAnswered: null, accuracyRate: null, rank: null });
   const [subjectProgress, setSubjectProgress] = useState<any[]>([]);
   const [overallProgress, setOverallProgress] = useState(0);
   const [isLoadingDashboard, setIsLoadingDashboard] = useState(true);
@@ -438,6 +437,8 @@ function DashboardWeb() {
         setAllContent(filtered);
 
         if (bootstrap.studyStreak) setStudyStreak(bootstrap.studyStreak);
+        const examResultCount = bootstrap.stats?.examResultCount;
+        if (typeof examResultCount === 'number') setStats((s) => ({ ...s, examResultCount }));
       } catch (error) {
         console.error('Dashboard bootstrap failed:', error);
         if (!cancelled) setIsLoadingUser(false);
@@ -576,6 +577,7 @@ function DashboardWeb() {
         }
 
         let subjectsList: any[] = [];
+        let subjectsLoaded = false;
         try {
           const subjectsResponse = await fetch(`${API_BASE_URL}/api/student/subjects`, {
             headers: {
@@ -586,6 +588,7 @@ function DashboardWeb() {
           if (subjectsResponse.ok) {
             const subjectsData = await subjectsResponse.json();
             subjectsList = subjectsData.subjects || subjectsData.data || [];
+            subjectsLoaded = true;
           }
         } catch (error) {
           console.error('Failed to fetch subjects:', error);
@@ -649,12 +652,9 @@ function DashboardWeb() {
           saveOverallProgressToDB(calculatedOverallProgress);
         }
 
-        setStats({
-          questionsAnswered: 0,
-          accuracyRate: calculatedOverallProgress,
-          rank: 0,
-          examResultCount: 0,
-        });
+        // No backend aggregate exists for questions solved or overall rank (only per-exam rankings).
+        // HUI-013: a failed subjects read leaves accuracy unknown ("—"), never a computed 0%.
+        setStats((s) => ({ ...s, accuracyRate: subjectsLoaded ? calculatedOverallProgress : null }));
 
       } catch (error) {
         console.error('Failed to fetch dashboard data:', error);
@@ -1708,7 +1708,7 @@ function DashboardWeb() {
             <Card className="viswam-stat-card border-l-4 border-l-[var(--brand-emerald)] h-full">
               <CardContent className="p-3 sm:p-4 lg:p-6 flex flex-col h-full relative">
                 <div className="absolute top-3 sm:p-4 lg:p-6 right-6 w-10 h-10 bg-[var(--brand-emerald)]/10 rounded-xl flex items-center justify-center">
-                  <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-[var(--brand-emerald)]" />
+                  <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-[var(--brand-emerald-strong)]" />
                 </div>
                 <p className="text-xs sm:text-sm font-medium text-[var(--text-secondary)] mb-4 pr-12">Efficiency</p>
                 {(() => {
@@ -1761,13 +1761,14 @@ function DashboardWeb() {
                       <Button
                         variant="outline"
                         size="sm"
+                        aria-label="Previous month"
                         onClick={() =>
                           setCalendarMonth(
                             prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1)
                           )
                         }
                       >
-                        <ChevronLeft className="w-3 h-3 sm:w-4 sm:h-4" />
+                        <ChevronLeft className="w-3 h-3 sm:w-4 sm:h-4" aria-hidden />
                       </Button>
                       <p className="text-xs sm:text-sm font-semibold text-gray-800 min-w-[120px] text-center">
                         {calendarMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
@@ -1775,18 +1776,20 @@ function DashboardWeb() {
                       <Button
                         variant="outline"
                         size="sm"
+                        aria-label="Next month"
                         onClick={() =>
                           setCalendarMonth(
                             prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1)
                           )
                         }
                       >
-                        <ChevronRight className="w-3 h-3 sm:w-4 sm:h-4" />
+                        <ChevronRight className="w-3 h-3 sm:w-4 sm:h-4" aria-hidden />
                       </Button>
                     </div>
                     <div className="flex items-center gap-2">
                       <input
                         type="date"
+                        aria-label="Choose date"
                         value={calendarJumpDate}
                         onChange={(e) => setCalendarJumpDate(e.target.value)}
                         className="h-9 rounded-md border border-gray-200 px-2 text-xs sm:text-sm text-gray-700 bg-white"
@@ -2232,7 +2235,7 @@ function DashboardWeb() {
                 </div>
                 <div className="text-right">
                   <p className="text-white/90 text-responsive-xs font-medium">Questions Solved</p>
-                  <p className="text-responsive-xl font-bold text-white">{stats.questionsAnswered.toLocaleString()}</p>
+                  <p className="text-responsive-xl font-bold text-white">{stats.questionsAnswered == null ? "—" : stats.questionsAnswered.toLocaleString()}</p>
                 </div>
               </div>
             </div>
@@ -2246,7 +2249,7 @@ function DashboardWeb() {
                 </div>
                 <div className="text-right">
                   <p className="text-white/90 text-responsive-xs font-medium">Accuracy Rate</p>
-                  <p className="text-responsive-xl font-bold text-white">{stats.accuracyRate}%</p>
+                  <p className="text-responsive-xl font-bold text-white">{stats.accuracyRate == null ? "—" : `${stats.accuracyRate}%`}</p>
                 </div>
               </div>
             </div>
@@ -2261,7 +2264,7 @@ function DashboardWeb() {
                 </div>
                 <div className="text-right">
                   <p className="text-white/90 text-responsive-xs font-medium">Rank</p>
-                  <p className="text-responsive-xl font-bold text-white">#{stats.rank}</p>
+                  <p className="text-responsive-xl font-bold text-white">{stats.rank == null ? "—" : `#${stats.rank}`}</p>
                 </div>
               </div>
             </div>

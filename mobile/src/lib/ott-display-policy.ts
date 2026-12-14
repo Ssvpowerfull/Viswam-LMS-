@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 /**
  * Screen protection and Cast are mutually exclusive.
  * - Protection ON  → block screenshots/recording (FLAG_SECURE); hide Cast.
@@ -8,7 +10,10 @@ export function shouldProtectOttScreen(screenProtectionEnabled: boolean, _allowC
   return screenProtectionEnabled;
 }
 
-/** Cast UI only when the player supports it and screen protection is off. */
+/**
+ * Cast UI only when the player supports it and screen protection is off — and never on a TV itself
+ * (Android TV / Fire TV build): a TV has nothing to cast to, and Fire TV has no Google Cast (FT-01).
+ */
 export function isOttCastingAllowed(allowCasting: boolean, screenProtectionEnabled: boolean): boolean {
-  return Boolean(allowCasting) && !screenProtectionEnabled;
+  return Boolean(allowCasting) && !screenProtectionEnabled && !Platform.isTV;
 }

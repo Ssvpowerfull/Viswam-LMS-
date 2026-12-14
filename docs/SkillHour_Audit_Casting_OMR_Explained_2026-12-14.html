@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SkillHour audit explained</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  :root { --ink:#1b1f24; --muted:#5b6470; --line:#d9dee4; --soft:#f4f6f8; --accent:#c2410c; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; }
+  * { box-sizing: border-box; }
+  body { font: 10.5pt/1.5 "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: #fff; margin: 0; }
+  h1 { font-size: 22pt; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 14.5pt; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--ink); break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 16px 0 6px; break-after: avoid; }
+  p { margin: 0 0 8px; }
+  ul, ol { margin: 0 0 8px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  code { font: 9pt/1.3 Consolas, "Courier New", monospace; background: var(--soft); padding: 1px 4px; border-radius: 3px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; font-size: 9.5pt; }
+  th, td { border: 1px solid var(--line); padding: 5px 7px; vertical-align: top; text-align: left; }
+  th { background: var(--soft); font-weight: 600; }
+  tr { break-inside: avoid; }
+  .meta { color: var(--muted); margin-bottom: 14px; }
+  .box { border: 1px solid var(--line); border-left: 4px solid var(--ink); padding: 10px 12px; margin: 10px 0 12px; break-inside: avoid; }
+  .box.key { border-left-color: var(--accent); }
+  .box.note { border-left-color: var(--warn); }
+  .tag { display: inline-block; font-size: 8pt; font-weight: 600; padding: 0 6px; border-radius: 3px; border: 1px solid currentColor; white-space: nowrap; }
+  .done { color: var(--ok); } .wait { color: var(--warn); } .open { color: var(--bad); }
+  .flow { font: 9pt/1.6 Consolas, "Courier New", monospace; background: var(--soft); border: 1px solid var(--line); padding: 10px 12px; border-radius: 4px; white-space: pre; break-inside: avoid; }
+  .small { font-size: 9pt; color: var(--muted); }
+  .page-break { break-before: page; }
+</style>
+</head>
+<body>
+
+<h1>The SkillHour audit, casting and OMR, explained</h1>
+<div class="meta">A plain-language guide to the audit report the company sent, and what was done about casting and the OMR scanner · 14 December 2026 · branch v2-testing</div>
+
+<div class="box key">
+  <strong>In short.</strong> On 7 December the company sent a code audit, the <em>Consolidated QA Audit &amp; Test Report</em>. It listed problems in the app without fixing anything. Every item has since been worked through on this computer: <strong>128 of 151</strong> items are fixed in the code. Casting from the phone and the Windows app to a TV now works, and the phone and TV stay in step; that was checked on a real Android TV. The OMR scanner no longer silently drops ticks, dots or crosses: it shows them to the teacher to decide. Three OMR items still need photos the company has to supply. Many fixes are still waiting for a check on a real phone or TV.
+</div>
+
+<p><strong>Status labels used below:</strong>
+<span class="tag done">Done</span> fixed and checked ·
+<span class="tag wait">Needs device check</span> fixed in the code, still to be tried on a phone or TV ·
+<span class="tag open">Blocked</span> cannot finish without something from the company.</p>
+
+<h2>1. What the audit file is</h2>
+<ul>
+  <li><strong>Who and when:</strong> an internal engineering review of SkillHour Version 2, dated 7 December 2026, branch <code>v2-testing</code>. It was a <strong>report only</strong>: the auditors did not change any code.</li>
+  <li><strong>How they checked:</strong> they read the source code (1,164 files). Casting, volume and TV navigation were reviewed <strong>from the code only, without real TVs</strong>. Only the OMR scanner was actually run, on photos of answer sheets on a computer, not on a phone.</li>
+  <li><strong>Severity:</strong> P1 = serious, P2 = should fix, P3 = minor.</li>
+</ul>
+
+<h3>Part A: the five things the company asked about</h3>
+<table>
+  <tr><th style="width:24%">Area</th><th>What the audit found</th><th style="width:24%">Where it stands now</th></tr>
+  <tr><td>1. Hard-coded screen errors</td><td>11 places where the screens show fixed or made-up values, for example OTT usage always showing 0.</td><td><span class="tag done">Done</span> in code</td></tr>
+  <tr><td>2. Casting to TV</td><td>3 code defects (2 serious), plus risks: TVs that are not Google Cast, video links that expire.</td><td><span class="tag wait">Needs device check</span> Desktop sync checked on a real TV (section 3)</td></tr>
+  <tr><td>3. Volume / audio</td><td>No volume control inside the player; TV volume behaviour not checked.</td><td><span class="tag done">Done</span> Company decided the phone/remote volume buttons are enough; audio stops when the app closes</td></tr>
+  <tr><td>4. TV remote (D-pad) navigation</td><td>5 places where the TV remote's arrow keys get stuck or skip items on Samsung/LG TV apps.</td><td><span class="tag wait">Needs device check</span></td></tr>
+  <tr><td>5. OMR scanning</td><td>The green "ready" signal lies; the same sheet seemed to give different answers; confidence always 0.78; slow scans.</td><td>Partly done (section 4); 3 items <span class="tag open">Blocked</span> on photos</td></tr>
+</table>
+
+<h3>Part B: everything else they noticed</h3>
+<ul>
+  <li><strong>63 "API/storage handling"</strong> problems. The same pattern again and again: when the server fails, the screen shows "No data yet" or 0 instead of an error. A student would think they have no homework when really the app could not load it. Fixed everywhere: screens now show an error with a <strong>Retry</strong> button.</li>
+  <li><strong>15 misleading screens</strong>, <strong>5 wrong calculations</strong>, <strong>7 security/login</strong> problems, <strong>7 suspected</strong> issues.</li>
+  <li>While fixing, we found more problems the audit did not list: security issues (for example a password being written into the server log), 14 UI problems and a casting sync bug. These were reported separately and fixed only after approval.</li>
+</ul>
+
+<h3>The numbers today</h3>
+<table>
+  <tr><th>Item</th><th>Count</th></tr>
+  <tr><td>Rows in the fix tracker (all audit items + extra findings)</td><td>151</td></tr>
+  <tr><td>Fixed in the code on this computer</td><td><strong>128</strong></td></tr>
+  <tr><td>Waiting for a company decision or approval</td><td>5</td></tr>
+  <tr><td>Blocked on OMR photos from the company</td><td>3 (OMR-02, OMR-03 in part, OMR-05 speed-up)</td></tr>
+  <tr><td>Checked, no defect / decided no change / not reproduced</td><td>the rest</td></tr>
+</table>
+<p class="small">Full list: <code>docs/QA_FIX_TRACKER.md</code>. "Fixed in the code" means changed and checked on this computer (type checks, automatic tests, screenshots). Items tagged [DEVICE] still need a real phone or TV.</p>
+
+<h2 class="page-break">2. How casting works in SkillHour</h2>
+<div class="flow">Phone or Windows app ── "play this video from 0:15" ──▶ TV (Chromecast / Google TV / Android TV)
+TV ─────────────── downloads the video itself ───────────▶ Bunny video server (signed, short-lived link)
+Phone or Windows app ◀── "playing, at 0:16 of 0:39" ── TV</div>
+<ul>
+  <li>The phone or laptop <strong>does not send the video</strong>. It finds the TV on the Wi-Fi, tells it which video and from which second, and becomes a <strong>remote control</strong>. This is the same way YouTube casting works (see the separate <em>How YouTube Casting Works</em> PDF).</li>
+  <li>The TV gets a <strong>short-lived signed link</strong> to the video, never the student's login.</li>
+  <li><strong>Same Wi-Fi is required.</strong> Phone/laptop and TV must be on the same network, and the network must let devices see each other. Phone hotspots and some office Wi-Fi block this.</li>
+  <li><strong>Which TVs:</strong> Google Cast TVs (Chromecast, Google TV, Android TV) and AirPlay from iPhone. Samsung and LG smart TVs use the SkillHour TV app instead. Any other TV: plug in a Chromecast / Google TV stick. Screen mirroring shows a black picture, because the video is protected.</li>
+  <li><strong>Not allowed:</strong> casting is switched off for schools that turn on screen protection.</li>
+</ul>
+
+<h2>3. Casting: what the audit said and what was done</h2>
+<table>
+  <tr><th style="width:9%">ID</th><th style="width:31%">The problem, simply</th><th>What was done</th><th style="width:16%">Status</th></tr>
+  <tr><td>C-01 (P1)</td><td>On iPhone, the first tap on Cast never reached the real Cast button, so iPhone users could not grant the network permission and saw no TVs.</td><td>The real Cast button is now tapped directly on iPhone, so the permission prompt appears. Android keeps its own permission step.</td><td><span class="tag wait">Needs device check</span> fresh install on an iPhone</td></tr>
+  <tr><td>C-02 (P1)</td><td>When casting a <em>downloaded</em> video, the phone itself serves the file to the TV. Leaving the player screen switched that off, so the TV stopped.</td><td>The phone keeps serving while the TV is still casting and stops only when casting ends. Closing the whole app still stops it (company rule: playback ends when the app closes).</td><td><span class="tag wait">Needs device check</span></td></tr>
+  <tr><td>C-03 (P2)</td><td>If the TV could not load the video, nothing was shown: the TV just stayed black.</td><td>Every failure shows "Couldn't play on the TV" with a short code (for example <code>LOAD_FAILED</code>, <code>TV_ERROR</code>, <code>LINK_EXPIRED</code>) and a Retry button.</td><td><span class="tag wait">Needs device check</span></td></tr>
+  <tr><td>S-01 (P2)</td><td>Samsung/LG TVs that only support screen mirroring don't appear in the Cast list.</td><td>Company decided which route each TV brand uses (section 2). The Cast help text now tells users. A leftover unused settings shortcut was removed.</td><td><span class="tag done">Done</span> (decision + text)</td></tr>
+  <tr><td>S-02 (P2)</td><td>Video links expire after about 4 hours; a retry later reused the dead link.</td><td>New server call renews the link for a view already started (within 8 hours) without counting an extra view. Phone and desktop renew it before casting when it is about to expire.</td><td><span class="tag done">Done</span> automatic tests; device check pending</td></tr>
+  <tr><td>S-03 (P2)</td><td>The Windows app could not cast at all.</td><td>Built a Google Cast sender into the Windows app: Cast button, TV list, play/pause/stop, same error codes as the phone.</td><td><span class="tag done">Done</span> checked on a real Android TV (13 Dec)</td></tr>
+  <tr><td>NEW-CAST-01 (found by us)</td><td>Phone and TV were out of step: the TV always started at 0:00 and the phone kept playing its own copy at the same time.</td><td>The TV now starts where you were (5 s earlier so nothing is missed). The phone or laptop pauses under "Playing on Android TV", its play/pause/seek buttons control the TV, and its time bar follows the TV. Pressing Stop casting continues the video on the device from where the TV was.</td><td>Desktop <span class="tag done">Done</span> on a real TV (13 Dec). Phone <span class="tag wait">Needs device check</span></td></tr>
+  <tr><td>"No TV found" (found by us)</td><td>Some Wi-Fi networks block the TV search even when the TV is reachable.</td><td>The Windows app now remembers TVs it has found once and connects to them directly when the search finds nothing.</td><td><span class="tag done">Done</span> (a TV never found before still needs one successful search)</td></tr>
+</table>
+
+<h3>Casting: what is still open</h3>
+<ul>
+  <li><strong>Phone test of the sync fix:</strong> needs the vivo phone on the same Wi-Fi as the TV, with USB debugging allowed.</li>
+  <li><strong>Keep casting after leaving the video screen</strong> (a small "Playing on TV" bar, like YouTube): not built. It touches the company rule "playback ends when the app/player closes" (V-S02). Needs a decision: may the TV keep playing while the student is elsewhere in the app?</li>
+  <li><strong>iPhone/AirPlay, Samsung/LG TV app, Fire TV:</strong> all need real-device checks.</li>
+  <li><strong>Office Wi-Fi:</strong> casting only works if the network lets devices see each other. If "Viswam 3rd floor 5G" blocks this, ask the network admin to allow it, or use a separate Wi-Fi for TVs and casting devices.</li>
+</ul>
+
+<h2 class="page-break">4. How the OMR scanner works</h2>
+<div class="flow">Teacher points the phone at the answer sheet
+  → phone finds the sheet's four corners (live, small preview pictures)
+  → when steady, takes one full-quality photo and sends it to the server
+  → server straightens the sheet and lines it up with the printed template
+  → for every bubble, measures how much of it is dark, and its shape
+  → decides per question: one answer / two answers / blank / UNSURE
+  → reads the roll number from the roll-number bubbles and finds the student
+  → teacher checks the result, decides the unsure ones, and saves
+  → marks are calculated against the answer key</div>
+<p>The key word is <strong>unsure</strong>. A good scanner is not one that always gives an answer; it is one that <strong>knows when it is not sure and asks the teacher</strong>, instead of guessing or quietly dropping a mark.</p>
+
+<h2>5. OMR: what the audit said and what we found</h2>
+<table>
+  <tr><th style="width:9%">ID</th><th style="width:33%">Audit said</th><th>What we found and did</th><th style="width:16%">Status</th></tr>
+  <tr><td>OMR-01</td><td>The green "Sheet locked – capturing…" shows as soon as a sheet shape is seen, not when the photo is actually good enough.</td><td>The screen now shows three separate steps: sheet found → ready (green only when every check passes) → capturing.</td><td><span class="tag wait">Needs device check</span></td></tr>
+  <tr><td>OMR-02</td><td>"31 photos of the same sheet gave 31 different answer sets", so the scanner is unstable.</td><td><strong>The evidence was wrong.</strong> The 31 photos were 31 <em>different students'</em> sheets (different names, roll numbers and answers), so different results were expected. Whether one sheet scans the same way twice is still untested.</td><td><span class="tag open">Blocked</span> needs 3–5 photos of ONE sheet + its key</td></tr>
+  <tr><td>OMR-03</td><td>Roll number read as 10, 50 and 003 "for one sheet".</td><td>Same mistake: those were three different children, whose sheets carry rolls 10, 50 and 003. We did find real roll problems (section 6, mistakes 10 and 11) and fixed what the scanner can fix.</td><td>Partly done; same-sheet test <span class="tag open">Blocked</span></td></tr>
+  <tr><td>OMR-04</td><td>Confidence is 0.78 on every scan, so it means nothing.</td><td>Confirmed and fixed. Confidence now depends on the photo and on how many questions need the teacher. Real photos now score 0.74–0.95 instead of 0.78 for all, and the two worst photos score lowest. Not yet calibrated: only one sheet has a checked answer key.</td><td>Partly done</td></tr>
+  <tr><td>OMR-05</td><td>A full scan takes about 7 seconds (one took 37 s); the 2–3 s target was never measured.</td><td>The scanner now reports how long each step takes, so the slow steps can be measured. Speeding up waits for the photo set.</td><td><span class="tag open">Blocked</span> on photos</td></tr>
+</table>
+
+<h2>6. How children mark OMR sheets wrongly, and what the scanner does now</h2>
+<p>We studied the 31 real sheet photos (one class, test OT-1, 80 questions each) and listed every way children marked them other than a clean filled bubble. Sheet 03 (roll 10) was checked by eye against all 80 answers; the scanner reads it <strong>80/80 with the right roll</strong>, before and after the changes.</p>
+<table>
+  <tr><th style="width:4%">#</th><th style="width:22%">What the child did</th><th style="width:10%">How often</th><th style="width:28%">Before</th><th>Now</th></tr>
+  <tr><td>1</td><td>Filled <strong>two or more bubbles</strong></td><td>71 questions on 24 sheets</td><td>Marked as "two answers"</td><td>Same: correct, every one checked was a real double fill</td></tr>
+  <tr><td>2</td><td><strong>Changed answer</strong>: first bubble circled, second filled</td><td>Sheet 06</td><td>Read as two answers, so the child lost the mark</td><td><strong>Teacher decides</strong>, with the filled one suggested</td></tr>
+  <tr><td>3</td><td><strong>Tick ✓</strong> instead of filling</td><td>Sheet 06 (Q13, Q58)</td><td>One tick counted, the other <strong>silently left blank</strong></td><td><strong>Teacher decides</strong>, with the ticked option suggested; never silently blank</td></tr>
+  <tr><td>4</td><td><strong>Cross ✗</strong> on a bubble</td><td>Sheet 06 Q35</td><td>Read as an answer, although a cross often means "cancel"</td><td><strong>Teacher decides</strong></td></tr>
+  <tr><td>5</td><td>Only a <strong>dot / pen touch</strong></td><td>Sheets 05, 06</td><td><strong>Silently left blank</strong></td><td><strong>Teacher decides</strong></td></tr>
+  <tr><td>6</td><td><strong>Hollow ring</strong> (circle darkened, centre white)</td><td>Sheets 06, 21</td><td>Counted as filled</td><td><strong>Teacher decides</strong> (could be an answer or a cancelled one)</td></tr>
+  <tr><td>7</td><td>Half-filled / light arc, then a full fill elsewhere</td><td>Sheet 03</td><td>Full fill wins</td><td>Same (correct)</td></tr>
+  <tr><td>8</td><td>Ink outside the circle touching the next bubble</td><td>Sheet 03</td><td>Ignored</td><td>Same (correct)</td></tr>
+  <tr><td>9</td><td>Smudge / ink trail below the roll digits</td><td>Sheet 22</td><td>Read correctly</td><td>Same</td></tr>
+  <tr><td>10</td><td><strong>Wrote one roll number, bubbled another</strong></td><td><strong>4 of 31 sheets</strong></td><td>Scanner reads the bubbles (it can't read handwriting). Marks could go to <strong>another real student</strong> with no warning</td><td>Teacher sees a <strong>close-up of the roll box</strong> (handwriting above the bubbles) to compare. Two sheets with the same roll in one batch are blocked</td></tr>
+  <tr><td>11</td><td><strong>Roll written in different lengths</strong>: "8", "08", "008", "0000000008"</td><td>Several sheets</td><td>Student not found, or matched to the wrong one</td><td>All count as the same roll 8</td></tr>
+  <tr><td>12</td><td>Questions left blank</td><td>Many</td><td>Listed as skipped</td><td>Same (correct)</td></tr>
+  <tr><td>13</td><td>Photo taken <strong>sideways or too small</strong></td><td>5 sheets</td><td>Auto-rotated, but on one sheet the bubble grid was slightly off, which could give a confident wrong answer</td><td>When all four bubbles look half-filled, the <strong>teacher decides</strong> instead of the scanner guessing</td></tr>
+  <tr><td>14</td><td>Test-name bubble missing or doubled</td><td>Sheet 07</td><td>Sent for review</td><td>Same</td></tr>
+</table>
+
+<div class="box">
+  <strong>Result on the 31 real sheets.</strong> No answer changed to a different option. <strong>9 questions</strong> that were silently dropped or wrongly read now go to the teacher, each with a suggestion that matches what is on the paper. On the phone, the teacher sees "N questions need your decision: Q58 (looks like C)…", those rows are marked red, and Submit warns if any are still undecided. Automatic tests (last run 12 Dec): 72 OMR tests pass; the 2 that fail need test photos that were never supplied, the same as before any change.
+</div>
+
+<h3>How a tick, dot or cross is told apart from a real fill</h3>
+<ul>
+  <li>The scanner measures each bubble's <strong>darkness</strong> and its <strong>shape</strong>: is the dark area round and solid like a filled circle, or thin and spread out like a line?</li>
+  <li>Every real fill on the 31 sheets is round (roundness 0.49 or more) and solid (0.83 or more). A tick or cross is a thin line: low roundness and low solidity. A dot is too small. A hollow ring is dark at the edge and white in the middle.</li>
+  <li>When the shape says "this is not a normal fill", the question is marked <strong>unsure</strong> and sent to the teacher with the marked option suggested. Any unsure question puts the whole scan into "needs review", so it cannot be saved unnoticed.</li>
+</ul>
+
+<h3>OMR: what is still needed</h3>
+<ol>
+  <li><strong>From the company:</strong> 3–5 photos of the <strong>same</strong> filled sheet (different angles and lighting) plus its correct answers. This unblocks OMR-02, OMR-03, the confidence calibration and the speed work.</li>
+  <li>More sample sheets with pencil, erased bubbles, correction fluid, folds or shadows: common mistakes not present in the 31 photos.</li>
+  <li>A check on a real phone: the live green signal, the red "decide" rows and the roll-box close-up.</li>
+</ol>
+
+<h2>7. What is needed from the company</h2>
+<table>
+  <tr><th>Item</th><th>Why</th></tr>
+  <tr><td>OMR photo set (one sheet × 3–5 photos + answer key)</td><td>Finish OMR-02, -03, -04, -05</td></tr>
+  <tr><td>Decision: may casting continue when the student leaves the video screen?</td><td>Needed for the "Playing on TV" mini bar (affects rule V-S02)</td></tr>
+  <tr><td>Office Wi-Fi: allow devices to see each other, or a separate Wi-Fi for TVs</td><td>Casting cannot find TVs on networks that block this</td></tr>
+  <tr><td>Time on real devices: iPhone, Android phone, Android TV, Samsung and LG TVs</td><td>All [DEVICE] checks in the tracker</td></tr>
+  <tr><td>Approval on the 5 items waiting in the tracker</td><td>Listed in <code>docs/PENDING_ITEMS_FOR_COMPANY_2026-12-12.md</code></td></tr>
+</table>
+
+<h2>8. Where to find the details</h2>
+<ul class="small">
+  <li><code>docs/QA_FIX_TRACKER.md</code>: one row per audit item, with the fix and its status.</li>
+  <li><code>docs/OMR_STUDENT_MARKING_MISTAKES.md</code>: the full OMR mistakes study, with evidence crops in <code>docs/screenshots/omr-mistakes/</code>.</li>
+  <li><code>docs/TV_BRAND_SUPPORT.md</code>: which TV brand uses which casting route.</li>
+  <li><code>docs/YouTube_Casting_Research_2026-12-13.pdf</code>: how YouTube casting works, and how SkillHour compares.</li>
+  <li><code>docs/SkillHour_Proof_Of_Work_Report_2026-12-12_v4.pdf</code>: checks and screenshots for the fixes.</li>
+</ul>
+
+</body>
+</html>

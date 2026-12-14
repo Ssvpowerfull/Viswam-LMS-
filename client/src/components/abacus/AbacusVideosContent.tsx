@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { LoadError } from '@/components/LoadError';
+import { loadErrorMessage } from '@/lib/http-error';
 import { BookOpen, ChevronLeft, ChevronRight, Layers, PlayCircle } from 'lucide-react';
 import { LearningPathItemActionsDialog } from '@/components/desktop/teacher/LearningPathItemActionsDialog';
 import { fetchAbacusCatalog, sanitizeAbacusCatalog, type AbacusCategory } from '@/lib/abacus-api';
@@ -95,30 +97,35 @@ function AbacusVideosBrowse({ role }: { role: Role }) {
   const [levelKey, setLevelKey] = useState<string | null>(null);
   const [preview, setPreview] = useState<LearningPathContentRow | null>(null);
 
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      const [pathRows, catalogRows] = await Promise.all([
-        (role === 'admin'
+      setLoading(true);
+      const [pathRes, catalogRes] = await Promise.allSettled([
+        role === 'admin'
           ? fetchAdminLearningPathRows()
           : role === 'teacher'
             ? fetchTeacherLearningPathRows()
-            : fetchStudentLearningPathRows()
-        ).catch(() => [] as LearningPathContentRow[]),
-        fetchAbacusCatalog()
-          .then((items) => sanitizeAbacusCatalog(items))
-          .catch(() => [] as AbacusCategory[]),
+            : fetchStudentLearningPathRows(),
+        fetchAbacusCatalog().then((items) => sanitizeAbacusCatalog(items)),
       ]);
       if (cancelled) return;
-      setRows(pathRows.filter((row) => isAbacusLearningPathRow(row)));
-      setCatalog(catalogRows);
+      setRows(pathRes.status === 'fulfilled' ? pathRes.value.filter((row) => isAbacusLearningPathRow(row)) : []);
+      setCatalog(catalogRes.status === 'fulfilled' ? catalogRes.value : []);
+      setLoadError(
+        pathRes.status === 'rejected' || catalogRes.status === 'rejected'
+          ? loadErrorMessage(pathRes.status === 'rejected' ? pathRes.reason : (catalogRes as PromiseRejectedResult).reason, 'Abacus videos')
+          : '',
+      );
       setLoading(false);
     };
     void load();
     return () => {
       cancelled = true;
     };
-  }, [role]);
+  }, [role, reloadKey]);
 
   const groups = useMemo(() => groupAbacusVideos(rows, catalog), [rows, catalog]);
   const selectedCategory = groups.find((group) => group.key === categoryKey) ?? null;
@@ -143,7 +150,7 @@ function AbacusVideosBrowse({ role }: { role: Role }) {
           onBack={() => setLevelKey(null)}
           onOpen={setPreview}
         />
-        <LearningPathItemActionsDialog row={preview} open={!!preview} onClose={() => setPreview(null)} />
+        <LearningPathItemActionsDialog row={preview} open={!!preview} onClose={() => setPreview(null)} ottAudience={role} />
       </>
     );
   }
@@ -173,7 +180,7 @@ function AbacusVideosBrowse({ role }: { role: Role }) {
             }))}
           />
         </div>
-        <LearningPathItemActionsDialog row={preview} open={!!preview} onClose={() => setPreview(null)} />
+        <LearningPathItemActionsDialog row={preview} open={!!preview} onClose={() => setPreview(null)} ottAudience={role} />
       </>
     );
   }
@@ -189,7 +196,9 @@ function AbacusVideosBrowse({ role }: { role: Role }) {
               : 'Practice category, then level'}
           </p>
         </div>
-        {groups.length === 0 ? (
+        {loadError ? (
+          <LoadError message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
+        ) : groups.length === 0 ? (
           <p className="streaming-empty">No videos for Abacus yet.</p>
         ) : (
           <GroupButtons
@@ -203,7 +212,7 @@ function AbacusVideosBrowse({ role }: { role: Role }) {
           />
         )}
       </div>
-      <LearningPathItemActionsDialog row={preview} open={!!preview} onClose={() => setPreview(null)} />
+      <LearningPathItemActionsDialog row={preview} open={!!preview} onClose={() => setPreview(null)} ottAudience={role} />
     </>
   );
 }

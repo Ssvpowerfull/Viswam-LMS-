@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -57,15 +59,17 @@ export function SuperAdminExamQuestionsScreen() {
     }
   }, [examSubjectList]);
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
     if (!id) return;
     setLoading(true);
+    setLoadError('');
     try {
       const [examRow, qs] = await Promise.all([fetchSuperAdminExam(id), fetchExamQuestions(id)]);
       setExam(examRow);
       setQuestions(qs);
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Failed to load exam');
+      setLoadError(loadErrorMessage(e, 'this exam'));
     } finally {
       setLoading(false);
     }
@@ -214,7 +218,9 @@ export function SuperAdminExamQuestionsScreen() {
         ) : null}
 
         <Text style={styles.section}>All questions ({questions.length})</Text>
-        {questions.length === 0 ? (
+        {loadError ? (
+          <LoadErrorView message={loadError} onRetry={() => void load()} />
+        ) : questions.length === 0 ? (
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle}>No questions yet</Text>
             <Text style={styles.hint}>Tap Add question or upload a filled CSV template.</Text>
@@ -297,7 +303,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.background,
+    backgroundColor: colors.bg,
   },
   subjectChipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
   subjectChipText: { fontSize: 12, fontWeight: '700', color: colors.text },

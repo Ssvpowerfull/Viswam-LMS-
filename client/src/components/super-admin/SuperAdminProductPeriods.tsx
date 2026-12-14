@@ -1,3 +1,5 @@
+import { LoadError } from '@/components/LoadError';
+import { loadErrorMessage } from '@/lib/http-error';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -115,6 +117,7 @@ export default function SuperAdminProductPeriods() {
   const [products, setProducts] = useState<Product[]>([]);
   const [productCode, setProductCode] = useState('');
   const [periods, setPeriods] = useState<ProductPeriod[]>([]);
+  const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [newLabel, setNewLabel] = useState('');
   const [newSubtopicLabel, setNewSubtopicLabel] = useState('');
@@ -144,12 +147,17 @@ export default function SuperAdminProductPeriods() {
     }));
   };
 
+  const [productsError, setProductsError] = useState('');
+  const [productsReload, setProductsReload] = useState(0);
   useEffect(() => {
-    fetchProducts().then((list) => {
-      setProducts(list);
-      if (list.length && !productCode) setProductCode(list[0].code);
-    });
-  }, []);
+    setProductsError('');
+    fetchProducts({ strict: true })
+      .then((list) => {
+        setProducts(list);
+        if (list.length && !productCode) setProductCode(list[0].code);
+      })
+      .catch((err) => setProductsError(loadErrorMessage(err, 'products')));
+  }, [productsReload]);
 
   const syncCurriculum = useCallback(async (code: string) => {
     if (!code) {
@@ -191,8 +199,12 @@ export default function SuperAdminProductPeriods() {
       return;
     }
     setLoading(true);
+    setLoadError('');
     try {
       setPeriods(await fetchProductPeriods(productCode));
+    } catch (err) {
+      setPeriods([]);
+      setLoadError(loadErrorMessage(err, 'periods'));
     } finally {
       setLoading(false);
     }
@@ -532,10 +544,14 @@ export default function SuperAdminProductPeriods() {
 
       {loading ? (
         <div className="flex justify-center py-20">
-          <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald)]" />
+          <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald-strong)]" />
         </div>
+      ) : productsError ? (
+        <LoadError message={productsError} onRetry={() => setProductsReload((n) => n + 1)} />
       ) : !productCode ? (
         <SuperAdminEmptyState icon={Layers2} title="Select a product" description="Choose a product above." />
+      ) : loadError ? (
+        <LoadError message={loadError} onRetry={() => void loadPeriods()} />
       ) : periods.length === 0 ? (
         <SuperAdminEmptyState
           icon={Clock}

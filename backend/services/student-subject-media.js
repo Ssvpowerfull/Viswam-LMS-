@@ -1,4 +1,4 @@
-import { filterContentForStudentAssignments } from '../utils/studentAssignedContent.js';
+import { filterContentForStudentAssignments, studentExclusiveContentBoards } from '../utils/studentAssignedContent.js';
 /**
  * Bulk-load videos + assessments for all student subjects (one query each, grouped server-side).
  * @module services/student-subject-media
@@ -163,12 +163,15 @@ export async function enrichSubjectsWithMedia(student, subjectRows = []) {
   }
 
   let exclusiveVideos = [];
-  const boardLabel = student.board || student.assignedAdmin?.board;
-  if (boardLabel && librarySubjectIds.length) {
+  const { scope: studentScope, boards: studentBoards } = librarySubjectIds.length
+    ? await studentExclusiveContentBoards(student, ctx.studentClassDoc)
+    : { scope: [], boards: [] };
+  if (studentBoards.length) {
     let exclusiveContent = await Content.find({
-      board: boardLabel,
+      board: { $in: studentBoards },
       isActive: true,
       isExclusive: true,
+      contentChannel: { $ne: 'ott' }, // OTT plays only in the OTT section (S-3)
       type: { $in: ['Video', 'video'] },
       subject: { $in: librarySubjectIds },
     })
@@ -176,7 +179,7 @@ export async function enrichSubjectsWithMedia(student, subjectRows = []) {
       .limit(200)
       .lean();
 
-    exclusiveContent = await filterContentForStudentAssignments(exclusiveContent, student, ctx.studentClassDoc);
+    exclusiveContent = await filterContentForStudentAssignments(exclusiveContent, student, ctx.studentClassDoc, studentScope);
     exclusiveVideos = exclusiveContent.map(formatExclusiveVideo);
   }
 

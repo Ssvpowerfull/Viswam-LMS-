@@ -1,3 +1,7 @@
+import {
+  createAdminOttQuotaResetRequestHandler,
+  getAdminOttQuotaResetRequestHandler,
+} from '../controllers/ottQuotaResetRequestController.js';
 import express from 'express';
 import multer from 'multer';
 import bcrypt from 'bcryptjs';
@@ -223,6 +227,7 @@ router.get('/ott/downloads', async (req, res) => {
   }
 });
 router.post('/ott/stream/request', requestAdminOttStreamHandler);
+router.post('/ott/stream/refresh', requestAdminOttStreamHandler);
 router.post('/ott/stream/start', confirmAdminOttStreamStartHandler);
 router.get('/ott/progress', async (req, res) => {
   try {
@@ -257,6 +262,9 @@ router.get('/ott/continue-watching', async (req, res) => {
   }
 });
 
+// OTT quota-reset requests (the apps' "request more quota"); handlers existed but were never routed.
+router.get('/ott/quota-reset-request', getAdminOttQuotaResetRequestHandler);
+router.post('/ott/quota-reset-request', createAdminOttQuotaResetRequestHandler);
 router.post('/ott/downloads/request', async (req, res) => {
   try {
     const { requestAdminDownload } = await import('../services/ottDownloadService.js');

@@ -93,7 +93,8 @@ export function OttUsagePanel({
     );
   }
 
-  const perUserGB = usage.quota?.userMonthlyDownloadGB ?? usage.quota?.schoolMonthlyDownloadGB ?? 0;
+  // quota can be null (none configured): say so instead of inventing "0 GB" (HUI-048)
+  const perUserGB = usage.quota?.userMonthlyDownloadGB ?? usage.quota?.schoolMonthlyDownloadGB ?? null;
 
   return (
     <div
@@ -102,7 +103,8 @@ export function OttUsagePanel({
       <div>
         <h3 className="ott-panel__title text-base font-bold">Your data usage</h3>
         <p className="ott-panel__muted text-xs mt-0.5">
-          Month {usage.downloads.monthKey} · {perUserGB} GB/month limit per user
+          Month {usage.downloads.monthKey} ·{" "}
+          {perUserGB != null ? `${perUserGB} GB/month limit per user` : "No download limit set"}
         </p>
       </div>
 

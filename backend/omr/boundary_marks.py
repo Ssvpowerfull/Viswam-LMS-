@@ -60,11 +60,20 @@ def reconcile_boundary_marks(gray, centers, radius, decision):
     distances = [np.hypot(ax-bx, ay-by) for i, (_, ax, ay) in enumerate(centers) for _, bx, by in centers[i+1:]]
     max_extent = min(distances) * .44 if distances else radius * 1.8
     filled, review = [], []
+    already = set(decision.get('marked') or [])
     for label, cx, cy in centers:
         evidence = boundary_mark_evidence(gray, cx, cy, radius, max_extent)
-        decision['bubbles'].setdefault(label, {})['boundaryMark'] = evidence
+        bubble = decision['bubbles'].setdefault(label, {})
+        bubble['boundaryMark'] = evidence
         if evidence == 'filled':
-            filled.append(label)
+            # Ink here, but neither the fill reading nor the shape check accepted it
+            # (tick, cross, hollow ring, or a grid that landed off the bubbles):
+            # the teacher decides instead of this pass turning it into an answer.
+            if label not in already and bubble.get('finalState', 'filled') != 'filled':
+                bubble['boundaryReview'] = 'ink-not-a-valid-fill'
+                review.append(label)
+            else:
+                filled.append(label)
         elif evidence == 'review':
             review.append(label)
     if review:
@@ -76,3 +85,21 @@ def reconcile_boundary_marks(gray, centers, radius, decision):
         if float(decision.get('confidence', 0)) < .7:
             decision['confidence'] = .7
     return decision
+
+
+def changed_answer_candidate(decision, solid_core=0.85, hollow_core=0.5):
+    """For a multi-mark row of exactly one solid fill plus hollow rings, return the solid
+    label (likely the child's final answer); otherwise None."""
+    if decision.get('status') != 'multi':
+        return None
+    cores = {}
+    for label in decision.get('marked') or []:
+        core = ((decision.get('bubbles') or {}).get(label) or {}).get('shape', {}).get('coreCoverage')
+        if core is None:
+            return None
+        cores[label] = float(core)
+    solid = [label for label, core in cores.items() if core >= solid_core]
+    hollow = [label for label, core in cores.items() if core < hollow_core]
+    if len(solid) == 1 and hollow and len(solid) + len(hollow) == len(cores):
+        return solid[0]
+    return None

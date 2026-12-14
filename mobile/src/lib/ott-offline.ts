@@ -456,6 +456,22 @@ async function uriExists(uri: string): Promise<boolean> {
   return false;
 }
 
+/**
+ * File's last-modified time as ISO, or '' when the platform does not report it (HUI-101).
+ * The Downloads screen shows no date for '' and sorts it last, rather than showing the recovery time.
+ */
+async function fileTimeIso(uri: string): Promise<string> {
+  try {
+    const info = await FileSystem.getInfoAsync(uri);
+    if (info.exists && typeof info.modificationTime === 'number' && info.modificationTime > 0) {
+      return new Date(info.modificationTime * 1000).toISOString();
+    }
+  } catch {
+    /* unknown time is shown as no date */
+  }
+  return '';
+}
+
 async function bytesForUri(uri: string): Promise<number> {
   try {
     const info = await FileSystem.getInfoAsync(uri);
@@ -658,6 +674,7 @@ function indexRowFromDiskFile(
   bytes: number,
   existing?: OfflineOttFile,
   preferredTitle?: string,
+  fileTime = '',
 ): OfflineOttFile {
   const titleCandidate = resolveOfflineDisplayTitle(
     preferredTitle || existing?.title,
@@ -670,7 +687,7 @@ function indexRowFromDiskFile(
     fileName,
     title: titleCandidate,
     bytes: bytes || existing?.bytes || 0,
-    downloadedAt: existing?.downloadedAt || new Date().toISOString(),
+    downloadedAt: existing?.downloadedAt || fileTime,
     ownerScope: scope,
     sourceUrl: existing?.sourceUrl,
     classNumber: existing?.classNumber,
@@ -765,6 +782,7 @@ async function recoverAccountFilesFromDisk(scope: OttOfflineStorageScope): Promi
       bytes,
       undefined,
       undefined,
+      await fileTimeIso(localUri),
     );
     changed = true;
   }
@@ -814,7 +832,16 @@ async function recoverLegacyRoleFilesFromDisk(scope: OttOfflineStorageScope): Pr
     const bytes = await bytesForUri(localUri);
     if (!isLikelyCompleteOfflineBytes(bytes)) continue;
 
-    index[contentId] = indexRowFromDiskFile(contentId, localUri, name, scope, bytes);
+    index[contentId] = indexRowFromDiskFile(
+      contentId,
+      localUri,
+      name,
+      scope,
+      bytes,
+      undefined,
+      undefined,
+      await fileTimeIso(localUri),
+    );
     changed = true;
   }
 

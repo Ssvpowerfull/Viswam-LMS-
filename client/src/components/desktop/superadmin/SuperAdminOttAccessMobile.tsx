@@ -6,6 +6,9 @@ import { SuperAdminPageShell } from "./SuperAdminPageShell";
 const OttSchoolAccessPanel = lazy(
   () => import("@/components/super-admin/OttSchoolAccessPanel"),
 );
+const SuperAdminQuotaRequests = lazy(
+  () => import("@/components/super-admin/SuperAdminQuotaRequests"),
+);
 
 /** Desktop (.exe) — standalone OTT school access (same module as mobile /super-admin/ott-access). */
 export default function SuperAdminOttAccessMobile({
@@ -40,6 +43,15 @@ export default function SuperAdminOttAccessMobile({
       >
         <OttSchoolAccessPanel embedded editorVariant="desktop" onOpenCatalog={onOpenOttStudio} />
       </Suspense>
+      {/* NEW-WIRE-03: school admins' and teachers' "more quota" requests land here (was never shown). */}
+      <section aria-labelledby="sa-quota-requests" className="mt-6">
+        <h2 id="sa-quota-requests" className="mb-2 text-base font-semibold" style={{ color: "var(--m-text)" }}>
+          Quota reset requests
+        </h2>
+        <Suspense fallback={null}>
+          <SuperAdminQuotaRequests />
+        </Suspense>
+      </section>
     </SuperAdminPageShell>
   );
 }

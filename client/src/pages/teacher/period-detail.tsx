@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useRoute, useLocation } from "wouter";
 import { viswamOttWatchUrl } from "@/lib/learning-path-content";
@@ -5,10 +7,11 @@ import type { LearningPathItem } from "@/lib/learning-path-content";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PeriodDetailPanel } from "@/components/admin/period-detail-panel";
-import { fetchProducts, productLabel } from "@/lib/products";
+import { productLabel } from "@/lib/products";
 import type { SchoolPeriod } from "@/lib/periods";
 import {
   fetchTeacherPeriods,
+  fetchTeacherProductNames,
   markTeacherPeriodComplete,
   restudyTeacherPeriod,
   toggleTeacherPeriodContent,
@@ -25,14 +28,20 @@ export default function TeacherPeriodDetailPage() {
 
   const [loading, setLoading] = useState(true);
   const [periods, setPeriods] = useState<SchoolPeriod[]>([]);
-  const [products, setProducts] = useState<Awaited<ReturnType<typeof fetchProducts>>>([]);
+  const [products, setProducts] = useState<{ code: string; name: string }[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const [loadError, setLoadError] = useState("");
   const load = useCallback(async () => {
     setLoading(true);
-    const [rows, catalog] = await Promise.all([fetchTeacherPeriods(), fetchProducts()]);
-    setPeriods(rows as SchoolPeriod[]);
-    setProducts(catalog);
+    setLoadError("");
+    try {
+      const [rows, catalog] = await Promise.all([fetchTeacherPeriods(), fetchTeacherProductNames()]);
+      setPeriods(rows as SchoolPeriod[]);
+      setProducts(catalog);
+    } catch (err) {
+      setLoadError(loadErrorMessage(err, "this period"));
+    }
     setLoading(false);
   }, []);
 
@@ -104,6 +113,14 @@ export default function TeacherPeriodDetailPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-6">
+        <LoadError className="mx-auto max-w-3xl" message={loadError} onRetry={() => void load()} />
       </div>
     );
   }

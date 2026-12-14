@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { DesktopAppPageShell } from "@/components/desktop/DesktopAppTabBar";
@@ -35,18 +37,16 @@ export default function StudentOmrResultsPage() {
   const [rows, setRows] = useState<OmrSheetResult[]>([]);
   const [browse, setBrowse] = useState<OmrBrowseLevel>({ level: "tests" });
 
+  const [papersError, setPapersError] = useState("");
+  const [rowsError, setRowsError] = useState("");
   const load = useCallback(async () => {
     setLoading(true);
-    try {
-      const [nextPapers, nextRows] = await Promise.all([
-        studentListOmrAssessments().catch(() => [] as OmrAssessment[]),
-        studentListOmrResults().catch(() => [] as OmrSheetResult[]),
-      ]);
-      setPapers(nextPapers);
-      setRows(nextRows);
-    } finally {
-      setLoading(false);
-    }
+    const [p, r] = await Promise.allSettled([studentListOmrAssessments(), studentListOmrResults()]);
+    setPapers(p.status === "fulfilled" ? p.value : []);
+    setRows(r.status === "fulfilled" ? r.value : []);
+    setPapersError(p.status === "rejected" ? loadErrorMessage(p.reason, "OMR papers") : "");
+    setRowsError(r.status === "rejected" ? loadErrorMessage(r.reason, "your OMR results") : "");
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -113,7 +113,9 @@ export default function StudentOmrResultsPage() {
               <h2 className="text-sm font-semibold" style={{ color: "var(--m-text)" }}>
                 {browse.level === "tests" ? "Tests" : browse.level === "classes" ? "Classes" : "Published papers"}
               </h2>
-              {papers.length === 0 ? (
+              {papersError ? (
+                <LoadError message={papersError} onRetry={() => void load()} />
+              ) : papers.length === 0 ? (
                 <VdEmptyState
                   icon={FileSpreadsheet}
                   message="No published OMR papers for your class and school programs yet. Super Admin must use Confirm & Publish (not Save Draft)."
@@ -165,7 +167,9 @@ export default function StudentOmrResultsPage() {
                 <h2 className="text-sm font-semibold" style={{ color: "var(--m-text)" }}>
                   Your results
                 </h2>
-                {rows.length === 0 ? (
+                {rowsError ? (
+                  <LoadError message={rowsError} onRetry={() => void load()} />
+                ) : rows.length === 0 ? (
                   <VdEmptyState
                     icon={FileSpreadsheet}
                     message="When your teacher scans and links your roll number, results will appear here."

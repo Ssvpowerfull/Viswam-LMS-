@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -9,6 +11,7 @@ import { SaButton, SaField, SaMessage } from '@/src/components/super-admin/form-
 import { SaPanel } from '@/src/components/super-admin/premium-ui';
 import {
   BANNER_GRADIENT_PRESETS,
+  type GradientStops,
   BANNER_ICON_OPTIONS,
   BANNER_IMAGE_SIZE_HINT,
   DESKTOP_BANNER_IMAGE_SIZE_HINT,
@@ -66,15 +69,21 @@ export function SuperAdminBannerManager() {
   const [previewLocalUri, setPreviewLocalUri] = useState('');
   const [desktopPreviewLocalUri, setDesktopPreviewLocalUri] = useState('');
 
+  const [loadError, setLoadError] = useState('');
   const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
     // Only show the blocking loader on first load; refocus refreshes silently.
     if (!hasLoadedRef.current) setLoading(true);
-    const rows = await listDashboardBannersAdmin(true);
-    hasLoadedRef.current = true;
-    setBanners(rows);
-    setLoading(false);
+    try {
+      setBanners(await listDashboardBannersAdmin(true));
+      hasLoadedRef.current = true;
+      setLoadError('');
+    } catch (err) {
+      setLoadError(loadErrorMessage(err, 'banners'));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useFocusEffect(
@@ -219,9 +228,11 @@ export function SuperAdminBannerManager() {
 
   if (loading) return <LoadingView label="Loading banners…" />;
 
-  const previewColors = (form.gradientColors?.length ?? 0) >= 2
-    ? form.gradientColors!
-    : BANNER_GRADIENT_PRESETS[0].colors;
+  const formStops = form.gradientColors;
+  const previewColors: GradientStops =
+    formStops && formStops.length >= 2
+      ? [formStops[0], formStops[1], ...formStops.slice(2)]
+      : BANNER_GRADIENT_PRESETS[0].colors;
   const previewImageSrc =
     previewLocalUri ||
     (form.bannerImageUrl ? resolveBannerImageUrl(String(form.bannerImageUrl)) : '');
@@ -236,6 +247,7 @@ export function SuperAdminBannerManager() {
       </Text>
 
       <SaPanel title="Carousel banners">
+        {loadError ? <LoadErrorView message={loadError} onRetry={() => void load()} /> : null}
         {banners.map((banner, index) => (
           <View key={banner.id} style={styles.row}>
             {banner.bannerImageUrl ? (
@@ -282,7 +294,7 @@ export function SuperAdminBannerManager() {
             </View>
           </View>
         ))}
-        <SaButton label="Add banner" onPress={startNew} variant="secondary" />
+        <SaButton label="Add banner" onPress={startNew} variant="outline" />
       </SaPanel>
 
       <SaPanel title={editingId ? 'Edit banner' : 'New banner'}>
@@ -339,7 +351,7 @@ export function SuperAdminBannerManager() {
             label={uploadingImage === 'mobile' ? 'Uploading image…' : 'Upload mobile banner'}
             onPress={() => void pickAndUploadBannerImage('mobile')}
             disabled={uploadingImage !== false}
-            variant="secondary"
+            variant="outline"
           />
           {form.bannerImageUrl ? (
             <SaButton
@@ -348,7 +360,7 @@ export function SuperAdminBannerManager() {
                 setPreviewLocalUri('');
                 setForm((f) => ({ ...f, bannerImageUrl: '' }));
               }}
-              variant="secondary"
+              variant="outline"
             />
           ) : null}
         </View>
@@ -376,7 +388,7 @@ export function SuperAdminBannerManager() {
             label={uploadingImage === 'desktop' ? 'Uploading image…' : 'Upload desktop banner'}
             onPress={() => void pickAndUploadBannerImage('desktop')}
             disabled={uploadingImage !== false}
-            variant="secondary"
+            variant="outline"
           />
           {form.desktopBannerImageUrl ? (
             <SaButton
@@ -385,7 +397,7 @@ export function SuperAdminBannerManager() {
                 setDesktopPreviewLocalUri('');
                 setForm((f) => ({ ...f, desktopBannerImageUrl: '' }));
               }}
-              variant="secondary"
+              variant="outline"
             />
           ) : null}
         </View>
@@ -483,7 +495,7 @@ export function SuperAdminBannerManager() {
 
         <View style={styles.saveRow}>
           <SaButton label={saving ? 'Saving…' : editingId ? 'Save changes' : 'Add banner'} onPress={() => void save()} disabled={saving} />
-          {editingId ? <SaButton label="Cancel edit" onPress={startNew} variant="secondary" /> : null}
+          {editingId ? <SaButton label="Cancel edit" onPress={startNew} variant="outline" /> : null}
         </View>
       </SaPanel>
     </ScrollView>
@@ -491,7 +503,7 @@ export function SuperAdminBannerManager() {
 }
 
 const styles = StyleSheet.create({
-  scroll: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['2xl'] },
+  scroll: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl },
   lead: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
   row: {
     flexDirection: 'row',
@@ -522,12 +534,12 @@ const styles = StyleSheet.create({
   previewWrap: { borderRadius: radius.lg, overflow: 'hidden', marginBottom: spacing.md },
   preview: { minHeight: 140, padding: spacing.lg, justifyContent: 'flex-end', overflow: 'hidden' },
   previewImage: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     width: '100%',
     height: '100%',
   },
   previewScrim: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
   previewEyebrow: { color: 'rgba(255,255,255,0.85)', fontSize: 11, fontWeight: '700', marginBottom: 4 },

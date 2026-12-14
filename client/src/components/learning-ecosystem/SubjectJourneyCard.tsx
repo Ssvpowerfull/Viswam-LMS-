@@ -6,7 +6,8 @@ import { ProgressRing } from "./ProgressRing";
 export type SubjectJourneyItem = {
   id?: string;
   name: string;
-  progress: number;
+  /** undefined = no progress data on this device/server; show no ring rather than a false 0% (HUI-S01). */
+  progress?: number;
   lessonsCompleted?: number;
   totalContent?: number;
   xpEarned?: number;
@@ -19,7 +20,8 @@ type SubjectJourneyCardProps = {
 
 export function SubjectJourneyCard({ subject, onClick }: SubjectJourneyCardProps) {
   const theme = subjectTheme(subject.name);
-  const xp = subject.xpEarned ?? Math.round(subject.progress * 8);
+  // only show XP the gamification API actually reported; never estimate it from progress (HUI-045)
+  const xp = subject.xpEarned;
 
   return (
     <button type="button" onClick={onClick} className="eco-subject-card w-full text-left p-5">
@@ -35,10 +37,10 @@ export function SubjectJourneyCard({ subject, onClick }: SubjectJourneyCardProps
               {(subject.totalContent ?? 0) > 0
                 ? `${subject.totalContent} item${subject.totalContent !== 1 ? 's' : ''} · `
                 : ''}
-              {subject.lessonsCompleted ?? 0} lessons · {xp} XP
+              {subject.lessonsCompleted ?? 0} lessons{xp != null ? ` · ${xp} XP` : ""}
             </p>
           </div>
-          <ProgressRing percent={subject.progress} color={theme.accent} />
+          {subject.progress != null ? <ProgressRing percent={subject.progress} color={theme.accent} /> : null}
         </div>
         <span className="inline-flex items-center gap-1 text-sm font-semibold text-white/90">
           Open lessons <ArrowRight className="h-4 w-4" />

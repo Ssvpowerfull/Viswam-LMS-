@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/LoadError";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { prefetchAdminLearningPathRows } from "@/lib/teacher-api";
@@ -101,10 +102,14 @@ export default function AdminHomeMobile({
     [workspace],
   );
 
+  // fetchAdminProductWorkspace returns null only when the request failed (HUI-042).
+  const [workspaceError, setWorkspaceError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let cancelled = false;
 
     const load = async () => {
+      setWorkspaceError("");
       const cachedWorkspace = getCachedAdminProductWorkspace();
       if (cachedWorkspace) {
         setWorkspace(cachedWorkspace);
@@ -113,16 +118,24 @@ export default function AdminHomeMobile({
         setLoading(true);
       }
 
+      let reached = true;
       const resolvedWorkspace = await fetchAdminProductWorkspace(
         undefined,
         cachedWorkspace ? { force: true } : undefined,
-      );
+      ).catch(() => {
+        reached = false;
+        return null;
+      });
       if (cancelled) return;
 
-      if (resolvedWorkspace) setWorkspace(resolvedWorkspace);
       setLoading(false);
+      if (!resolvedWorkspace) {
+        // keep any cached copy on screen and never overwrite the cache with null
+        if (!cachedWorkspace) setWorkspaceError(`Could not load your licensed programs.${reached ? "" : " Check your connection and try again."}`);
+        return;
+      }
+      setWorkspace(resolvedWorkspace);
       prefetchAdminLearningPathRows();
-
       writeUiCache<AdminHomeCache>(CACHE_KEY, {
         workspace: resolvedWorkspace,
       });
@@ -132,7 +145,7 @@ export default function AdminHomeMobile({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   useEffect(() => {
     const refreshIfStale = () => {
@@ -279,6 +292,10 @@ export default function AdminHomeMobile({
       logoSize="md"
       embedded={embedded}
       loadingPrograms={loading && myPrograms.length === 0}
-    />
+    >
+      {workspaceError ? (
+        <LoadError className="mx-4 mb-4" message={workspaceError} onRetry={() => setReloadKey((k) => k + 1)} />
+      ) : null}
+    </StreamingDashboardShell>
   );
 }

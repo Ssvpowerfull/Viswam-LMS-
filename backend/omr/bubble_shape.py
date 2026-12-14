@@ -322,7 +322,13 @@ def classify_with_shape(
         and largest_frac < params.min_largest_component_frac
     )
     # Tick / slash / thin scribble: elongated low-solidity ink.
-    tick_like = contour_found and (circ < 0.40 or sol < 0.45) and comp < 0.55
+    tick_like = contour_found and (
+        ((circ < 0.40 or sol < 0.45) and comp < 0.55)
+        # A heavy tick drawn through the bubble centre covers the core, so completeness
+        # passes; it is still far less round and solid than any real fill (31 real sheets:
+        # fills have circularity >= 0.49 and solidity >= 0.83, the tick 0.33 / 0.67).
+        or (circ < 0.40 and sol < 0.75)
+    )
     # Cross / X: multiple components or very low solidity with decent ink area.
     cross_like = contour_found and (
         (n_components >= 2 and sol < 0.55)

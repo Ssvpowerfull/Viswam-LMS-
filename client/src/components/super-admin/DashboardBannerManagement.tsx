@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,28 +64,43 @@ export default function DashboardBannerManagement() {
   const [banners, setBanners] = useState<DashboardBanner[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Partial<DashboardBanner>>(emptyForm);
+  const formRef = useRef<HTMLDivElement>(null);
   const [uploadingMobileImage, setUploadingMobileImage] = useState(false);
   const [uploadingDesktopImage, setUploadingDesktopImage] = useState(false);
 
+  const [loadError, setLoadError] = useState("");
   const load = useCallback(async () => {
     setLoading(true);
-    const rows = await listDashboardBannersAdmin(true);
-    setBanners(rows);
-    setLoading(false);
+    try {
+      setBanners(await listDashboardBannersAdmin(true));
+      setLoadError("");
+    } catch (err) {
+      setLoadError(loadErrorMessage(err, "banners"));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  // The form sits below the whole banner list, so bring it into view or the click looks like it did nothing.
+  const showForm = () => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    formRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  };
+
   const startNew = () => {
     setEditingId(null);
     setForm(emptyForm());
+    showForm();
   };
 
   const startEdit = (banner: DashboardBanner) => {
     setEditingId(banner.id);
     setForm({ ...banner });
+    showForm();
   };
 
   const save = async () => {
@@ -191,6 +208,7 @@ export default function DashboardBannerManagement() {
             Add banner
           </Button>
         </div>
+        {loadError ? <LoadError message={loadError} onRetry={() => void load()} /> : null}
         {banners.map((banner, index) => (
           <div key={banner.id} className="flex items-center gap-3 border-t pt-3 first:border-t-0 first:pt-0">
             <div className="min-w-0 flex-1">
@@ -225,7 +243,7 @@ export default function DashboardBannerManagement() {
         ))}
       </div>
 
-      <div className="rounded-2xl border bg-white p-5 space-y-4">
+      <div ref={formRef} className="scroll-mt-4 rounded-2xl border bg-white p-5 space-y-4">
         <h3 className="font-semibold text-slate-900">{editingId ? "Edit banner" : "New banner"}</h3>
 
         <div className="grid gap-3 sm:grid-cols-2">

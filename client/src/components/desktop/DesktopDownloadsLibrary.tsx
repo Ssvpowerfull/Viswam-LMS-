@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/LoadError";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { CheckSquare, Download, Film, Play, RefreshCw, Square, Trash2 } from "lucide-react";
@@ -83,6 +84,9 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [files, setFiles] = useState<DesktopOfflineOttFile[]>([]);
   const [serverDownloadCount, setServerDownloadCount] = useState(0);
+  // Device storage and the server are read separately so one failing never looks like "no downloads" (HUI-041).
+  const [libraryError, setLibraryError] = useState("");
+  const [serverError, setServerError] = useState("");
   const [offlineScope, setOfflineScope] = useState(() => getResolvedDesktopOttScope(role));
   const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
   const [downloadTitles, setDownloadTitles] = useState<Record<string, string>>({});
@@ -122,9 +126,20 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
     }
     if (!opts?.silent) setLoading(true);
     else setRefreshing(true);
+    setLibraryError("");
+    setServerError("");
+    let rows: Awaited<ReturnType<typeof listDesktopOfflineOtt>>;
     try {
-      const rows = await listDesktopOfflineOtt(offlineScope);
-      let server: Awaited<ReturnType<typeof fetchTeacherOttDownloads>> = [];
+      rows = await listDesktopOfflineOtt(offlineScope);
+    } catch {
+      setFiles([]);
+      setLibraryError("Could not read the videos saved on this device.");
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+    let server: Awaited<ReturnType<typeof fetchTeacherOttDownloads>> = [];
+    try {
       if (role === "teacher") {
         const [downloads, quota] = await Promise.all([
           fetchTeacherOttDownloads(),
@@ -144,6 +159,10 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
       } else {
         setServerDownloadCount(0);
       }
+    } catch {
+      setServerError("Could not reach the server, so some titles and your monthly download count may be missing.");
+    }
+    try {
       const titleById = new Map<string, string>();
       for (const row of server) {
         const id = String(row.contentId || "").trim();
@@ -163,9 +182,6 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
           return file;
         }),
       );
-    } catch {
-      setFiles([]);
-      setServerDownloadCount(0);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -518,12 +534,16 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
         </div>
       ) : null}
 
-      {filtered.length === 0 ? (
+      {libraryError || serverError ? (
+        <LoadError className="mb-4" message={libraryError || serverError} onRetry={() => void load()} />
+      ) : null}
+
+      {libraryError ? null : filtered.length === 0 ? (
         <VdEmptyState
           icon={Film}
           message={
             files.length === 0
-              ? serverDownloadCount > 0
+              ? !serverError && serverDownloadCount > 0
                 ? `Your account shows ${serverDownloadCount} download${serverDownloadCount === 1 ? "" : "s"} this month, but no video files are on this device yet. Open My Programs, tap a video, and choose Download again.`
                 : "Open My Programs, tap Download on a video, and it will appear here for offline viewing."
               : "No matching downloads. Try clearing your filters or search."

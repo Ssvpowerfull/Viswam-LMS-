@@ -1,4 +1,5 @@
 import { isDesktopApp } from "@/lib/is-desktop-app";
+import { cn } from "@/lib/utils";
 import { getMediaBaseUrl } from "@/lib/api-config";
 import { CENTURY_SKILLS_LABEL } from "@/lib/desktop/dashboard-tiles";
 import { toSameOriginUploadPath } from "@/lib/media-url";
@@ -421,7 +422,7 @@ export function StreamingDashboardShell({
   return (
     <VdPage
       noPad={embedded}
-      className={embedded ? "pb-8 pt-0" : undefined}
+      className={cn(embedded && "pb-8 pt-0", !isDesktopApp() && "vd-streaming-web")}
     >
       {!embedded ? (
         <VdTopBar

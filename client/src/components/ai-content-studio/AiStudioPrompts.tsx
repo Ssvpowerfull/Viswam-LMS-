@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -33,7 +35,7 @@ export function AiStudioPromptsPanel() {
   const [templatePrompt, setTemplatePrompt] = useState("");
   const [validationPrompt, setValidationPrompt] = useState("");
 
-  const { data: prompts = [] } = useQuery({
+  const { data: prompts = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["ai-prompts"],
     queryFn: () => aiStudioApi.listPrompts() as Promise<PromptDoc[]>,
   });
@@ -86,8 +88,14 @@ export function AiStudioPromptsPanel() {
     },
   });
 
-  if (!prompts.length) {
+  if (isLoading) {
     return <p className="text-sm text-slate-500">Loading prompts…</p>;
+  }
+  if (isError && !prompts.length) {
+    return <LoadError message={loadErrorMessage(error, "prompts")} onRetry={() => void refetch()} />;
+  }
+  if (!prompts.length) {
+    return <p className="text-sm text-slate-500">No prompts configured yet.</p>;
   }
 
   return (

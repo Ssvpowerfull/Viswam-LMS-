@@ -1,3 +1,5 @@
+import { LoadError } from '@/components/LoadError';
+import { loadErrorMessage } from '@/lib/http-error';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
@@ -8,7 +10,7 @@ import {
   restudyAdminPeriod,
   type SchoolPeriod,
 } from '@/lib/periods';
-import { fetchProducts, productLabel, type Product } from '@/lib/products';
+import { fetchSchoolAdminProducts, productLabel, type Product } from '@/lib/products';
 import { AdminPageShell } from '@/components/admin/admin-ui';
 import { SuperAdminEmptyState } from '@/components/super-admin/premium';
 import { useToast } from '@/hooks/use-toast';
@@ -29,12 +31,16 @@ export default function AdminPeriodDetail({ periodId, readOnly = false }: Props)
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
-      const [p, prods] = await Promise.all([fetchAdminPeriods(), fetchProducts()]);
+      const [p, prods] = await Promise.all([fetchAdminPeriods(), fetchSchoolAdminProducts()]);
       setPeriods(p);
       setProducts(prods);
+    } catch (err) {
+      setLoadError(loadErrorMessage(err, 'this period'));
     } finally {
       setLoading(false);
     }
@@ -118,7 +124,15 @@ export default function AdminPeriodDetail({ periodId, readOnly = false }: Props)
   if (loading) {
     return (
       <div className="flex justify-center py-16">
-        <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald)]" />
+        <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald-strong)]" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="p-6">
+        <LoadError message={loadError} onRetry={() => void load()} />
       </div>
     );
   }

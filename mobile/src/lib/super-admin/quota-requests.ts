@@ -1,3 +1,4 @@
+import { loadFailed } from '@/src/lib/http-error';
 import { saFetch } from './fetch';
 
 export type OttQuotaResetRequest = {
@@ -21,7 +22,9 @@ export async function fetchSuperAdminQuotaResetRequests(
   const res = await saFetch<OttQuotaResetRequest[]>(
     `/api/super-admin/ott/quota-reset-requests?status=${encodeURIComponent(status)}`,
   );
-  return res.ok && Array.isArray(res.data) ? res.data : [];
+  // a failed read must not read as "No pending requests" (HUI-097)
+  if (!res.ok) throw loadFailed(res, 'quota requests');
+  return Array.isArray(res.data) ? res.data : [];
 }
 
 export async function approveSuperAdminQuotaResetRequest(

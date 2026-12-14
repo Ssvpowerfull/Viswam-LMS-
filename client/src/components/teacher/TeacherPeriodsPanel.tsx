@@ -1,11 +1,14 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { Clock, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { fetchProducts, productLabel, type Product } from "@/lib/products";
+import { productLabel } from "@/lib/products";
 import {
   fetchTeacherPeriods,
+  fetchTeacherProductNames,
   teacherPeriodMatchesFilters,
   type TeacherProductScope,
 } from "@/lib/teacher-api";
@@ -28,16 +31,23 @@ export function TeacherPeriodsPanel({
   const [, setLocation] = useLocation();
   const [loading, setLoading] = useState(true);
   const [periods, setPeriods] = useState<SchoolPeriod[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<{ code: string; name: string }[]>([]);
 
+  const [loadError, setLoadError] = useState("");
   const load = useCallback(async () => {
     setLoading(true);
-    const [rows, catalog] = await Promise.all([
-      fetchTeacherPeriods(selectedProduct === "all" ? undefined : selectedProduct),
-      fetchProducts(),
-    ]);
-    setPeriods(rows);
-    setProducts(catalog);
+    setLoadError("");
+    try {
+      const [rows, catalog] = await Promise.all([
+        fetchTeacherPeriods(selectedProduct === "all" ? undefined : selectedProduct),
+        fetchTeacherProductNames(),
+      ]);
+      setPeriods(rows);
+      setProducts(catalog);
+    } catch (err) {
+      setPeriods([]);
+      setLoadError(loadErrorMessage(err, "periods"));
+    }
     setLoading(false);
   }, [selectedProduct]);
 
@@ -86,6 +96,8 @@ export function TeacherPeriodsPanel({
       </div>
     );
   }
+
+  if (loadError) return <LoadError message={loadError} onRetry={() => void load()} />;
 
   if (periods.length === 0) {
     return (

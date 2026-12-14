@@ -1,3 +1,5 @@
+import { loadErrorMessage } from "@/lib/http-error";
+import { LoadError } from "@/components/LoadError";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -112,6 +114,7 @@ export default function SuperAdminLearningPaths({
   const linksCacheKey = `lp-browse-links:${variant}`;
   const productsCacheKey = `lp-browse-products:${variant}`;
   const { toast } = useToast();
+  const [productsError, setProductsError] = useState("");
   const [products, setProducts] = useState<Product[]>(
     () => readUiCache<Product[]>(productsCacheKey) ?? [],
   );
@@ -191,9 +194,17 @@ export default function SuperAdminLearningPaths({
         setProductCode(ws.admin.primaryProductCode);
       }
     } else {
-      const p = await fetchProducts();
+      const p = await fetchProducts({ strict: true })
+      .then((list) => {
+        setProductsError("");
+        return list;
+      })
+      .catch((err: unknown) => {
+        setProductsError(loadErrorMessage(err, "products")); // shown, not read as "no products" (F-7)
+        return [] as Product[];
+      });
       setProducts(p);
-      writeUiCache(productsCacheKey, p);
+      if (p.length) writeUiCache(productsCacheKey, p);
     }
     await loadLinks();
     setLoading(false);
@@ -208,22 +219,31 @@ export default function SuperAdminLearningPaths({
     setPage(1);
   }, [productCode]);
 
+  // Clear the previous product's curriculum first and ignore late responses, so filters never mix products (HUI-070).
+  const [curriculumError, setCurriculumError] = useState("");
+  const [curriculumReload, setCurriculumReload] = useState(0);
   useEffect(() => {
-    if (!productCode) {
-      setClasses([]);
-      setSubjects([]);
-      return;
-    }
+    setClasses([]);
+    setSubjects([]);
+    setCurriculumError("");
+    if (!productCode) return;
+    let cancelled = false;
     const loadCurriculum = isSchoolAdmin
       ? fetchAdminProductCurriculum
       : fetchProductCurriculum;
     loadCurriculum(productCode).then((data) => {
+      if (cancelled) return;
       if (data) {
         setClasses(data.classes);
         setSubjects(data.subjects);
+      } else {
+        setCurriculumError("Could not load classes and subjects for this product.");
       }
     });
-  }, [productCode, isSchoolAdmin]);
+    return () => {
+      cancelled = true;
+    };
+  }, [productCode, isSchoolAdmin, curriculumReload]);
 
   const productName = products.find((p) => p.code === productCode)?.name || "All products";
 
@@ -526,6 +546,10 @@ export default function SuperAdminLearningPaths({
 
   return (
     <div className="space-y-0 -mx-1 sm:-mx-2">
+      {curriculumError ? (
+        <LoadError className="mb-4" message={curriculumError} onRetry={() => setCurriculumReload((n) => n + 1)} />
+      ) : null}
+      {productsError ? <LoadError className="mb-4" message={productsError} onRetry={() => void load()} /> : null}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 px-1">
         <div className="viswam-streaming-scope streaming-mode-tabs">
           <button
@@ -552,7 +576,7 @@ export default function SuperAdminLearningPaths({
         {screenMode === "manage" && !readOnly ? (
           <Button
             size="sm"
-            className="bg-[var(--brand-emerald)] hover:bg-[var(--brand-emerald-hover)] text-white"
+            className="bg-[var(--brand-emerald-strong)] hover:bg-[var(--brand-emerald-strong-hover)] text-white"
             onClick={() => setAddOpen(true)}
           >
             <Plus className="h-4 w-4 mr-2" />
@@ -605,7 +629,7 @@ export default function SuperAdminLearningPaths({
                 : "Manage hundreds of YouTube lessons in one place. Filter by product, class, and subject. Uploaded files stay in "}
               {!readOnly && (
                 <>
-                  <span className="font-semibold text-[var(--brand-emerald)]">Viswam OTT</span> — this tab is links only.
+                  <span className="font-semibold text-[var(--brand-emerald-strong)]">Viswam OTT</span> — this tab is links only.
                 </>
               )}
             </p>
@@ -616,7 +640,7 @@ export default function SuperAdminLearningPaths({
             {!readOnly && (
               <Button
                 size="lg"
-                className="bg-[var(--brand-emerald)] hover:bg-[var(--brand-emerald-hover)] text-white shadow-lg shadow-emerald-900/30 h-11 px-6 font-semibold"
+                className="bg-[var(--brand-emerald-strong)] hover:bg-[var(--brand-emerald-strong-hover)] text-white shadow-lg shadow-emerald-900/30 h-11 px-6 font-semibold"
                 onClick={() => setAddOpen(true)}
               >
                 <Plus className="h-5 w-5 mr-2" />
@@ -756,7 +780,7 @@ export default function SuperAdminLearningPaths({
       <div className="mt-4 min-h-[420px]">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-24 gap-3">
-            <Loader2 className="h-10 w-10 animate-spin text-[var(--brand-emerald)]" />
+            <Loader2 className="h-10 w-10 animate-spin text-[var(--brand-emerald-strong)]" />
             <p className="text-slate-500">Loading your video library…</p>
           </div>
         ) : filteredLinks.length === 0 ? (
@@ -810,7 +834,7 @@ export default function SuperAdminLearningPaths({
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2 text-[var(--brand-navy)]">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--brand-emerald)]/15">
-                <Youtube className="h-5 w-5 text-[var(--brand-emerald)]" />
+                <Youtube className="h-5 w-5 text-[var(--brand-emerald-strong)]" />
               </span>
               Add YouTube videos
             </SheetTitle>
@@ -1143,7 +1167,7 @@ function VideoCard({
         <h3 className="font-semibold text-[var(--brand-navy)] line-clamp-2 text-sm sm:text-base leading-snug min-h-[2.5rem]">
           {row.title}
         </h3>
-        <p className="text-xs text-[var(--brand-emerald)] font-medium truncate">
+        <p className="text-xs text-[var(--brand-emerald-strong)] font-medium truncate">
           {extractPlainSubjectName(row.subject?.name || "Subject")}
         </p>
         {!readOnly && (

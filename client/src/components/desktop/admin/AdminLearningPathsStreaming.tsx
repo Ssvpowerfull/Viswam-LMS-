@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Redirect, useLocation, useSearch } from "wouter";
 import {
@@ -91,6 +93,7 @@ export default function AdminLearningPathsStreaming() {
   const warmProductCount = warmProducts.length;
   const cachedRowCount = cachedRows?.length ?? 0;
 
+  const [loadError, setLoadError] = useState("");
   const load = useCallback(async () => {
     try {
       sessionStorage.removeItem(CACHE_KEY);
@@ -107,9 +110,13 @@ export default function AdminLearningPathsStreaming() {
       setLoading(true);
     }
 
+    setLoadError("");
     const catalog = await loadStreamingLearningPathCatalog("admin", {
       includeAbacus: false,
-    }).catch(() => null);
+    }).catch((err: unknown) => {
+      setLoadError(loadErrorMessage(err, "your programs"));
+      return null;
+    });
     applyCatalog(catalog);
     setLoading(false);
   }, [applyCatalog, cachedRowCount, warmProductCount]);
@@ -125,6 +132,8 @@ export default function AdminLearningPathsStreaming() {
       refreshInFlightRef.current = true;
       void loadStreamingLearningPathCatalog("admin", { includeAbacus: false })
         .then((catalog) => applyCatalog(catalog))
+        // background refresh: keep the last good catalog on screen; the first load reports failures
+        .catch(() => undefined)
         .finally(() => {
           refreshInFlightRef.current = false;
         });
@@ -160,13 +169,13 @@ export default function AdminLearningPathsStreaming() {
           <div className="mt-6 h-px w-full bg-white/12" />
           <div className="mt-5 grid grid-cols-2 gap-4 md:max-w-[28rem]">
             <div>
-              <div className="text-4xl font-extrabold text-white">{browseProducts.length}</div>
+              <div className="text-4xl font-extrabold text-white">{loadError && !rows.length ? "—" : browseProducts.length}</div>
               <div className="mt-1 text-[11px] font-bold uppercase tracking-[0.16em] text-white/70">
                 Programs
               </div>
             </div>
             <div className="border-l border-white/12 pl-5">
-              <div className="text-4xl font-extrabold text-white">Ready</div>
+              <div className="text-4xl font-extrabold text-white">{loadError && !rows.length ? "—" : "Ready"}</div>
               <div className="mt-1 text-[11px] font-bold uppercase tracking-[0.16em] text-white/70">
                 Your learning space
               </div>
@@ -182,6 +191,10 @@ export default function AdminLearningPathsStreaming() {
         Your collection
       </VdSectionTitle>
 
+      {loadError && !rows.length ? (
+        <LoadError className="mb-4" message={loadError} onRetry={() => void load()} />
+      ) : null}
+      {loadError && !rows.length ? null : (
       <StreamingLearningPathsBrowse
         className="my-programs-desktop-browse min-h-[calc(100dvh-7.5rem)]"
         items={viswamRows}
@@ -200,6 +213,7 @@ export default function AdminLearningPathsStreaming() {
         licensedScope={licensedScope}
         folderReferenceItems={rows}
       />
+      )}
 
       <LearningPathItemActionsDialog
         row={preview}

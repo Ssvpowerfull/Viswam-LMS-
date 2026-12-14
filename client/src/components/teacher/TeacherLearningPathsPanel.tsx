@@ -1,3 +1,5 @@
+import { LoadError } from '@/components/LoadError';
+import { loadErrorMessage } from '@/lib/http-error';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { BookOpen, ChevronRight, Loader2 } from "lucide-react";
@@ -50,11 +52,19 @@ export function TeacherLearningPathsPanel({
   const [loading, setLoading] = useState(true);
   const [subjects, setSubjects] = useState<TeacherLearningSubject[]>([]);
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
-    const rows = await fetchTeacherLearningPaths();
-    setSubjects(rows.filter((s) => (s.vishwamEduContent?.length || 0) > 0));
-    setLoading(false);
+    setLoadError('');
+    try {
+      const rows = await fetchTeacherLearningPaths(undefined, { strict: true });
+      setSubjects(rows.filter((s) => (s.vishwamEduContent?.length || 0) > 0));
+    } catch (err) {
+      // a failed read must not show as "No learning content yet" (HUI-061)
+      setLoadError(loadErrorMessage(err, 'learning content'));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -129,6 +139,10 @@ export function TeacherLearningPathsPanel({
         Loading learning paths…
       </div>
     );
+  }
+
+  if (loadError) {
+    return <LoadError message={loadError} onRetry={() => void load()} />;
   }
 
   if (scopedSubjects.length === 0) {

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, Component, type ReactNode } from "react";
 import { useLocation } from "wouter";
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage, loadFailed } from "@/lib/http-error";
 import {
   ArrowLeft,
   Building2,
@@ -131,15 +133,18 @@ export default function SuperAdminSchoolsMobile({
   const menuRef = useRef<HTMLDivElement | null>(null);
   const bulkFileRef = useRef<HTMLInputElement | null>(null);
 
+  const [loadError, setLoadError] = useState("");
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
     try {
       const res = await apiFetch("/api/super-admin/admins");
-      const json = await res.json().catch(() => null);
+      if (!res.ok) throw loadFailed(res, "schools");
+      const json = await res.json();
       const list = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
       setRows(list.map(mapRow));
-    } catch {
-      setRows([]);
+    } catch (err) {
+      setLoadError(loadErrorMessage(err, "schools"));
     } finally {
       setLoading(false);
     }
@@ -436,11 +441,12 @@ export default function SuperAdminSchoolsMobile({
         Schools ({query.trim() ? `${filtered.length} of ${rows.length}` : rows.length})
       </SaSectionTitle>
 
+      {!loading && loadError ? <LoadError className="mb-4" message={loadError} onRetry={() => void load()} /> : null}
       {loading ? (
         <div className="py-16 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
           Loading schools…
         </div>
-      ) : filtered.length === 0 ? (
+      ) : loadError && !rows.length ? null : filtered.length === 0 ? (
         <div
           className="rounded-2xl border border-dashed py-10 text-center text-sm"
           style={{ borderColor: "var(--m-border)", color: "var(--m-text-muted)" }}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TeacherOmrRosterUpload } from './TeacherOmrRosterUpload';
-import { omrStudentLabel, type OmrRosterData } from '@/src/lib/omr-api';
+import { omrRollKey, omrStudentLabel, type OmrRosterData } from '@/src/lib/omr-api';
 import {
   ActivityIndicator,
   Alert,
@@ -14,7 +14,6 @@ import {
   Text,
   TextInput,
   View,
-  type TextInputInstance,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -42,7 +41,9 @@ import {
   type RollConflictDecision,
 } from './scanner/RollConflictModal';
 import { withEditedRoll } from './scanner/rollNumberEdit';
-import { waitAtLeast } from './scanner/unsureQuestions';
+import { pendingDecisionText, pendingDecisions, waitAtLeast } from './scanner/unsureQuestions';
+import { RollBoxPreview } from './scanner/RollBoxPreview';
+import { resolveMediaUrl } from '@/src/lib/media-url';
 import {
   formatTestNameMismatchAlert,
   sheetTestNameMismatch,
@@ -181,7 +182,7 @@ function RollDigitStrip({
     return Array.from({ length: count }, (_, i) => chars[i] ?? '');
   };
   const [boxes, setBoxes] = useState<string[]>(seed);
-  const refs = useRef<Array<TextInputInstance | null>>([]);
+  const refs = useRef<Array<TextInput | null>>([]);
 
   useEffect(() => {
     setBoxes((prev) => {
@@ -532,7 +533,7 @@ export function TeacherOmrScannerScreen() {
                 String(r.section || '').trim().toUpperCase() ===
                 String(section || '').trim().toUpperCase(),
             )
-            .map((r) => String(r.rollNumber || '').trim().toUpperCase())
+            .map((r) => omrRollKey(r.rollNumber))
             .filter(Boolean),
         ),
       ];
@@ -1033,7 +1034,7 @@ export function TeacherOmrScannerScreen() {
         ...existingScannedRolls,
         ...sheets.filter((s) => s.scanResult.rollNumberComplete).map((s) => s.rollNumber.trim()),
       ]
-        .map((r) => r.toUpperCase())
+        .map(omrRollKey)
         .filter(Boolean),
     );
 
@@ -1066,7 +1067,7 @@ export function TeacherOmrScannerScreen() {
             continue;
           }
           const roll = (scanResult.rollNumber || '').trim();
-          const rollKey = roll.toUpperCase();
+          const rollKey = omrRollKey(roll);
           if (
             roll &&
             scanResult.rollNumberComplete &&
@@ -1085,7 +1086,7 @@ export function TeacherOmrScannerScreen() {
               continue;
             }
             const edited = decision.roll.trim();
-            const editedKey = edited.toUpperCase();
+            const editedKey = omrRollKey(edited);
             if (
               !edited ||
               seenRolls.has(editedKey) ||
@@ -1102,7 +1103,7 @@ export function TeacherOmrScannerScreen() {
             scanResult = withEditedRoll(scanResult, edited);
           }
           handleScanned(scanResult, uri);
-          const keptRoll = (scanResult.rollNumber || '').trim().toUpperCase();
+          const keptRoll = omrRollKey(scanResult.rollNumber);
           if (keptRoll && scanResult.rollNumberComplete) seenRolls.add(keptRoll);
           added += 1;
           if (!scanResult.rollNumberComplete) unclearRoll += 1;
@@ -1164,7 +1165,7 @@ export function TeacherOmrScannerScreen() {
     for (const job of queueJobs) {
       if (job.discarded) continue;
       const ready = sheets.find((sheet) => sheet.uri === job.uri);
-      const roll = String(job.rollNumber || '').trim().toUpperCase();
+      const roll = omrRollKey(job.rollNumber);
       // Submitted sheets stay in the device journal until forget runs; never
       // show them as "100% saved" cards when this exam already has that roll.
       if (!ready && roll && submittedRolls.has(roll) && (job.delivered || job.progress >= 100)) continue;
@@ -1458,6 +1459,21 @@ export function TeacherOmrScannerScreen() {
           { text: 'Review sheets', style: 'cancel', onPress: () => resolve(false) },
           { text: 'Submit anyway', onPress: () => resolve(true) },
         ]);
+      });
+      if (!proceed) return;
+    }
+
+    const undecided = sheets.filter((s) => pendingDecisions(s.scanResult, s.answers).length).length;
+    if (undecided) {
+      const proceed = await new Promise<boolean>((resolve) => {
+        Alert.alert(
+          'Questions still need your decision',
+          `${undecided} sheet${undecided === 1 ? ' has' : 's have'} questions the scanner could not decide (tick, cross, dot or circled bubble). Undecided questions get no marks.`,
+          [
+            { text: 'Review sheets', style: 'cancel', onPress: () => resolve(false) },
+            { text: 'Submit anyway', onPress: () => resolve(true) },
+          ],
+        );
       });
       if (!proceed) return;
     }
@@ -1845,10 +1861,13 @@ export function TeacherOmrScannerScreen() {
                       item.scanResult,
                       selectedAssessment?.testName,
                     );
-                    const rosterMatches = (roster?.students || []).filter(student => student.rollNumber === item.rollNumber.trim().toUpperCase()
+                    const rosterMatches = (roster?.students || []).filter(student => omrRollKey(student.rollNumber) === omrRollKey(item.rollNumber)
                       && student.classNumber === selectedAssessment?.classNumber);
                     const sectionMatches = section ? rosterMatches.filter(student => student.section === section.toUpperCase()) : rosterMatches;
                     const nameMatches = sectionMatches.length ? sectionMatches : rosterMatches.filter(student => !student.section);
+                    const pending = pendingDecisions(item.scanResult, item.answers);
+                    const pendingQs = new Set(pending.map((p) => p.question));
+                    const correctedUri = resolveMediaUrl(item.scanResult.correctedImageUrl || '');
                     const studentName = nameMatches.length === 1 ? nameMatches[0].studentName
                       : item.scanResult.studentNameSource === 'account' ? item.scanResult.studentName : undefined;
                     return (
@@ -1898,6 +1917,9 @@ export function TeacherOmrScannerScreen() {
                                 autoCorrect={false}
                               />
                             )}
+                            {correctedUri && item.scanResult.rollRegion ? (
+                              <RollBoxPreview uri={correctedUri} region={item.scanResult.rollRegion} textColor={colors.textMuted} />
+                            ) : null}
                           </View>
                         </View>
 
@@ -1937,6 +1959,13 @@ export function TeacherOmrScannerScreen() {
                             <View style={styles.detailPill}>
                               <Text style={styles.detailPillText}>
                                 Automated read complete
+                              </Text>
+                            </View>
+                          ) : null}
+                          {pending.length ? (
+                            <View style={styles.detailPill}>
+                              <Text style={[styles.detailPillText, { color: colors.danger }]}>
+                                {pendingDecisionText(pending)}
                               </Text>
                             </View>
                           ) : null}
@@ -2012,7 +2041,9 @@ export function TeacherOmrScannerScreen() {
                               const selected = item.answers[String(q)] || [];
                               return (
                                 <View key={`${item.id}-q-${q}`} style={styles.answerRow}>
-                                  <Text style={styles.qNum}>Q{q}</Text>
+                                  <Text style={[styles.qNum, pendingQs.has(q) && { color: colors.danger, fontWeight: '800' }]}>
+                                    Q{q}
+                                  </Text>
                                   <View style={styles.optionRow}>
                                     {OMR_OPTIONS.map((opt) => {
                                       const on = selected.includes(opt);
@@ -2034,6 +2065,17 @@ export function TeacherOmrScannerScreen() {
                                       );
                                     })}
                                   </View>
+                                  {pendingQs.has(q) ? (
+                                    <Text
+                                      style={{ width: 58, marginLeft: 6, fontSize: 11, fontWeight: '700', color: colors.danger }}
+                                      accessibilityLabel={`Question ${q} needs your decision`}
+                                    >
+                                      {(() => {
+                                        const hint = pending.find((p) => p.question === q)?.suggested;
+                                        return hint ? `maybe ${hint}` : 'check';
+                                      })()}
+                                    </Text>
+                                  ) : null}
                                 </View>
                               );
                             })}

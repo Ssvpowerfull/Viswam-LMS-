@@ -348,10 +348,10 @@ export function PathsOttVideoDetail({
   const ottMode = resolveOttMode(quota);
   const showStream =
     quota == null
-      ? true
+      ? false
       : (ottMode === 'stream' || ottMode === 'hybrid') && quota.streamingEnabled !== false;
   const showDownload =
-    quota == null ? true : ottMode === 'download' || ottMode === 'hybrid';
+    quota == null ? false : ottMode === 'download' || ottMode === 'hybrid';
   const hybridMode = ottMode === 'hybrid' || (showStream && showDownload);
 
   const watchOnline = async () => {
@@ -606,6 +606,7 @@ export function PathsOttVideoDetail({
             nativePlaybackUrl={streaming.nativePlaybackUrl}
             playbackUris={streaming.playbackUris}
             castUrl={streaming.castUrl}
+            posterUrl={streaming.thumbnailUrl}
             subtitleUrl={streaming.subtitleUrl}
             screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
             allowCasting

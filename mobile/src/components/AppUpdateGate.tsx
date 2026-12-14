@@ -76,14 +76,14 @@ function ForceUpdateModal({
           <Text style={styles.title}>Update required</Text>
           <Text style={styles.body}>
             {check.message ||
-              'A new version is available on the Play Store. Please update to continue using SkillHour.'}
+              `A new version is available on the ${storeName(check.platform)}. Please update to continue using SkillHour.`}
           </Text>
           <Text style={styles.versionLine}>
             Your version: {check.currentVersion} · Required: {check.latestVersion}
           </Text>
           <Pressable style={styles.primaryBtn} onPress={onOpenStore} disabled={checking}>
             <Text style={styles.primaryBtnText}>
-              {checking ? 'Checking…' : 'Update on Play Store'}
+              {checking ? 'Checking…' : `Update on ${storeName(check.platform)}`}
             </Text>
           </Pressable>
           <Text style={styles.footerHint}>
@@ -93,6 +93,13 @@ function ForceUpdateModal({
       </View>
     </Modal>
   );
+}
+
+/** The store the update button actually opens (HUI-082: iOS was told "Play Store"). */
+function storeName(platform: ReleaseCheck['platform']): string {
+  if (platform === 'ios') return 'App Store';
+  if (platform === 'android') return 'Play Store';
+  return 'download page';
 }
 
 function SoftUpdateBanner({
@@ -109,7 +116,7 @@ function SoftUpdateBanner({
       <View style={styles.bannerText}>
         <Text style={styles.bannerTitle}>Update available</Text>
         <Text style={styles.bannerSub} numberOfLines={2}>
-          Version {check.latestVersion} is on the Play Store
+          Version {check.latestVersion} is on the {storeName(check.platform)}
         </Text>
       </View>
       <Pressable style={styles.bannerUpdate} onPress={onUpdate}>

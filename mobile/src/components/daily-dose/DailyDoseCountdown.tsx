@@ -32,7 +32,12 @@ export function DailyDoseCountdown({ secondsUntilNext = 0 }: { secondsUntilNext?
       <View style={styles.copy}>
         <Text style={styles.label}>NEXT DAILY EDITION</Text>
         <Text style={[styles.text, { color: theme.text }]}>
-          {left > 0 ? formatCountdown(left) : 'Preparing the next rotation…'}
+          {/* server 0 means nothing is scheduled, not "preparing" (HUI-038) */}
+          {left > 0
+            ? formatCountdown(left)
+            : secondsUntilNext > 0
+              ? 'Preparing the next rotation…'
+              : 'No next edition scheduled yet'}
         </Text>
       </View>
       <View style={styles.liveDot} />

@@ -18,6 +18,20 @@ function formatMs(ms: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+/**
+ * Lesson audio takes audio focus (other apps' music pauses while it plays).
+ * V-S02 (company, 11 Dec 2026): no background or lock-screen audio. With shouldPlayInBackground false,
+ * expo-audio pauses playback when the app leaves the foreground and stops it when the app is closed;
+ * `enableBackgroundPlayback: false` in app.config.ts keeps the iOS background-audio capability off.
+ */
+const LESSON_AUDIO_MODE: AudioMode = {
+  playsInSilentMode: true,
+  interruptionMode: 'doNotMix',
+  shouldPlayInBackground: false,
+  shouldRouteThroughEarpiece: false,
+  allowsRecording: false,
+};
+
 /** Portrait-friendly audio playback - does not lock landscape. */
 export function ViswamAudioPlayer({ uri, title, style }: Props) {
   const source = useMemo(() => ({ uri }), [uri]);
@@ -25,7 +39,10 @@ export function ViswamAudioPlayer({ uri, title, style }: Props) {
   const status = useAudioPlayerStatus(player);
 
   useEffect(() => {
-    void setAudioModeAsync({ playsInSilentMode: true } as AudioMode).catch(() => undefined);
+    // The audio mode is app-wide, so set all of it here rather than inherit the abacus or another screen's.
+    void setAudioModeAsync(LESSON_AUDIO_MODE).catch((err) => {
+      console.warn('[audio] could not set lesson audio mode', err);
+    });
   }, []);
 
   const error = status.error;

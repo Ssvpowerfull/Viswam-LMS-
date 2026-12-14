@@ -1,3 +1,4 @@
+import { loadFailed } from "@/lib/http-error";
 import { API_BASE_URL } from "@/lib/api-config";
 import { getAuthToken } from "@/lib/auth-utils";
 import {
@@ -29,14 +30,10 @@ function authHeaders(): HeadersInit {
 }
 
 export async function fetchOttSchools(): Promise<OttSchoolRow[]> {
-  try {
-    const res = await fetch(`${API_BASE_URL}/api/super-admin/ott/schools`, { headers: authHeaders() });
-    if (!res.ok) return [];
-    const json = await res.json().catch(() => ({}));
-    return Array.isArray(json.data) ? json.data : [];
-  } catch {
-    return [];
-  }
+  const res = await fetch(`${API_BASE_URL}/api/super-admin/ott/schools`, { headers: authHeaders() });
+  if (!res.ok) throw loadFailed(res, "schools");
+  const json = await res.json();
+  return Array.isArray(json.data) ? json.data : [];
 }
 
 function mapOttRowsToAccessVideos(rows: OttVideoRow[]): VideoForAccess[] {

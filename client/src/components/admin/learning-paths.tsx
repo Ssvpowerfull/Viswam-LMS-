@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/LoadError';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -356,8 +357,10 @@ export default function AdminLearningPaths() {
     setSubjectFilter('all');
   }, [classFilter]);
 
+  const [loadError, setLoadError] = useState('');
   const loadLearningPaths = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const token = localStorage.getItem('authToken');
       const headers = {
@@ -372,6 +375,11 @@ export default function AdminLearningPaths() {
       ]);
 
       setCatalogProducts((workspace?.products || []).map((p) => ({ code: p.code, name: p.name })));
+      // Subjects and content drive what is listed; a failed read must not render as "No learning content yet" (HUI-028).
+      if (!subjectsResponse.ok || !contentResponse.ok) {
+        const bad = !subjectsResponse.ok ? subjectsResponse : contentResponse;
+        setLoadError(`Could not load learning paths.`);
+      }
 
       let subjectsArray: any[] = [];
       if (subjectsResponse.ok) {
@@ -463,6 +471,7 @@ export default function AdminLearningPaths() {
     } catch (error) {
       console.error('Failed to fetch subjects with content:', error);
       setSubjectsWithContent([]);
+      setLoadError('Could not load learning paths. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -526,17 +535,22 @@ export default function AdminLearningPaths() {
         </div>
       }
     >
-      <div className="flex flex-wrap gap-2 text-xs text-slate-600">
-        <Badge variant="secondary">{uniqueClassCount} classes</Badge>
-        <Badge variant="secondary">{filteredSubjectsWithContent.length} subjects</Badge>
-        <Badge variant="secondary">{totalContentItemsInView} items</Badge>
-      </div>
+      {/* counts are unknown when the read failed, so don't show 0s next to the error (HUI-028, seen in the 12 Dec outage smoke test) */}
+      {loadError ? null : (
+        <div className="flex flex-wrap gap-2 text-xs text-slate-600">
+          <Badge variant="secondary">{uniqueClassCount} classes</Badge>
+          <Badge variant="secondary">{filteredSubjectsWithContent.length} subjects</Badge>
+          <Badge variant="secondary">{totalContentItemsInView} items</Badge>
+        </div>
+      )}
 
       {loading ? (
         <div className="flex items-center justify-center py-16 text-slate-600">
           <Loader2 className="mr-2 h-5 w-5 animate-spin" />
           Loading learning paths…
         </div>
+      ) : loadError ? (
+        <LoadError message={loadError} onRetry={() => void loadLearningPaths()} />
       ) : subjectsWithContent.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-12 text-center">
           <BookOpen className="mx-auto mb-4 h-12 w-12 text-slate-300" />

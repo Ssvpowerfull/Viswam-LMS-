@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { performance } from 'node:perf_hooks';
-import { MongoMemoryServer } from '../../tmp/omr-integration/node_modules/mongodb-memory-server/index.js';
+import { spawn } from 'node:child_process';
 import express from 'express';
 import multer from 'multer';
 import mongoose from 'mongoose';
@@ -11,10 +11,23 @@ import { createOmrJob, listOmrJobs, retryOmrJob } from '../controllers/omrJobCon
 import OmrScanJob from '../models/OmrScanJob.js';
 import { closeOmrWorkers } from '../services/omrWorker.js';
 const scratch = await fs.mkdtemp(path.join(os.tmpdir(),'omr-job-test-'));
+// OMR_TEST_MONGOD: run a local mongod binary in a temporary folder (no test package needed);
+// otherwise the original in-memory server from tmp/omr-integration.
+async function startMongo() {
+  if (process.env.OMR_TEST_MONGOD) {
+    const dbpath = await fs.mkdtemp(path.join(os.tmpdir(), 'omr-job-db-'));
+    const port = 27100 + Math.floor(Math.random() * 800);
+    const proc = spawn(process.env.OMR_TEST_MONGOD, ['--dbpath', dbpath, '--port', String(port), '--bind_ip', '127.0.0.1', '--quiet'], { stdio: 'ignore' });
+    return { getUri: () => `mongodb://127.0.0.1:${port}/omr_isolated_test`, stop: async () => { proc.kill(); await fs.rm(dbpath, { recursive: true, force: true }); } };
+  }
+  const { MongoMemoryServer } = await import('../../tmp/omr-integration/node_modules/mongodb-memory-server/index.js');
+  return MongoMemoryServer.create({instance:{dbName:'omr_isolated_test'}});
+}
 let mongo, server;
 try {
-  mongo = await MongoMemoryServer.create({instance:{dbName:'omr_isolated_test'}});
-  await mongoose.connect(mongo.getUri()); await OmrScanJob.init();
+  mongo = await startMongo();
+  for (let n = 0; ; n++) { try { await mongoose.connect(mongo.getUri(), { serverSelectionTimeoutMS: 1000 }); break; } catch (e) { if (n > 30) throw e; await new Promise(r => setTimeout(r, 300)); } }
+  await OmrScanJob.init();
   const app=express();
   // Only this isolated test server substitutes a local teacher identity.
   app.use((req,res,next)=>{req.user={id:req.get('x-test-owner')||'000000000000000000000001',role:'teacher'};next();});
@@ -22,7 +35,8 @@ try {
   app.post('/jobs',upload.single('sheet'),createOmrJob);app.get('/jobs',listOmrJobs);app.post('/jobs/:jobId/retry',retryOmrJob);
   server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   const base=`http://127.0.0.1:${server.address().port}`;
-  const fixture=await fs.readFile('backend/scripts/omr/_test_fixtures/direct.png');
+  // OMR_TEST_FIXTURE: a real sheet photo when the original fixture set is missing.
+  const fixture=await fs.readFile(process.env.OMR_TEST_FIXTURE || 'backend/scripts/omr/_test_fixtures/direct.png');
   const post=async(captureId,bytes=fixture,owner)=>{
     const form=new FormData();form.append('sessionId','integration');form.append('captureId',captureId);form.append('sheet',new Blob([bytes],{type:'image/png'}),'sheet.png');
     const response=await fetch(`${base}/jobs`,{method:'POST',body:form,headers:owner?{'x-test-owner':owner}:undefined});

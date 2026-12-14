@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
+import { LoadError } from '@/components/LoadError';
+import { loadErrorMessage } from '@/lib/http-error';
 import { fetchAbacusPracticeResults, type AbacusPracticeResult } from '@/lib/abacus-api';
 import { formatAbacusPracticeMode, formatAbacusResultMeta } from '@/lib/abacus-practice-labels';
 import { LMS_ABACUS_ROUTES } from '@/lib/lms-abacus-routes';
@@ -38,18 +40,23 @@ export function AbacusPracticeResultsSection({
   const role = resolveRole(pathname, roleProp);
   const [rows, setRows] = useState<AbacusPracticeResult[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setLoadError('');
     fetchAbacusPracticeResults()
       .then((data) => {
         if (cancelled) return;
         const own = (Array.isArray(data) ? data : []).filter((row) => !row.studentId && !row.studentName);
         setRows(own);
       })
-      .catch(() => {
-        if (!cancelled) setRows([]);
+      .catch((err) => {
+        if (cancelled) return;
+        setRows([]);
+        setLoadError(loadErrorMessage(err, 'your results'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -57,7 +64,7 @@ export function AbacusPracticeResultsSection({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   return (
     <section id="practice-results" className="w-full scroll-mt-24">
@@ -73,7 +80,13 @@ export function AbacusPracticeResultsSection({
           <p className="px-4 py-8 text-center text-sm text-slate-500 sm:px-5 lg:px-6">Loading results…</p>
         ) : null}
 
-        {!loading && rows.length === 0 ? (
+        {!loading && loadError ? (
+          <div className="px-4 py-6 sm:px-5 lg:px-6">
+            <LoadError message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
+          </div>
+        ) : null}
+
+        {!loading && !loadError && rows.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-slate-500 sm:px-5 lg:px-6">
             No results yet. Finish a practice session to see scores here.
           </p>

@@ -12,11 +12,14 @@ import multer from 'multer';
 import { fileURLToPath } from 'url';
 import { dirname, join, extname, basename } from 'path';
 import fs from 'fs';
+import { blockPublicOttFiles } from './middleware/blockPublicOttFiles.js';
+import { loginRateLimit } from './middleware/loginRateLimit.js';
 import axios from 'axios';
 import { cleanCsvCell } from './utils/csv-encoding.js';
 import { spreadsheetBufferToCsv } from './utils/spreadsheet-to-csv.js';
 import { resolveUserDisplayBoard } from './constants/boards.js';
-import { SUPER_ADMIN_CREDENTIALS_LIST } from './constants/superAdminConstants.js';
+import { requiredSecret } from './utils/requiredSecret.js';
+import { resolvePublicRegistrationRole, PUBLIC_REGISTRATION_ROLE_ERROR, pickAvailableUsername } from './utils/publicRegistrationRole.js';
 import { configureMongoDns } from './config/mongo-dns.js';
 
 // Get current directory for ES modules
@@ -38,6 +41,7 @@ import Event from './models/Event.js';
 
 // Import routes
 import superAdminRoutes from './routes/superAdmin.js';
+import platformIntelligenceRoutes from './routes/platformIntelligence.js';
 import appReleaseRoutes from './routes/appRelease.js';
 import dailyDoseRoutes from './routes/dailyDose.js';
 import internalRoutes from './routes/internal.js';
@@ -82,6 +86,7 @@ import {
 import { uploadSchoolsCsv, downloadSchoolsCsvTemplate } from './controllers/superAdminController.js';
 import { uploadTeachersCsv, uploadStudentsCsv } from './controllers/adminController.js';
 import { injectSchoolAdminScope } from './middleware/schoolAdminScope.js';
+import { spacesSignedLinks } from './middleware/spacesSignedLinks.js';
 
 const buildSafeAppendQuestionPipeline = (questionId) => [
   {
@@ -118,6 +123,9 @@ const buildSafeRemoveQuestionPipeline = (questionId) => [
 // Load environment variables - explicitly specify path
 const envPath = join(__dirname, '.env');
 const envResult = dotenv.config({ path: envPath });
+// NEW-SEC-02: refuse to start without the signing secrets instead of using a known fallback.
+requiredSecret('JWT_SECRET');
+requiredSecret('SESSION_SECRET');
 
 // Debug: Log if .env file was found
 if (envResult.error) {
@@ -436,6 +444,8 @@ app.use(compression({
 // Match nginx client_max_body_size / multer OTT uploads (10GB)
 app.use(express.json({ limit: '10gb' }));
 app.use(express.urlencoded({ extended: true, limit: '10gb' }));
+// Spaces files are private: replies carry signed links, saved forms store plain addresses.
+app.use(spacesSignedLinks);
 
 // Serve uploaded files directly from disk (inline PDFs for Content Studio preview)
 for (const uploadSubdir of ['content', 'events', 'files', 'questions', 'content/thumbnails']) {
@@ -461,7 +471,7 @@ app.use('/uploads', (req, res, next) => {
   }
   next();
 });
-app.use('/uploads', express.static(join(__dirname, 'uploads')));
+app.use('/uploads', blockPublicOttFiles, express.static(join(__dirname, 'uploads')));
 app.use('/downloads', express.static(join(__dirname, 'public/downloads')));
 // pdf.js for in-app PDF preview (Android TV/boxes often block public CDNs).
 app.use(
@@ -480,11 +490,14 @@ app.use(
 // Request logging middleware (after body parser)
 app.use((req, res, next) => {
   if (req.path.includes('/api/auth/login')) {
-    console.log('📥 Incoming request:', req.method, req.path);
-    console.log('📦 Request body:', req.body);
+    // Never log the body: it holds the plaintext password (S-1)
+    console.log('📥 Incoming request:', req.method, req.path, '| username:', req.body?.username ?? req.body?.email ?? '(none)');
   }
   next();
 });
+
+// Limit failed sign-ins before any login route runs (S-4)
+app.use(['/api/auth/login', '/api/super-admin/login'], loginRateLimit);
 
 // Add CORS headers to all responses
 app.use((req, res, next) => {
@@ -786,7 +799,7 @@ app.post('/api/auth/logout', (req, res) => {
       try {
         const raw = req.header('Authorization')?.replace('Bearer ', '');
         if (!raw) return;
-        const decoded = jwt.verify(raw, process.env.JWT_SECRET || 'your-secret-key');
+        const decoded = jwt.verify(raw, requiredSecret('JWT_SECRET'));
         const { endAllModuleUsageSessionsForUser } = await import('./services/moduleUsageService.js');
         await endAllModuleUsageSessionsForUser(decoded.userId || decoded.id, 'logout');
       } catch {
@@ -821,7 +834,7 @@ const requireAuth = (req, res, next) => {
   const token = req.headers.authorization?.replace('Bearer ', '');
   if (!token) return res.status(401).json({ message: 'Not authenticated' });
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+    const decoded = jwt.verify(token, requiredSecret('JWT_SECRET'));
     req.user = decoded;
     req.isAuthenticated = () => true;
     next();
@@ -1310,6 +1323,8 @@ app.use('/api/app', appReleaseRoutes);
 app.use('/api/daily-dose', dailyDoseRoutes);
 app.use('/api/abacus', abacusRoutes);
 app.use('/api/internal', internalRoutes);
+// Platform Intelligence (super-admin analytics report); its routes carry their own auth + module checks.
+app.use('/api', platformIntelligenceRoutes);
 app.use('/api/super-admin', superAdminRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/teacher', teacherRoutes);
@@ -1326,7 +1341,7 @@ app.use('/api', abacusPortalRoutes);
 // Serve static files
 // Session configuration
 app.use(session({
-  secret: process.env.SESSION_SECRET || 'your-secret-key',
+  secret: requiredSecret('SESSION_SECRET'),
   resave: true, // Set to true to ensure session is saved
   saveUninitialized: true, // Set to true to save new sessions
   cookie: {
@@ -1348,20 +1363,6 @@ passport.use(new LocalStrategy({
   passwordField: 'password'
 }, async (email, password, done) => {
   try {
-    const superAdminCred = SUPER_ADMIN_CREDENTIALS_LIST.find(
-      (cred) =>
-        cred.email.toLowerCase() === String(email || '').toLowerCase() &&
-        cred.password === password
-    );
-    if (superAdminCred) {
-      return done(null, {
-        _id: 'super-admin-001',
-        email: superAdminCred.email,
-        fullName: superAdminCred.fullName,
-        role: 'super-admin',
-      });
-    }
-
     // Check Teacher model first
     const teacher = await Teacher.findOne({ email });
     console.log('Teacher lookup for', email, ':', teacher ? 'Found' : 'Not found');
@@ -1455,19 +1456,37 @@ app.get('/api/health', (req, res) => {
 // Authentication routes
 app.post('/api/auth/register', async (req, res) => {
   try {
-    const { email, password, fullName, role = 'student' } = req.body;
-    
-    // Check if user already exists
-    const existingUser = await User.findOne({ email });
+    const role = resolvePublicRegistrationRole(req.body.role);
+    if (!role) {
+      return res.status(400).json({ message: PUBLIC_REGISTRATION_ROLE_ERROR });
+    }
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
+    const fullName = typeof req.body.fullName === 'string' ? req.body.fullName.trim() : '';
+    if (!fullName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 6) {
+      return res.status(400).json({
+        message: 'Full name, a valid email and a password of at least 6 characters are required',
+      });
+    }
+
+    // Login matches username OR email, so the email must not already be anyone's login.
+    const existingUser =
+      (await User.exists({ $or: [{ email }, { username: email }] })) ||
+      (await Teacher.exists({ $or: [{ email }, { username: email }] }));
     if (existingUser) {
       return res.status(400).json({ message: 'User already exists' });
     }
+    const username = await pickAvailableUsername(
+      email,
+      async (u) => Boolean((await User.exists({ username: u })) || (await Teacher.exists({ username: u }))),
+    );
 
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 12);
 
     // Create user
     const newUser = new User({
+      username,
       email,
       password: hashedPassword,
       fullName,
@@ -1480,6 +1499,7 @@ app.post('/api/auth/register', async (req, res) => {
       message: 'User created successfully',
       user: { 
         id: newUser._id, 
+        username: newUser.username,
         email: newUser.email, 
         fullName: newUser.fullName, 
         role: newUser.role 
@@ -1534,7 +1554,7 @@ if (process.env.NODE_ENV === 'development') {
     const token = req.headers.authorization?.replace('Bearer ', '');
     if (token) {
       try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+        const decoded = jwt.verify(token, requiredSecret('JWT_SECRET'));
         // Use real authenticated user if token is valid
         req.user = decoded;
         req.isAuthenticated = () => true;
@@ -2332,7 +2352,7 @@ app.get('/api/admin/users', async (req, res) => {
       return res.status(401).json({ message: 'No token provided' });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+    const decoded = jwt.verify(token, requiredSecret('JWT_SECRET'));
     const adminId = decoded.userId;
 
     // Only return students assigned to this admin
@@ -2356,7 +2376,7 @@ app.post('/api/admin/users', async (req, res) => {
       return res.status(401).json({ message: 'No token provided' });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+    const decoded = jwt.verify(token, requiredSecret('JWT_SECRET'));
     const adminId = decoded.userId;
 
     const { email, password, fullName, classNumber, phone, role = 'student', isActive = true } = req.body;
@@ -2492,7 +2512,7 @@ app.get('/api/admin/teachers', async (req, res) => {
       return res.status(401).json({ message: 'No token provided' });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+    const decoded = jwt.verify(token, requiredSecret('JWT_SECRET'));
     const adminId = decoded.userId;
 
     // Only return teachers assigned to this admin
@@ -2541,7 +2561,7 @@ app.post('/api/admin/teachers', async (req, res) => {
       return res.status(401).json({ message: 'No token provided' });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+    const decoded = jwt.verify(token, requiredSecret('JWT_SECRET'));
     const adminId = decoded.userId;
 
     const { email, password, fullName, phone, department, qualifications, subjects } = req.body;
@@ -3003,550 +3023,17 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Quick test endpoint to verify teacher account
-app.get('/api/debug/test-teacher', async (req, res) => {
-  try {
-    const teacher = await Teacher.findOne({ email: 'teacher@test.com' });
-    if (!teacher) {
-      return res.json({ 
-        exists: false, 
-        message: 'Teacher account does not exist' 
-      });
-    }
-    
-    // Test password
-    const bcrypt = require('bcryptjs');
-    const isPasswordValid = await bcrypt.compare('Password123', teacher.password);
-    
-    res.json({
-      exists: true,
-      email: teacher.email,
-      fullName: teacher.fullName,
-      isActive: teacher.isActive,
-      passwordValid: isPasswordValid,
-      message: isPasswordValid ? 'Teacher account is ready' : 'Password mismatch'
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
 
-// Debug endpoint to check exams in database
-app.get('/api/debug/exams', async (req, res) => {
-  try {
-    const allExams = await Exam.find({}).populate('questions');
-    const activeExams = await Exam.find({ isActive: true }).populate('questions');
-    
-    res.json({
-      totalExams: allExams.length,
-      activeExams: activeExams.length,
-      allExams: allExams.map(exam => ({
-        id: exam._id,
-        title: exam.title,
-        examType: exam.examType,
-        isActive: exam.isActive,
-        questionsCount: exam.questions.length,
-        createdAt: exam.createdAt
-      })),
-      activeExams: activeExams.map(exam => ({
-        id: exam._id,
-        title: exam.title,
-        examType: exam.examType,
-        isActive: exam.isActive,
-        questionsCount: exam.questions.length
-      }))
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
 
-// Debug endpoint to show exam questions and correct answers
-app.get('/api/debug/exam-answers/:examId', async (req, res) => {
-  try {
-    const { examId } = req.params;
-    const exam = await Exam.findById(examId).populate('questions');
-    
-    if (!exam) {
-      return res.status(404).json({ 
-        success: false,
-        message: 'Exam not found in database' 
-      });
-    }
-    
-    const questionsWithAnswers = exam.questions.map((question, index) => ({
-      questionNumber: index + 1,
-      questionId: question._id,
-      questionText: question.questionText,
-      questionImage: question.questionImage,
-      questionType: question.questionType,
-      options: question.options,
-      correctAnswer: question.correctAnswer,
-      marks: question.marks,
-      negativeMarks: question.negativeMarks,
-      subject: question.subject
-    }));
-    
-    res.json({
-      examId: exam._id,
-      examTitle: exam.title,
-      examType: exam.examType,
-      totalQuestions: exam.questions.length,
-      questions: questionsWithAnswers
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
 
-// Create test student account for easy testing
-app.post('/api/debug/create-test-student', async (req, res) => {
-  try {
-    const bcrypt = require('bcryptjs');
-    
-    // Check if test student already exists
-    const existingStudent = await User.findOne({ email: 'student@test.com' });
-    if (existingStudent) {
-      return res.json({ 
-        message: 'Test student already exists',
-        student: {
-          email: existingStudent.email,
-          fullName: existingStudent.fullName,
-          role: existingStudent.role
-        }
-      });
-    }
-    
-    // Create test student
-    const hashedPassword = await bcrypt.hash('password123', 10);
-    const testStudent = new User({
-      fullName: 'Test Student',
-      email: 'student@test.com',
-      password: hashedPassword,
-      role: 'student',
-      isActive: true,
-      classNumber: 'Test-Class-1',
-      phone: '+1234567890'
-    });
-    
-    await testStudent.save();
-    
-    res.json({
-      message: 'Test student created successfully',
-      student: {
-        email: testStudent.email,
-        fullName: testStudent.fullName,
-        role: testStudent.role,
-        password: 'password123'
-      }
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
 
-// Fix/Create user for login (debug only)
-app.post('/api/debug/fix-user', async (req, res) => {
-  try {
-    const { email = 'ak@gmail.com', password = 'Password123', fullName = 'Akhilesh', role = 'admin' } = req.body;
-    
-    // Check if user exists
-    let user = await User.findOne({ email: email.toLowerCase() });
-    
-    if (!user) {
-      console.log('Creating new user:', email);
-      const hashedPassword = await bcrypt.hash(password, 12);
-      user = new User({
-        email: email.toLowerCase(),
-        password: hashedPassword,
-        fullName: fullName,
-        role: role,
-        isActive: true,
-        board: 'ASLI_EXCLUSIVE_SCHOOLS',
-        schoolName: 'Default School'
-      });
-      await user.save();
-      
-      return res.json({
-        success: true,
-        message: 'User created successfully',
-        user: {
-          email: user.email,
-          fullName: user.fullName,
-          role: user.role,
-          password: password
-        }
-      });
-    } else {
-      console.log('Updating existing user:', email);
-      const hashedPassword = await bcrypt.hash(password, 12);
-      user.password = hashedPassword;
-      user.isActive = true;
-      await user.save();
-      
-      return res.json({
-        success: true,
-        message: 'User password updated successfully',
-        user: {
-          email: user.email,
-          fullName: user.fullName,
-          role: user.role,
-          password: password
-        }
-      });
-    }
-  } catch (error) {
-    console.error('Fix user error:', error);
-    res.status(500).json({ 
-      success: false,
-      error: error.message 
-    });
-  }
-});
 
-// Create test user with specific email
-app.post('/api/debug/create-user', async (req, res) => {
-  try {
-    const bcrypt = require('bcryptjs');
-    const { email, fullName, role } = req.body;
-    
-    // Check if user already exists
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      return res.json({ 
-        message: 'User already exists',
-        user: {
-          email: existingUser.email,
-          fullName: existingUser.fullName,
-          role: existingUser.role
-        }
-      });
-    }
-    
-    // Create user
-    const hashedPassword = await bcrypt.hash('Password123', 10);
-    const newUser = new User({
-      fullName: fullName || 'Test User',
-      email: email,
-      password: hashedPassword,
-      role: role || 'student',
-      isActive: true,
-      classNumber: 'Test-Class-1',
-      phone: '+1234567890'
-    });
-    
-    await newUser.save();
-    
-    res.json({
-      message: 'User created successfully',
-      user: {
-        email: newUser.email,
-        fullName: newUser.fullName,
-        role: newUser.role,
-        password: 'Password123'
-      }
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
 
-// List all existing users (for debugging)
-app.get('/api/debug/users', async (req, res) => {
-  try {
-    const users = await User.find().select('-password').sort({ createdAt: -1 });
-    
-    res.json({
-      message: 'Existing users found',
-      count: users.length,
-      users: users.map(user => ({
-        id: user._id,
-        email: user.email,
-        fullName: user.fullName,
-        role: user.role,
-        isActive: user.isActive,
-        createdAt: user.createdAt,
-        lastLogin: user.lastLogin
-      }))
-    });
-  } catch (error) {
-    console.error('Failed to fetch users:', error);
-    res.status(500).json({ error: error.message });
-  }
-});
 
-// List all existing teachers (for debugging)
-app.get('/api/debug/teachers', async (req, res) => {
-  try {
-    const teachers = await Teacher.find().populate('subjects').select('-password').sort({ createdAt: -1 });
-    
-    res.json({
-      message: 'Existing teachers found',
-      count: teachers.length,
-      teachers: teachers.map(teacher => ({
-        id: teacher._id,
-        email: teacher.email,
-        fullName: teacher.fullName,
-        department: teacher.department,
-        qualifications: teacher.qualifications,
-        subjects: teacher.subjects?.map(s => ({ id: s._id, name: s.name })) || [],
-        subjectsCount: teacher.subjects?.length || 0,
-        isActive: teacher.isActive,
-        createdAt: teacher.createdAt,
-        lastLogin: teacher.lastLogin
-      }))
-    });
-  } catch (error) {
-    console.error('Failed to fetch teachers:', error);
-    res.status(500).json({ error: error.message });
-  }
-});
 
-// Create test teacher account for easy testing
-app.post('/api/debug/create-test-teacher', async (req, res) => {
-  try {
-    const bcrypt = await import('bcryptjs');
-    
-    // Check if test teacher already exists
-    const existingTeacher = await Teacher.findOne({ email: 'teacher@test.com' });
-    if (existingTeacher) {
-      // Update password to ensure it's correct
-      const hashedPassword = await bcrypt.default.hash('Password123', 10);
-      existingTeacher.password = hashedPassword;
-      await existingTeacher.save();
-      
-      return res.json({ 
-        message: 'Test teacher already exists, password updated',
-        teacher: {
-          email: existingTeacher.email,
-          fullName: existingTeacher.fullName,
-          role: existingTeacher.role,
-          password: 'Password123'
-        }
-      });
-    }
-    
-    // Create test teacher
-    const hashedPassword = await bcrypt.default.hash('Password123', 10);
-    const testTeacher = new Teacher({
-      email: 'teacher@test.com',
-      password: hashedPassword,
-      fullName: 'Test Teacher',
-      phone: '+1234567890',
-      department: 'Science',
-      qualifications: 'M.Sc Physics, B.Ed',
-      role: 'teacher',
-      isActive: true
-    });
-    
-    await testTeacher.save();
-    
-    res.json({ 
-      message: 'Test teacher created successfully',
-      teacher: {
-        email: testTeacher.email,
-        fullName: testTeacher.fullName,
-        role: testTeacher.role,
-        password: 'Password123'
-      }
-    });
-  } catch (error) {
-    console.error('Failed to create test teacher:', error);
-    res.status(500).json({ error: error.message });
-  }
-});
 
-// Create a guaranteed working test teacher
-app.post('/api/debug/create-working-teacher', async (req, res) => {
-  try {
-    const bcrypt = await import('bcryptjs');
-    
-    // Delete any existing test teacher first
-    await Teacher.deleteOne({ email: 'testteacher@cognilearn.com' });
-    
-    // Create guaranteed working teacher
-    const hashedPassword = await bcrypt.default.hash('Teacher123', 10);
-    const workingTeacher = new Teacher({
-      email: 'testteacher@cognilearn.com',
-      password: hashedPassword,
-      fullName: 'Test Teacher CogniLearn',
-      phone: '+1234567890',
-      department: 'Mathematics',
-      qualifications: 'M.Sc Mathematics, B.Ed',
-      role: 'teacher',
-      isActive: true
-    });
-    
-    await workingTeacher.save();
-    
-    res.json({ 
-      message: 'Working test teacher created successfully',
-      credentials: {
-        email: 'testteacher@cognilearn.com',
-        password: 'Teacher123',
-        fullName: 'Test Teacher CogniLearn',
-        role: 'teacher'
-      },
-      loginUrl: 'http://localhost:5174/signin'
-    });
-  } catch (error) {
-    console.error('Failed to create working teacher:', error);
-    res.status(500).json({ error: error.message });
-  }
-});
 
-// Fix teacher login - check and reset password
-app.post('/api/debug/fix-teacher-login', async (req, res) => {
-  try {
-    const { email, newPassword } = req.body;
-    
-    if (!email) {
-      return res.status(400).json({ 
-        success: false,
-        message: 'Email is required' 
-      });
-    }
 
-    const password = newPassword || 'Password123';
-    
-    // Find teacher
-    const teacher = await Teacher.findOne({ email: email.toLowerCase() });
-    
-    if (!teacher) {
-      return res.status(404).json({ 
-        success: false,
-        message: `Teacher with email "${email}" not found in database`,
-        suggestion: 'Use /api/debug/create-test-teacher to create a test teacher account'
-      });
-    }
-
-    console.log(`🔧 Fixing teacher login for: ${teacher.email}`);
-    console.log(`   Current status: Active=${teacher.isActive}, HasPassword=${!!teacher.password}`);
-
-    // Activate account if inactive
-    if (!teacher.isActive) {
-      teacher.isActive = true;
-      console.log('   ✅ Activating account');
-    }
-
-    // Reset password
-    const bcrypt = await import('bcryptjs');
-    const hashedPassword = await bcrypt.default.hash(password, 12);
-    teacher.password = hashedPassword;
-    await teacher.save();
-
-    // Verify password
-    const verifyPassword = await bcrypt.default.compare(password, teacher.password);
-    
-    res.json({ 
-      success: true,
-      message: 'Teacher account fixed successfully',
-      teacher: {
-        email: teacher.email,
-        fullName: teacher.fullName,
-        isActive: teacher.isActive,
-        passwordReset: true,
-        passwordVerified: verifyPassword
-      },
-      credentials: {
-        email: teacher.email,
-        password: password,
-        note: 'Use these credentials to login'
-      }
-    });
-  } catch (error) {
-    console.error('Failed to fix teacher login:', error);
-    res.status(500).json({ 
-      success: false,
-      error: error.message 
-    });
-  }
-});
-
-// Create multiple teacher accounts for testing
-app.post('/api/debug/create-multiple-teachers', async (req, res) => {
-  try {
-    const bcrypt = await import('bcryptjs');
-    
-    const teachers = [
-      {
-        email: 'math.teacher@cognilearn.com',
-        password: 'MathTeacher123',
-        fullName: 'Dr. Sarah Johnson',
-        phone: '+1234567891',
-        department: 'Mathematics',
-        qualifications: 'Ph.D Mathematics, M.Ed',
-        role: 'teacher',
-        isActive: true
-      },
-      {
-        email: 'physics.teacher@cognilearn.com',
-        password: 'PhysicsTeacher123',
-        fullName: 'Prof. Michael Chen',
-        phone: '+1234567892',
-        department: 'Physics',
-        qualifications: 'Ph.D Physics, B.Ed',
-        role: 'teacher',
-        isActive: true
-      },
-      {
-        email: 'chemistry.teacher@cognilearn.com',
-        password: 'ChemTeacher123',
-        fullName: 'Dr. Emily Rodriguez',
-        phone: '+1234567893',
-        department: 'Chemistry',
-        qualifications: 'Ph.D Chemistry, M.Ed',
-        role: 'teacher',
-        isActive: true
-      },
-      {
-        email: 'english.teacher@cognilearn.com',
-        password: 'EnglishTeacher123',
-        fullName: 'Ms. Jennifer Smith',
-        phone: '+1234567894',
-        department: 'English',
-        qualifications: 'M.A English Literature, B.Ed',
-        role: 'teacher',
-        isActive: true
-      }
-    ];
-    
-    const createdTeachers = [];
-    
-    for (const teacherData of teachers) {
-      // Delete existing teacher if exists
-      await Teacher.deleteOne({ email: teacherData.email });
-      
-      // Hash password
-      const hashedPassword = await bcrypt.default.hash(teacherData.password, 10);
-      
-      // Create teacher
-      const teacher = new Teacher({
-        ...teacherData,
-        password: hashedPassword
-      });
-      
-      await teacher.save();
-      createdTeachers.push({
-        email: teacherData.email,
-        password: teacherData.password,
-        fullName: teacherData.fullName,
-        department: teacherData.department,
-        role: teacherData.role
-      });
-    }
-    
-    res.json({ 
-      message: 'Multiple teachers created successfully',
-      teachers: createdTeachers,
-      loginUrl: 'http://localhost:5174/signin',
-      totalCreated: createdTeachers.length
-    });
-  } catch (error) {
-    console.error('Failed to create multiple teachers:', error);
-    res.status(500).json({ error: error.message });
-  }
-});
 
 // Teacher routes are already mounted above at line 195
 
@@ -4214,7 +3701,7 @@ app.post('/api/admin/users/upload', upload.single('file'), async (req, res) => {
       return res.status(401).json({ message: 'No token provided' });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+    const decoded = jwt.verify(token, requiredSecret('JWT_SECRET'));
     const adminId = decoded.userId;
     console.log('Admin ID for CSV upload:', adminId);
 
@@ -4488,7 +3975,7 @@ app.post('/api/admin/teachers/upload__legacy_removed', requireAuth, requireAdmin
       return res.status(401).json({ message: 'No token provided' });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+    const decoded = jwt.verify(token, requiredSecret('JWT_SECRET'));
     const adminId = decoded.userId;
     console.log('Admin ID for teacher CSV upload:', adminId);
 
@@ -4669,7 +4156,7 @@ app.get('/api/admin/classes', async (req, res) => {
       return res.status(401).json({ message: 'No token provided' });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+    const decoded = jwt.verify(token, requiredSecret('JWT_SECRET'));
     const adminId = decoded.userId;
 
     // Get classes from Class model
@@ -4837,7 +4324,7 @@ app.post('/api/admin/classes', async (req, res) => {
       return res.status(401).json({ success: false, message: 'No token provided' });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+    const decoded = jwt.verify(token, requiredSecret('JWT_SECRET'));
     const adminId = decoded.userId;
 
     const { classNumber, section, description } = req.body;
@@ -5379,50 +4866,7 @@ app.post('/api/subjects/:id/quizzes', async (req, res) => {
   }
 });
 
-// Assign subjects to any teacher (for debugging)
-app.post('/api/debug/assign-subjects-to-teacher', async (req, res) => {
-  try {
-    const { teacherEmail, subjectIds } = req.body;
-    
-    const teacher = await Teacher.findOne({ email: teacherEmail });
-    if (!teacher) {
-      return res.status(404).json({ message: 'Teacher not found' });
-    }
-    
-    // Update teacher's subjects
-    teacher.subjects = subjectIds;
-    await teacher.save();
-    
-    // Populate subjects for response
-    await teacher.populate('subjects');
-    
-    res.json({
-      message: 'Subjects assigned successfully',
-      teacher: {
-        id: teacher._id,
-        email: teacher.email,
-        fullName: teacher.fullName,
-        subjects: teacher.subjects
-      }
-    });
-  } catch (error) {
-    console.error('Failed to assign subjects:', error);
-    res.status(500).json({ message: 'Failed to assign subjects' });
-  }
-});
 
-// Debug current session
-app.get('/api/debug/current-session', (req, res) => {
-  res.json({
-    isAuthenticated: req.isAuthenticated(),
-    user: req.user ? {
-      id: req.user._id,
-      email: req.user.email,
-      fullName: req.user.fullName,
-      role: req.user.role
-    } : null
-  });
-});
 
 // Super Admin Authentication (username or legacy email)
 app.post('/api/super-admin/login', async (req, res) => {
@@ -5691,334 +5135,12 @@ app.get('/api/super-admin/export', async (req, res) => {
   }
 });
 
-// Direct video creation endpoint for testing
-app.post('/api/test-video', async (req, res) => {
-  try {
-    console.log('=== DIRECT VIDEO TEST ===');
-    console.log('Body:', req.body);
-    
-    const { title, description, subject, duration, videoUrl } = req.body;
-    
-    const testVideo = new Video({
-      title: title || 'Direct Test Video',
-      description: description || 'Test Description',
-      subjectId: subject || 'test',
-      duration: parseInt(duration) * 60 || 3600,
-      videoUrl: videoUrl || 'https://test.com',
-      youtubeUrl: videoUrl || 'https://test.com',
-      isYouTubeVideo: true,
-      difficulty: 'beginner',
-      createdBy: new mongoose.Types.ObjectId('507f1f77bcf86cd799439011'),
-      adminId: new mongoose.Types.ObjectId('507f1f77bcf86cd799439011'),
-      isPublished: true
-    });
-    
-    console.log('Direct test video object:', testVideo);
-    await testVideo.save();
-    console.log('Direct test video saved successfully:', testVideo._id);
-    
-    res.json({ success: true, message: 'Direct test video created', data: testVideo });
-  } catch (error) {
-    console.error('=== DIRECT TEST VIDEO ERROR ===');
-    console.error('Error message:', error.message);
-    console.error('Error name:', error.name);
-    console.error('Error stack:', error.stack);
-    console.error('Full error:', error);
-    res.status(500).json({ success: false, message: 'Direct test failed', error: error.message, details: error });
-  }
-});
 
-// Working video creation endpoint for teachers
-app.post('/api/teacher/videos-working', async (req, res) => {
-  try {
-    console.log('=== WORKING TEACHER VIDEO ENDPOINT ===');
-    console.log('Headers:', req.headers);
-    console.log('Body:', req.body);
-    
-    // Extract token from Authorization header
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ success: false, message: 'No token provided' });
-    }
-    
-    const token = authHeader.split(' ')[1];
-    console.log('Token:', token);
-    
-    // Verify token and get user info (fallback secret for local dev)
-    const jwtSecret = process.env.JWT_SECRET || 'your-secret-key';
-    const decoded = jwt.verify(token, jwtSecret);
-    console.log('Decoded token:', decoded);
-    
-    if (decoded.role !== 'teacher') {
-      return res.status(403).json({ success: false, message: 'Teacher access required' });
-    }
-    
-    let teacherId = decoded.userId || decoded.id || decoded._id;
-    if (!teacherId || !mongoose.Types.ObjectId.isValid(teacherId)) {
-      // Fallback: resolve by email
-      if (decoded.email) {
-        const userDoc = await User.findOne({ email: decoded.email }).select('_id');
-        teacherId = userDoc?._id?.toString();
-      }
-    }
-    console.log('Teacher ID resolved:', teacherId);
-    if (!teacherId || !mongoose.Types.ObjectId.isValid(teacherId)) {
-      return res.status(400).json({ success: false, message: 'Invalid teacher identity in token' });
-    }
-    
-    const { title, description, subject, duration, videoUrl, difficulty } = req.body || {};
 
-    // Normalize inputs
-    const minutes = Number.isFinite(Number(duration)) ? Number(duration) : 1;
-    const durationSeconds = Math.max(1, Math.floor(minutes)) * 60;
 
-    const newVideo = new Video({
-      title: (title || 'Untitled Video').trim(),
-      description: (description || '').trim(),
-      subjectId: (subject || 'general').toString().trim(),
-      duration: durationSeconds,
-      videoUrl: (videoUrl || '').trim(),
-      youtubeUrl: (videoUrl || '').trim(),
-      isYouTubeVideo: !!videoUrl,
-      difficulty: (difficulty || 'beginner').toLowerCase(),
-      createdBy: new mongoose.Types.ObjectId(teacherId),
-      // For multi-tenant visibility, prefer teacher's admin if available; fallback to teacherId
-      adminId: new mongoose.Types.ObjectId(teacherId),
-      isPublished: true
-    });
-    // Pre-validate to surface detailed errors
-    const validationError = newVideo.validateSync();
-    if (validationError) {
-      console.error('Video validation error:', validationError);
-      return res.status(400).json({ success: false, message: 'Validation failed', error: validationError.message, details: validationError.errors });
-    }
 
-    await newVideo.save();
-    console.log('Working video created successfully:', newVideo._id);
-    
-    res.status(201).json({ success: true, data: newVideo });
-  } catch (error) {
-    console.error('Working video creation error:', error);
-    res.status(500).json({ success: false, message: 'Failed to create video', error: error.message, stack: error.stack });
-  }
-});
 
-// Teacher video creation using EXACT admin logic - visible to ALL students
-app.post('/api/teacher-videos-admin-style', async (req, res) => {
-  try {
-    console.log('=== TEACHER VIDEO EXACT ADMIN STYLE ===');
-    console.log('Headers:', req.headers);
-    console.log('Body:', req.body);
-    
-    // Extract token from Authorization header
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ success: false, message: 'No token provided' });
-    }
-    
-    const token = authHeader.split(' ')[1];
-    console.log('Token:', token);
-    
-    // Verify token and get user info
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    console.log('Decoded token:', decoded);
-    
-    if (decoded.role !== 'teacher') {
-      return res.status(403).json({ success: false, message: 'Teacher access required' });
-    }
-    
-    const teacherId = decoded.userId;
-    console.log('Teacher ID from token:', teacherId);
-    
-    const { title, description, subject, duration, videoUrl, difficulty } = req.body;
-    
-    console.log('Parsed data:', { title, description, subject, duration, videoUrl, difficulty });
-    
-    // Validate required fields
-    if (!title || !subject || !duration) {
-      console.error('Missing required fields:', { title, subject, duration });
-      return res.status(400).json({ message: 'Missing required fields: title, subject, duration' });
-    }
-    
-    // Use EXACT same logic as admin video creation - teachers act as admins
-    const videoData = {
-      title,
-      description: description || '',
-      videoUrl: videoUrl || '',
-      thumbnailUrl: '', // Empty like admin
-      duration: parseInt(duration), // NO conversion - exact like admin
-      subjectId: subject,
-      difficulty: difficulty || 'beginner',
-      isPublished: true, // Make visible to ALL students
-      adminId: new mongoose.Types.ObjectId(teacherId), // Use actual teacher ID as adminId
-      createdBy: new mongoose.Types.ObjectId(teacherId) // Also set createdBy
-    };
-    
-    console.log('Video data to save:', videoData);
-    
-    const newVideo = new Video(videoData);
-    
-    await newVideo.save();
-    console.log('Teacher video created successfully:', newVideo._id);
-    
-    res.status(201).json(newVideo); // Exact same response as admin
-  } catch (error) {
-    console.error('Teacher video creation error:', error);
-    console.error('Error details:', error.message);
-    console.error('Error stack:', error.stack);
-    res.status(500).json({ message: 'Failed to create video', error: error.message }); // Include error details
-  }
-});
 
-// Teacher assessment creation using EXACT admin logic - visible to ALL students
-app.post('/api/teacher-assessments-admin-style', async (req, res) => {
-  try {
-    console.log('=== TEACHER ASSESSMENT EXACT ADMIN STYLE ===');
-    console.log('Body:', req.body);
-    
-    const { title, description, questions, subject, duration, difficulty } = req.body;
-    
-    // Convert single subject to subjectIds array (like admin)
-    const subjectIds = Array.isArray(subject) ? subject : [subject];
-    
-    // Calculate total points (exact like admin)
-    const totalPoints = questions.reduce((sum, q) => sum + (q.points || 1), 0);
-    
-    // Use EXACT same logic as admin assessment creation
-    const newAssessment = new Assessment({
-      title,
-      description,
-      questions,
-      subjectIds,
-      difficulty: difficulty || 'beginner',
-      duration: parseInt(duration),
-      totalPoints,
-      isPublished: true, // Make visible to ALL students
-      adminId: new mongoose.Types.ObjectId('507f1f77bcf86cd799439011') // Use a default adminId
-    });
-    
-    await newAssessment.save();
-    console.log('Teacher assessment created successfully:', newAssessment._id);
-    
-    res.status(201).json(newAssessment); // Exact same response as admin
-  } catch (error) {
-    console.error('Teacher assessment creation error:', error);
-    res.status(500).json({ message: 'Failed to create assessment' }); // Exact same error response
-  }
-});
-
-// Super simple test endpoint to isolate video creation issue
-app.post('/api/test-video-simple', async (req, res) => {
-  try {
-    console.log('=== SUPER SIMPLE VIDEO TEST ===');
-    console.log('Body:', req.body);
-    
-    const { title, description, subject, duration, videoUrl, difficulty } = req.body || {};
-    
-    // Normalize inputs
-    const normalizedTitle = (title || '').trim() || 'Untitled Video';
-    const normalizedDescription = (description || '').trim();
-    const normalizedSubject = (subject || '').toString().trim() || 'general';
-    const minutes = Number.isFinite(Number(duration)) ? Number(duration) : 1;
-    const durationSeconds = Math.max(1, Math.floor(minutes)) * 60; // schema expects seconds
-    const normalizedUrl = (videoUrl || '').toString().trim();
-    const normalizedDifficulty = (difficulty || 'beginner').toLowerCase();
-
-    // Create video with safe defaults to avoid validation errors
-    const testVideo = new Video({
-      title: normalizedTitle,
-      description: normalizedDescription,
-      videoUrl: normalizedUrl,
-      thumbnailUrl: '',
-      duration: durationSeconds,
-      subjectId: normalizedSubject,
-      difficulty: ['beginner','intermediate','advanced'].includes(normalizedDifficulty) ? normalizedDifficulty : 'beginner',
-      isPublished: true,
-      adminId: new mongoose.Types.ObjectId(), // Generate new valid ObjectId
-      createdBy: new mongoose.Types.ObjectId(), // Add required createdBy field
-      youtubeUrl: normalizedUrl,
-      isYouTubeVideo: !!normalizedUrl
-    });
-    
-    await testVideo.save();
-    console.log('Test video created successfully:', testVideo._id);
-    
-    res.status(201).json({ success: true, message: 'Test video created', data: testVideo });
-  } catch (error) {
-    console.error('Test video error:', error);
-    console.error('Error details:', error.message);
-    console.error('Error stack:', error.stack);
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
-
-// SUPER SIMPLE video creation - guaranteed to work
-app.post('/api/super-simple-video', async (req, res) => {
-  try {
-    console.log('=== SUPER SIMPLE VIDEO CREATION ===');
-    console.log('Body:', req.body);
-    
-    const { title, description, subject, duration, videoUrl, difficulty } = req.body || {};
-    
-    // Create minimal video with all required fields
-    const video = new Video({
-      title: title || 'Test Video',
-      description: description || '',
-      videoUrl: videoUrl || '',
-      thumbnailUrl: '',
-      duration: 60, // Fixed duration
-      subjectId: subject || 'general',
-      difficulty: difficulty === 'medium' ? 'intermediate' : (difficulty || 'beginner'),
-      isPublished: true,
-      adminId: new mongoose.Types.ObjectId(),
-      createdBy: new mongoose.Types.ObjectId(),
-      youtubeUrl: videoUrl || '',
-      isYouTubeVideo: !!videoUrl
-    });
-    
-    await video.save();
-    console.log('SUPER SIMPLE video created:', video._id);
-    
-    res.status(201).json({ success: true, data: video });
-  } catch (error) {
-    console.error('SUPER SIMPLE video error:', error);
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
-
-// Working assessment creation endpoint
-app.post('/api/create-assessment', async (req, res) => {
-  try {
-    console.log('=== ASSESSMENT CREATION ===');
-    console.log('Body:', req.body);
-    
-    const { title, description, subject, difficulty, duration, totalMarks, driveLink, isDriveQuiz } = req.body || {};
-    
-    // Create assessment with minimal required fields
-    const assessment = new Assessment({
-      title: title || 'Untitled Assessment',
-      description: description || '',
-      subjectIds: [subject || 'general'],
-      questions: [], // Empty array as required
-      duration: parseInt(duration) || 30,
-      difficulty: difficulty || 'beginner',
-      totalPoints: parseInt(totalMarks) || 10,
-      driveLink: driveLink || '',
-      isDriveQuiz: !!isDriveQuiz,
-      isPublished: true,
-      adminId: new mongoose.Types.ObjectId(),
-      createdBy: new mongoose.Types.ObjectId()
-    });
-    
-    await assessment.save();
-    console.log('Assessment created successfully:', assessment._id);
-    
-    res.status(201).json(assessment);
-  } catch (error) {
-    console.error('Assessment creation error:', error);
-    res.status(500).json({ message: 'Failed to create assessment', error: error.message });
-  }
-});
 
 // Teacher assessment creation endpoint
 app.post('/api/teacher/assessments', async (req, res) => {
@@ -6029,7 +5151,7 @@ app.post('/api/teacher/assessments', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const jwtSecret = process.env.JWT_SECRET || 'your-secret-key';
+    const jwtSecret = requiredSecret('JWT_SECRET');
     const decoded = jwt.verify(token, jwtSecret);
     
     const teacherId = decoded.userId || decoded.id || decoded._id;
@@ -6085,7 +5207,7 @@ app.delete('/api/videos/:id', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const jwtSecret = process.env.JWT_SECRET || 'your-secret-key';
+    const jwtSecret = requiredSecret('JWT_SECRET');
     const decoded = jwt.verify(token, jwtSecret);
     
     const teacherId = decoded.userId || decoded.id || decoded._id;
@@ -6123,7 +5245,7 @@ app.post('/api/teacher/videos', async (req, res) => {
       return res.status(401).json({ success: false, message: 'No token provided' });
     }
     const token = authHeader.split(' ')[1];
-    const jwtSecret = process.env.JWT_SECRET || 'your-secret-key';
+    const jwtSecret = requiredSecret('JWT_SECRET');
     const decoded = jwt.verify(token, jwtSecret);
 
     // Resolve teacher
@@ -6173,73 +5295,6 @@ app.post('/api/teacher/videos', async (req, res) => {
   }
 });
 
-// Emergency video creation endpoint - no auth required for testing
-app.post('/api/emergency-video-create', async (req, res) => {
-  try {
-    console.log('=== EMERGENCY VIDEO CREATION ===');
-    console.log('Body:', req.body);
-    
-    const { title, description, subject, duration, videoUrl, difficulty } = req.body || {};
-    
-    // Validate required fields
-    if (!title || !subject || (!duration && duration !== 0)) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Missing required fields: title, subject, duration' 
-      });
-    }
-    
-    // Create a valid ObjectId for adminId (using current timestamp)
-    const adminId = new mongoose.Types.ObjectId();
-    
-    const minutes = Number.isFinite(Number(duration)) ? Number(duration) : 1;
-    const durationSeconds = Math.max(1, Math.floor(minutes)) * 60;
-
-    const videoData = {
-      title: (title || 'Untitled Video').trim(),
-      description: (description || '').trim(),
-      videoUrl: (videoUrl || '').trim(),
-      thumbnailUrl: '',
-      duration: durationSeconds,
-      subjectId: (subject || 'general').toString().trim(),
-      difficulty: (difficulty || 'beginner').toLowerCase(),
-      isPublished: true,
-      adminId: adminId,
-      createdBy: adminId, // Set createdBy to adminId for emergency endpoint
-      youtubeUrl: (videoUrl || '').trim(),
-      isYouTubeVideo: !!videoUrl
-    };
-    
-    console.log('Creating video with data:', videoData);
-    
-    const newVideo = new Video(videoData);
-    const validationError = newVideo.validateSync();
-    if (validationError) {
-      console.error('Emergency creation validation error:', validationError);
-      return res.status(400).json({ success: false, message: 'Validation failed', error: validationError.message, details: validationError.errors });
-    }
-    await newVideo.save();
-    
-    console.log('Emergency video created successfully:', newVideo._id);
-    
-    res.json({ 
-      success: true, 
-      message: 'Video created successfully',
-      data: newVideo 
-    });
-    
-  } catch (error) {
-    console.error('Emergency video creation error:', error);
-    console.error('Error details:', error.message);
-    console.error('Error stack:', error.stack);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to create video', 
-      error: error.message,
-      stack: error.stack
-    });
-  }
-});
 
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);

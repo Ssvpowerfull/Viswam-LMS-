@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   BookOpen,
@@ -415,6 +417,8 @@ export function StreamingLearningPathsBrowse({
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [allPathFolders, setAllPathFolders] = useState<LicensedPathTopicFolder[]>([]);
   const [pathFoldersLoading, setPathFoldersLoading] = useState(false);
+  const [foldersError, setFoldersError] = useState("");
+  const [foldersReload, setFoldersReload] = useState(0);
   const [query, setQuery] = useState("");
   /** User backed out of a ?product= deep-link — don't re-apply until the query changes. */
   const deepLinkDismissedRef = useRef(false);
@@ -432,7 +436,13 @@ export function StreamingLearningPathsBrowse({
       setPathFoldersLoading(true);
       void fetchLicensedPathTopicFolders(pathsAudience)
         .then((rows) => {
-          if (!cancelled) setAllPathFolders(rows);
+          if (cancelled) return;
+          setAllPathFolders(rows);
+          setFoldersError("");
+        })
+        .catch((err: unknown) => {
+          // folders from an earlier good load stay in place; the banner says the refresh failed
+          if (!cancelled) setFoldersError(loadErrorMessage(err, "program folders"));
         })
         .finally(() => {
           if (!cancelled) setPathFoldersLoading(false);
@@ -449,7 +459,7 @@ export function StreamingLearningPathsBrowse({
       window.removeEventListener("focus", loadFolders);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [pathsAudience]);
+  }, [pathsAudience, foldersReload]);
 
   const abacusReferenceRows = folderReferenceItems ?? items;
 
@@ -488,12 +498,16 @@ export function StreamingLearningPathsBrowse({
         const productFolders = scopedBrowse.folders;
         const scopedGroupItems = scopedBrowse.items;
         const itemsInFolders = itemsAssignedToProductFolders(scopedGroupItems, productFolders);
+        // folders failed to load: keep the licensed videos counted instead of emptying the program
+        const foldersUnknown = pathsOnlyBrowse && productFolders.length === 0 && Boolean(foldersError);
         const browseItems = isAbacusGroup
           ? abacusRows
           : pathsOnlyBrowse
             ? productFolders.length > 0
               ? itemsInFolders
-              : []
+              : foldersUnknown
+                ? scopedGroupItems
+                : []
             : group.items;
         const usesFolders = productFolders.length > 0;
         const browseStats = pathsOnlyBrowse
@@ -512,7 +526,9 @@ export function StreamingLearningPathsBrowse({
         const itemCount = isAbacusGroup
           ? abacusRows.length
           : pathsOnlyBrowse
-            ? inFolderItemCount
+            ? foldersUnknown
+              ? scopedGroupItems.length
+              : inFolderItemCount
             : group.items.length;
         return {
           ...group,
@@ -545,6 +561,7 @@ export function StreamingLearningPathsBrowse({
       visibleProductCodes,
       licensedScope,
       showAbacusInPrograms,
+      foldersError,
     ]);
 
   useEffect(() => {
@@ -929,11 +946,13 @@ export function StreamingLearningPathsBrowse({
         <div className="mb-4 space-y-1">
           <h2 className="streaming-page-title">{selectedProduct.label}</h2>
           <p className="streaming-page-sub">
-            {pathFoldersLoading ? "Loading folders…" : "No folders for this program yet"}
+            {pathFoldersLoading ? "Loading folders…" : foldersError ? "Folders could not be loaded" : "No folders for this program yet"}
           </p>
         </div>
         {pathFoldersLoading ? (
           <ProgramsBrowseLoading label="Loading folders…" />
+        ) : foldersError ? (
+          <LoadError message={foldersError} onRetry={() => setFoldersReload((n) => n + 1)} />
         ) : (
           <p className="streaming-empty">
             No folders for this program yet. Set up folders in Super Admin → Paths. Use class labels
@@ -1111,6 +1130,9 @@ export function StreamingLearningPathsBrowse({
         <h2 className="streaming-page-title">{productsPanelTitle}</h2>
         <p className="streaming-page-sub">{productsPanelSubtitle}</p>
       </div>
+      {foldersError ? (
+        <LoadError className="mb-4" message={foldersError} onRetry={() => setFoldersReload((n) => n + 1)} />
+      ) : null}
       {showSearch ? renderSearch("Search products…") : null}
       <div className={cn("space-y-2", mobileLayout && "streaming-program-grid")}>
         {filteredProducts.length === 0 ? (

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from "react";
 import { useLocation } from "wouter";
+import { LoadError } from "@/components/LoadError";
 import {
   GraduationCap,
   Layers,
@@ -120,9 +121,16 @@ export function TeacherPortalHome() {
   const teacherFullName = storedUser?.fullName || undefined;
   const teacherDisplayName = teacherFullName?.trim() || teacherEmail;
 
+  const [dashError, setDashError] = useState("");
   const loadDashboard = useCallback(async () => {
     setLoading(true);
-    const data = await fetchTeacherDashboard();
+    // fetchTeacherDashboard returns null on a non-OK response and throws on a network failure
+    let reached = true;
+    const data = await fetchTeacherDashboard().catch(() => {
+      reached = false;
+      return null;
+    });
+    setDashError(data ? "" : `Could not load your dashboard.${reached ? "" : " Check your connection and try again."}`);
     if (data) {
       setStats((data.stats as DashboardStats) || null);
       setProductScope((data.productScope as TeacherProductScope) || null);
@@ -245,6 +253,9 @@ export function TeacherPortalHome() {
   if (desktopApp) {
     return (
       <div key={tab}>
+        {tab === "overview" && dashError ? (
+          <LoadError className="m-4" message={dashError} onRetry={() => void loadDashboard()} />
+        ) : null}
         {tab === "overview" ? (
           <Suspense
             fallback={
@@ -389,12 +400,13 @@ export function TeacherPortalHome() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
+        {dashError ? <LoadError message={dashError} onRetry={() => void loadDashboard()} /> : null}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            { label: "Students", value: stats?.totalStudents ?? 0, icon: Users },
-            { label: "Classes", value: stats?.totalClasses ?? 0, icon: Layers },
-            { label: "Products", value: productScope?.products?.length ?? 0, icon: BookMarked },
-            { label: "Avg score", value: `${stats?.averagePerformance ?? 0}%`, icon: Sparkles },
+            { label: "Students", value: dashError ? "—" : stats?.totalStudents ?? 0, icon: Users },
+            { label: "Classes", value: dashError ? "—" : stats?.totalClasses ?? 0, icon: Layers },
+            { label: "Products", value: dashError ? "—" : productScope?.products?.length ?? 0, icon: BookMarked },
+            { label: "Avg score", value: dashError ? "—" : `${stats?.averagePerformance ?? 0}%`, icon: Sparkles },
           ].map((item) => (
             <Card key={item.label} className="border-slate-200/80 shadow-sm">
               <CardContent className="p-4 flex items-center gap-3">
@@ -433,6 +445,7 @@ export function TeacherPortalHome() {
                 fullName={teacherFullName}
                 onNavigate={setWebTab}
                 onLogout={handleLogout}
+                embedded
               />
             </Suspense>
           </TabsContent>

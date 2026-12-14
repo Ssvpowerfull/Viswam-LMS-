@@ -3,10 +3,25 @@ import { Animated, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Polygon, Path } from 'react-native-svg';
 import type { OmrLiveOverlay } from '@/src/lib/omr-api';
 
+/**
+ * OMR-01: one state per real condition, so green means the capture gates pass.
+ * searching: no sheet · found: sheet seen but a gate fails · ready: gates pass, holding still before the
+ * auto-shutter · capturing: the photo is being taken.
+ */
+export type CapturePhase = 'searching' | 'found' | 'ready' | 'capturing';
+
 type Props = {
   overlay?: OmrLiveOverlay | null;
-  ready?: boolean;
-  found?: boolean;
+  phase: CapturePhase;
+  /** Why a found sheet isn't ready yet (move closer, too dark…); shown in place of the default hint. */
+  hint?: string | null;
+};
+
+const PHASE_TEXT: Record<CapturePhase, string> = {
+  searching: 'Point at the OMR sheet',
+  found: 'Sheet found — show all four corners',
+  ready: 'Hold still…',
+  capturing: 'Capturing…',
 };
 
 /** Map normalized document coords onto the camera preview (cover crop). */
@@ -26,8 +41,8 @@ function mapQuadToView(
   return quad.map(([nx, ny]) => [ox + nx * dw, oy + ny * dh] as [number, number]);
 }
 
-/** Green guide only — scanning → found → capturing. */
-export function CaptureOverlay({ overlay, ready = false, found = false }: Props) {
+export function CaptureOverlay({ overlay, phase, hint }: Props) {
+  const ready = phase === 'ready' || phase === 'capturing';
   const [size, setSize] = useState({ width: 0, height: 0 });
   const pulse = useRef(new Animated.Value(0.55)).current;
   useEffect(() => {
@@ -48,9 +63,9 @@ export function CaptureOverlay({ overlay, ready = false, found = false }: Props)
     quad.length === 4 &&
     quad.every((p) => Array.isArray(p) && p.length === 2 && p.every((n) => Number.isFinite(n)));
 
-  const green = ready || found;
-  const color = ready ? '#22C55E' : found ? '#4ADE80' : '#86EFAC';
-  const fill = ready ? 'rgba(34,197,94,0.38)' : found ? 'rgba(34,197,94,0.22)' : 'transparent';
+  // Amber while a gate fails; green only once the sheet is really ready.
+  const color = ready ? '#22C55E' : phase === 'found' ? '#FBBF24' : '#E5E7EB';
+  const fill = phase === 'capturing' ? 'rgba(34,197,94,0.38)' : ready ? 'rgba(34,197,94,0.22)' : 'transparent';
   const points =
     hasQuad && overlay
       ? mapQuadToView(quad!, w, h, overlay.imageWidth, overlay.imageHeight)
@@ -89,10 +104,8 @@ export function CaptureOverlay({ overlay, ready = false, found = false }: Props)
           )}
         </Svg>
       </Animated.View>
-      <View style={[styles.badge, green && styles.badgeGreen]}>
-        <Text style={styles.badgeText}>
-          {ready ? 'Capturing now…' : found ? 'Sheet locked — capturing…' : 'Point at the OMR sheet'}
-        </Text>
+      <View style={[styles.badge, ready && styles.badgeGreen]} accessibilityLiveRegion="polite">
+        <Text style={styles.badgeText}>{(phase === 'found' && hint) || PHASE_TEXT[phase]}</Text>
       </View>
     </View>
   );

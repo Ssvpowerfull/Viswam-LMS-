@@ -4,6 +4,7 @@ import { Switch, Route, useLocation, Redirect } from "wouter";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
 import { AppUpdateGate } from "@/components/AppUpdateGate";
+import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DesktopAppTabBar, DesktopAppPageShell } from "@/components/desktop/DesktopAppTabBar";
@@ -100,6 +101,7 @@ const StudentLmsAbacusAboutPage = lazy(() => import("./pages/student/lms-abacus-
 const StudentLmsAbacusVideosPage = lazy(() => import("./pages/student/lms-abacus-videos"));
 const CompleteProfilePage = lazy(() => import("./pages/complete-profile"));
 import { StudentProfileGate } from "@/components/auth/StudentProfileGate";
+import { RoleRouteGate } from "@/components/auth/RoleRouteGate";
 
 function RouteFallback() {
   const [location] = useLocation();
@@ -141,6 +143,7 @@ function Router() {
         remount it and restart tracking. */}
     <ModuleUsageTracker />
     <StudentProfileGate>
+    <RoleRouteGate>
     <Suspense fallback={<RouteFallback />}>
       <Switch>
       <Route path="/" component={Login} />
@@ -252,6 +255,7 @@ function Router() {
       <Route component={NotFound} />
       </Switch>
     </Suspense>
+    </RoleRouteGate>
     </StudentProfileGate>
     </>
   );
@@ -265,7 +269,9 @@ function App() {
         <Toaster />
         <AppUpdateGate>
           <DesktopAppPageShell>
-            <Router />
+            <AppErrorBoundary>
+              <Router />
+            </AppErrorBoundary>
           </DesktopAppPageShell>
           <DesktopAppTabBar />
           <AbacusDesktopTabBar />

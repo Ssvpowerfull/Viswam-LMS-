@@ -14,7 +14,8 @@ const ToastViewport = React.forwardRef<
   <ToastPrimitives.Viewport
     ref={ref}
     className={cn(
-      "fixed top-0 z-[100] flex max-h-screen w-full flex-col-reverse p-4 sm:bottom-0 sm:right-0 sm:top-auto sm:flex-col md:max-w-[420px]",
+      // UI-09: on phones toasts sit above the bottom tab bar instead of over the header and menu
+      "pointer-events-none fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] z-[100] flex max-h-screen w-full flex-col p-4 sm:right-0 md:bottom-0 md:max-w-[420px]",
       className
     )}
     {...props}
@@ -79,9 +80,10 @@ const ToastClose = React.forwardRef<
       className
     )}
     toast-close=""
+    aria-label="Dismiss notification"
     {...props}
   >
-    <X className="h-3 w-3 sm:h-4 sm:w-4" />
+    <X className="h-3 w-3 sm:h-4 sm:w-4" aria-hidden />
   </ToastPrimitives.Close>
 ))
 ToastClose.displayName = ToastPrimitives.Close.displayName

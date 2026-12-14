@@ -18,7 +18,7 @@ export function LeaderboardPanel({ entries, yourRank }: LeaderboardPanelProps) {
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-bold text-slate-900">Leaderboard</h3>
         {yourRank != null ? (
-          <span className="text-sm font-semibold text-[var(--brand-emerald)]">You: #{yourRank}</span>
+          <span className="text-sm font-semibold text-[var(--brand-emerald-strong)]">You: #{yourRank}</span>
         ) : null}
       </div>
       <ul className="mt-4 space-y-2">
@@ -43,7 +43,7 @@ export function LeaderboardPanel({ entries, yourRank }: LeaderboardPanelProps) {
                 <span className="font-medium text-slate-900">{e.name}</span>
               </div>
               {e.score != null ? (
-                <span className="text-sm font-semibold text-[var(--brand-emerald)]">{e.score}%</span>
+                <span className="text-sm font-semibold text-[var(--brand-emerald-strong)]">{e.score}%</span>
               ) : null}
             </li>
           ))

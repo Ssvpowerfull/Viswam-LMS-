@@ -1,9 +1,11 @@
 import crypto from 'crypto';
+import { jwtSecret } from '../../utils/requiredSecret.js';
 
 const ALGO = 'aes-256-gcm';
 
 function masterKey() {
-  const raw = process.env.AI_STUDIO_ENCRYPTION_KEY || process.env.JWT_SECRET || 'viswam-ai-studio-dev-key';
+  // NEW-SEC-02: no built-in key; same key as before whenever JWT_SECRET was set.
+  const raw = process.env.AI_STUDIO_ENCRYPTION_KEY || jwtSecret();
   return crypto.createHash('sha256').update(String(raw)).digest();
 }
 

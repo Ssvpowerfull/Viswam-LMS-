@@ -1,3 +1,4 @@
+import { HttpError, loadFailed } from "@/lib/http-error";
 import {
   BookOpen,
   Calculator,
@@ -148,8 +149,10 @@ export async function fetchDashboardBanners(): Promise<DashboardBannerFeed | nul
 export async function listDashboardBannersAdmin(includeInactive = true): Promise<DashboardBanner[]> {
   const qs = includeInactive ? "?includeInactive=1" : "";
   const res = await apiFetch(`/api/super-admin/dashboard-banners${qs}`);
-  const data = await readApiData<DashboardBanner[]>(res);
-  return data ?? [];
+  if (!res.ok) throw loadFailed(res, "banners");
+  const json = await res.json();
+  if (!json.success) throw new HttpError(res.status, json.message || "Could not load banners.");
+  return (json.data as DashboardBanner[]) ?? [];
 }
 
 export async function createDashboardBanner(

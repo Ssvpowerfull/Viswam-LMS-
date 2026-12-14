@@ -1,3 +1,4 @@
+import { HttpError, loadFailed } from "@/lib/http-error";
 import { API_BASE_URL, apiFetch, getMediaBaseUrl } from "@/lib/api-config";
 import { downloadTextFile } from "@/lib/download-text-file";
 
@@ -71,8 +72,9 @@ export function dailyDoseApiLabel(): string {
 export async function listDailyDoseEntries(type?: "word" | "question"): Promise<DailyDoseEntry[]> {
   const params = type ? `?type=${encodeURIComponent(type)}` : "";
   const res = await apiFetch(`/api/super-admin/daily-dose${params}`);
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || !json.success) return [];
+  if (!res.ok) throw loadFailed(res, "Daily Dose entries");
+  const json = await res.json();
+  if (!json.success) throw new HttpError(res.status, json.message || "Could not load Daily Dose entries.");
   return (json.data || []) as DailyDoseEntry[];
 }
 

@@ -1,5 +1,5 @@
 import { requireStudentAssignedContent } from '../middleware/studentProductAccess.js';
-import { filterContentForStudentAssignments } from '../utils/studentAssignedContent.js';
+import { filterContentForStudentAssignments, studentExclusiveContentBoards } from '../utils/studentAssignedContent.js';
 import express from 'express';
 import fs from 'fs';
 import http from 'http';
@@ -745,15 +745,17 @@ router.get('/videos', async (req, res) => {
       console.log('Video query (could not stringify):', query);
     }
     
-    // Get Super Admin exclusive content for this student's board
+    // Get Super Admin exclusive content for this student's own programs
     let exclusiveVideos = [];
-    if (student.board) {
+    const { scope: studentScope, boards: studentBoards } = await studentExclusiveContentBoards(student, student.assignedClass);
+    if (studentBoards.length) {
       try {
         // Build query for exclusive content
         let exclusiveQuery = {
-          board: student.board,
+          board: { $in: studentBoards },
           isActive: true,
-          isExclusive: true
+          isExclusive: true,
+          contentChannel: { $ne: 'ott' }, // OTT plays only in the OTT section (signed links, view limits; S-3)
         };
         
         // Add subject filter to exclusive content query if provided
@@ -768,9 +770,9 @@ router.get('/videos', async (req, res) => {
         .populate('subject', '_id name productCode classNumber')
         .lean();
 
-        exclusiveContent = await filterContentForStudentAssignments(exclusiveContent, student);
+        exclusiveContent = await filterContentForStudentAssignments(exclusiveContent, student, student.assignedClass, studentScope);
 
-        console.log(`Found ${exclusiveContent.length} exclusive videos for board ${student.board}${subject ? ` with subject ${subject}` : ''}`);
+        console.log(`Found ${exclusiveContent.length} exclusive videos for boards ${studentBoards.join(',')}${subject ? ` with subject ${subject}` : ''}`);
 
         // Convert Content to video format
         exclusiveVideos = exclusiveContent.map(content => {
@@ -1633,7 +1635,10 @@ router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
       await import('../utils/schoolProgram.js');
     const programCtx = await getStudentSchoolProgramContext(req.userId);
 
-    if (type && type !== 'all' && !isAllowedContentType(type, programCtx.isVishwamEduExclusive)) {
+    // OTT has its own school access rules (filterOttContentsForStudent below); the school-program
+    // content rules would hide every OTT video, as they already do not apply on the teacher route.
+    const isOtt = channel === 'ott';
+    if (!isOtt && type && type !== 'all' && !isAllowedContentType(type, programCtx.isVishwamEduExclusive)) {
       return res.json({ success: true, data: [] });
     }
     
@@ -1753,7 +1758,7 @@ router.get(['/vishwam-edu-content', '/asli-prep-content'], async (req, res) => {
 
     contents = filterContentRowsForActiveCatalog(contents, activeIdSet);
 
-    contents = applySchoolProgramContentFilters(contents, programCtx);
+    if (!isOtt) contents = applySchoolProgramContentFilters(contents, programCtx);
     contents = await filterContentForStudentAssignments(contents, student, studentClassDoc);
 
     const studentClassNumber = resolveStudentClassNumber(student, studentClassDoc);

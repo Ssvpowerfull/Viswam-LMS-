@@ -183,7 +183,7 @@ export async function runBookGeneratorBatch(params, userId, onProgress) {
   const {
     toolSlug,
     bookId,
-    board = 'CBSE',
+    board,
     className,
     classNumber,
     subjectName,
@@ -211,7 +211,7 @@ export async function runBookGeneratorBatch(params, userId, onProgress) {
     bookId,
     contentId: book.contentId,
     bookTitle: book.title,
-    board: board || book.board || 'CBSE',
+    board: board || book.board || '',
     className: className || classNumber || book.classNumber,
     classNumber: className || classNumber || book.classNumber,
     subjectName: subjectName || subject || book.subject,

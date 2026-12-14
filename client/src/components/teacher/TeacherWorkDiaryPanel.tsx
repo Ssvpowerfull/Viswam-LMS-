@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/LoadError';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -82,16 +83,20 @@ export function TeacherWorkDiaryPanel({ className }: { className?: string }) {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Load failures are kept apart from save/delete errors so empty states never hide an outage.
+  const [classesError, setClassesError] = useState('');
+  const [entriesError, setEntriesError] = useState('');
 
   const loadClasses = useCallback(async () => {
     setLoadingClasses(true);
+    setClassesError('');
     try {
       const token = localStorage.getItem('authToken');
       const res = await fetch(`${API_BASE_URL}/api/teacher/classes`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = await res.json();
-      if (data.success && Array.isArray(data.data)) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && Array.isArray(data.data)) {
         const options: TeacherClassOption[] = data.data
           .map((c: { _id?: string; id?: string; classNumber?: string; section?: string; name?: string; className?: string }) => ({
             id: String(c.id || c._id || ''),
@@ -107,9 +112,11 @@ export function TeacherWorkDiaryPanel({ className }: { className?: string }) {
         }
       } else {
         setClasses([]);
+        setClassesError(data?.message || `Could not load your classes.`);
       }
     } catch {
       setClasses([]);
+      setClassesError('Could not load your classes. Check your connection and try again.');
     } finally {
       setLoadingClasses(false);
     }
@@ -117,20 +124,21 @@ export function TeacherWorkDiaryPanel({ className }: { className?: string }) {
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setEntriesError('');
     try {
       const token = localStorage.getItem('authToken');
       const res = await fetch(`${API_BASE_URL}/api/teacher/work-diary?limit=40`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = await res.json();
-      if (data.success && Array.isArray(data.data)) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && Array.isArray(data.data)) {
         setEntries(data.data);
       } else {
         setEntries([]);
+        setEntriesError(data?.message || `Could not load diary entries.`);
       }
     } catch {
-      setError('Could not load diary');
+      setEntriesError('Could not load diary entries. Check your connection and try again.');
       setEntries([]);
     } finally {
       setLoading(false);
@@ -224,6 +232,8 @@ export function TeacherWorkDiaryPanel({ className }: { className?: string }) {
                 <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
                 Loading classes…
               </div>
+            ) : classesError ? (
+              <LoadError message={classesError} onRetry={() => void loadClasses()} />
             ) : classes.length === 0 ? (
               <p className="rounded-xl border border-dashed border-amber-200 bg-amber-50 px-3 py-2 text-xs sm:text-sm text-amber-800">
                 No classes assigned yet. Contact your administrator to assign a class before
@@ -302,6 +312,8 @@ export function TeacherWorkDiaryPanel({ className }: { className?: string }) {
           <div className="flex items-center justify-center py-10 text-gray-500">
             <Loader2 className="h-6 w-6 sm:h-7 sm:w-7 lg:h-8 lg:w-8 animate-spin text-indigo-500" />
           </div>
+        ) : entriesError ? (
+          <LoadError message={entriesError} onRetry={() => void load()} />
         ) : entries.length === 0 ? (
           <p className="rounded-xl border border-dashed border-gray-200 bg-white/80 px-4 py-4 sm:py-6 lg:py-8 text-center text-xs sm:text-sm text-gray-500">
             No diary entries yet. Add one above — it will show for students linked to your classes and

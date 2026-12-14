@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -28,10 +30,16 @@ export function SuperAdminQuotaRequestsManager() {
   const [msg, setMsg] = useState('');
   const [actingId, setActingId] = useState<string | null>(null);
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       setRows(await fetchSuperAdminQuotaResetRequests(status));
+    } catch (err) {
+      // clear the previous status filter's rows so they never show under the new one
+      setRows([]);
+      setLoadError(loadErrorMessage(err, 'quota requests'));
     } finally {
       setLoading(false);
     }
@@ -113,7 +121,9 @@ export function SuperAdminQuotaRequestsManager() {
 
       <SaButton label="Refresh" variant="outline" onPress={() => void load()} loading={loading} />
 
-      {!rows.length ? (
+      {loadError ? (
+        <LoadErrorView message={loadError} onRetry={() => void load()} />
+      ) : !rows.length ? (
         <Text style={styles.empty}>No {status === 'all' ? '' : status} requests.</Text>
       ) : (
         rows.map((row) => (

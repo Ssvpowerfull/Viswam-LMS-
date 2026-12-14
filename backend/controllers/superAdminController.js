@@ -37,7 +37,6 @@ import {
   assertSchoolCodeAvailable,
   cleanupStaleSchoolCreateArtifacts,
 } from '../services/schoolService.js';
-import { SUPER_ADMIN_CREDENTIALS_LIST } from '../constants/superAdminConstants.js';
 
 // Super Admin Login
 export const superAdminLogin = async (req, res) => {

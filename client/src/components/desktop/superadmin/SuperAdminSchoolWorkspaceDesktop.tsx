@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
+import { LoadError } from '@/components/LoadError';
+import { loadErrorMessage } from '@/lib/http-error';
 import {
   GraduationCap,
   Users,
@@ -313,6 +315,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
   const [tab, setTab] = useState<TabId>('classes');
   const [bootLoading, setBootLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [profile, setProfile] = useState<{
     schoolName?: string;
     name?: string;
@@ -321,7 +324,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
     schoolCode?: string;
     status?: string;
   } | null>(null);
-  const [stats, setStats] = useState({ students: 0, teachers: 0 });
+  const [stats, setStats] = useState<{ students: number; teachers: number } | null>(null);
   const [classes, setClasses] = useState<SchoolClassRow[]>([]);
   const [students, setStudents] = useState<SchoolStudent[]>([]);
   const [teachers, setTeachers] = useState<SchoolTeacher[]>([]);
@@ -392,6 +395,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
       const silent = opts?.silent === true;
       if (silent) setRefreshing(true);
       else setBootLoading(true);
+      setLoadError('');
       try {
         const [detail, classRows, studentRows, teacherRows, workspace, catalog, linkedAbacus] =
           await Promise.all([
@@ -405,6 +409,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
           ]);
         if (detail.profile) setProfile(detail.profile);
         setStats(detail.stats);
+        if (!detail.stats) setLoadError("Could not load this school's details.");
         setClasses(classRows);
         setStudents(studentRows);
         setTeachers(teacherRows);
@@ -436,6 +441,9 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
         setGenAbacusCategory((prev) => prev || linkedAbacus?.category || '');
         setGenAbacusLevel((prev) => prev || linkedAbacus?.level || '');
         setAbacusSchoolId(linkedAbacus?.id || '');
+      } catch (err) {
+        // keep whatever was already on screen; show the failure instead of empty lists
+        setLoadError(loadErrorMessage(err, 'this school'));
       } finally {
         setBootLoading(false);
         setRefreshing(false);
@@ -669,8 +677,8 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
       />
 
       <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <SaStatCard label="Students" value={stats.students} icon={Users} accent="emerald" />
-        <SaStatCard label="Teachers" value={stats.teachers} icon={School} accent="sky" />
+        <SaStatCard label="Students" value={stats?.students ?? "—"} icon={Users} accent="emerald" />
+        <SaStatCard label="Teachers" value={stats?.teachers ?? "—"} icon={School} accent="sky" />
         {profile?.schoolCode ? (
           <SaStatCard
             label="Code"
@@ -681,6 +689,10 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
           />
         ) : null}
       </div>
+
+      {loadError ? (
+        <LoadError className="mb-4" message={loadError} onRetry={() => void load()} />
+      ) : null}
 
       {profile?.username || profile?.email ? (
         <p className="mb-3 text-xs" style={{ color: 'var(--m-text-muted)' }}>
@@ -728,7 +740,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
             </div>
           ) : null}
           {classes.length === 0 ? (
-            <p className="py-6 text-center text-sm" style={{ color: 'var(--m-text-muted)' }}>
+            loadError ? null : <p className="py-6 text-center text-sm" style={{ color: 'var(--m-text-muted)' }}>
               No classes yet.
             </p>
           ) : (
@@ -928,7 +940,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
               </>
             )}
             {students.length === 0 ? (
-              <p className="py-6 text-center text-sm" style={{ color: 'var(--m-text-muted)' }}>
+              loadError ? null : <p className="py-6 text-center text-sm" style={{ color: 'var(--m-text-muted)' }}>
                 No students yet. Add manually or upload CSV.
               </p>
             ) : (
@@ -1068,7 +1080,7 @@ export default function SuperAdminSchoolWorkspaceDesktop({ schoolAdminId }: Prop
             </div>
           ) : null}
           {teachers.length === 0 ? (
-            <p className="py-6 text-center text-sm" style={{ color: 'var(--m-text-muted)' }}>
+            loadError ? null : <p className="py-6 text-center text-sm" style={{ color: 'var(--m-text-muted)' }}>
               No teachers yet. Add manually or upload CSV.
             </p>
           ) : filteredTeachers.length === 0 ? (

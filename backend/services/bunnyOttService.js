@@ -263,6 +263,8 @@ export async function generateStreamPlaybackUrl(streamVideoId) {
     nativePlaybackUrl: mp4Url || hlsUrl || url,
     streamVideoId: id,
     streamCdnHostname: streamCdn || undefined,
+    // Bunny's auto thumbnail beside the video, signed like it: the TV shows it while loading or paused.
+    thumbnailUrl: streamCdn ? `https://${streamCdn}/${id}/thumbnail.jpg${tokenQuery}` : undefined,
     libraryId: streamLibraryId,
     expiresAt: new Date(expires * 1000).toISOString(),
     provider: 'bunny_stream',
@@ -285,6 +287,21 @@ export function contentHasDownload(content) {
 export function isBunnyStreamConfigured() {
   const { streamLibraryId, streamApiKey } = getBunnyConfig();
   return Boolean(streamLibraryId && streamApiKey);
+}
+
+/** Permanently delete a Bunny Stream video (F-9). A 404 means it is already gone. */
+export async function deleteBunnyStreamVideo(streamVideoId) {
+  const { streamLibraryId, streamApiKey } = getBunnyConfig();
+  if (!streamLibraryId || !streamApiKey) {
+    throw new Error('Bunny Stream is not configured, so the stream copy could not be deleted.');
+  }
+  const res = await fetch(
+    `https://video.bunnycdn.com/library/${streamLibraryId}/videos/${encodeURIComponent(streamVideoId)}`,
+    { method: 'DELETE', headers: { AccessKey: streamApiKey, Accept: 'application/json' } },
+  );
+  if (res.ok || res.status === 404) return;
+  const body = await res.json().catch(() => ({}));
+  throw new Error(`Bunny Stream delete failed (${res.status})${body?.message || body?.Message ? `: ${body.message || body.Message}` : ''}`);
 }
 
 /** Create Bunny Stream video object + upload binary (for Watch now). */

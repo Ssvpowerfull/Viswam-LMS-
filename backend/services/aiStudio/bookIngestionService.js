@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { signSpacesUrl } from '../cloud-storage.js';
 import BookKnowledgeBase from '../../models/BookKnowledgeBase.js';
 import BookChunk from '../../models/BookChunk.js';
 import Content from '../../models/Content.js';
@@ -86,7 +87,7 @@ async function loadBookFileBuffer(book) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 120000);
   try {
-    const res = await fetch(fetchUrl, { signal: controller.signal });
+    const res = await fetch(signSpacesUrl(fetchUrl), { signal: controller.signal });
     if (!res.ok) {
       throw new Error(
         `Could not download PDF (HTTP ${res.status}). Ensure the file URL is reachable from the backend.`,

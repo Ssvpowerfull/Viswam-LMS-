@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -206,19 +208,28 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
     releaseRadixDialogLock();
   }, [ottPreview]);
 
+  const [foldersError, setFoldersError] = useState("");
   const reloadAllFolders = useCallback(async () => {
     const requestId = ++foldersRequestRef.current;
-    const rows = await fetchPathTopicFolders(undefined, { includeInactive: true });
-    if (requestId !== foldersRequestRef.current) return rows;
-    setAllFolders(rows);
-    return rows;
+    try {
+      const rows = await fetchPathTopicFolders(undefined, { includeInactive: true });
+      if (requestId !== foldersRequestRef.current) return;
+      setAllFolders(rows);
+      setFoldersError("");
+    } catch (err) {
+      // keep the folders already on screen; say the refresh failed
+      if (requestId === foldersRequestRef.current) setFoldersError(loadErrorMessage(err, "folders"));
+    }
   }, []);
 
+  const [catalogError, setCatalogError] = useState("");
+  const [productsError, setProductsError] = useState("");
   const reloadCatalog = useCallback(async () => {
     setCatalogLoading(true);
     try {
       const { rows, errors } = await loadSuperAdminPathsCatalog();
       setCatalog(rows);
+      setCatalogError(errors.length ? `Could not load the content catalog: ${errors[0]}` : "");
       if (errors.length) {
         setMsg(
           errors.some((e) => e.toLowerCase().includes("invalid channel"))
@@ -235,14 +246,31 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
     setBootLoading(true);
     try {
       const [prods, loadedFolders, catalogResult] = await Promise.all([
-        fetchProducts(),
-        fetchPathTopicFolders(undefined, { includeInactive: true }),
+        fetchProducts({ strict: true })
+          .then((list) => {
+            setProductsError("");
+            return list;
+          })
+          .catch((err: unknown) => {
+            // shown instead of "No products. Create a product…" (F-7)
+            setProductsError(loadErrorMessage(err, "products"));
+            return [];
+          }),
+        fetchPathTopicFolders(undefined, { includeInactive: true }).catch((err: unknown) => {
+          setFoldersError(loadErrorMessage(err, "folders"));
+          return null;
+        }),
         loadSuperAdminPathsCatalog(),
       ]);
       setProducts(prods);
       foldersRequestRef.current += 1;
-      setAllFolders(loadedFolders);
+      if (loadedFolders) {
+        setAllFolders(loadedFolders);
+        setFoldersError("");
+      }
       setCatalog(catalogResult.rows);
+      // first open used to drop these errors, so editors showed "No content" during an outage (HUI-072)
+      setCatalogError(catalogResult.errors.length ? `Could not load the content catalog: ${catalogResult.errors[0]}` : "");
     } finally {
       setBootLoading(false);
     }
@@ -702,7 +730,9 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
                     : "Create folders with any names you want — teachers and students will see this structure"
                 }
               >
-                {!filteredChildFolders.length ? (
+                {!filteredChildFolders.length && foldersError ? (
+                  <LoadError message={foldersError} onRetry={() => void reloadAllFolders()} />
+                ) : !filteredChildFolders.length ? (
                   <p className="py-8 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
                     {currentFolder
                       ? "No subfolders yet. Tap Add subfolder to create one."
@@ -913,6 +943,8 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
                     onPreview={handlePreviewContent}
                     importing={importing}
                     savingOrder={savingOrder}
+                    loadError={catalogError}
+                    onRetry={() => void reloadCatalog()}
                   />
                 )
               ) : null}
@@ -924,7 +956,9 @@ export default function SuperAdminPathsMobile({ onBack }: { onBack?: () => void 
                 title="Products"
                 subtitle="Pick a product to design its folder structure — then open a folder to import OTT & Content Studio videos"
               >
-                {!filteredProducts.length ? (
+                {productsError ? (
+                  <LoadError message={productsError} onRetry={() => void loadBase()} />
+                ) : !filteredProducts.length ? (
                   <p className="py-8 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
                     No products. Create a product in Modules → Products, then return here.
                   </p>

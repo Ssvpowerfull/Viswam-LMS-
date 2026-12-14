@@ -129,6 +129,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(91, 143, 212, 0.12)',
   },
   vignette: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
 });

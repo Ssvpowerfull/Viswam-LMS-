@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -109,6 +111,7 @@ export function SuperAdminPeriodsManager() {
     }
   }, []);
 
+  const [periodsError, setPeriodsError] = useState('');
   const loadPeriods = useCallback(
     async (opts?: { silent?: boolean }) => {
       const silent = opts?.silent === true;
@@ -117,9 +120,13 @@ export function SuperAdminPeriodsManager() {
         return;
       }
       if (!silent) setPeriodsLoading(true);
+      setPeriodsError('');
       try {
         const rows = await fetchProductPeriods(productCode);
         setPeriods((prev) => mergeListOnRefresh(prev, rows, silent));
+      } catch (err) {
+        if (!silent) setPeriods([]);
+        setPeriodsError(loadErrorMessage(err, 'periods'));
       } finally {
         setPeriodsLoading(false);
       }
@@ -495,6 +502,8 @@ export function SuperAdminPeriodsManager() {
 
       {periodsLoading ? (
         <ActivityIndicator color={colors.emerald} style={{ marginTop: 24 }} />
+      ) : periodsError ? (
+        <LoadErrorView message={periodsError} onRetry={() => void loadPeriods()} />
       ) : !periods.length ? (
         <Text style={styles.empty}>No periods for this product. Add one above.</Text>
       ) : (

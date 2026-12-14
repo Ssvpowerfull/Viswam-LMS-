@@ -4,9 +4,7 @@
  */
 import { Text as DefaultText, View as DefaultView } from 'react-native';
 
-import { useColorScheme } from './useColorScheme';
-
-import Colors from '@/constants/Colors';
+import { useTheme } from '@/src/design-system';
 
 type ThemeProps = {
   lightColor?: string;
@@ -16,18 +14,10 @@ type ThemeProps = {
 export type TextProps = ThemeProps & DefaultText['props'];
 export type ViewProps = ThemeProps & DefaultView['props'];
 
-export function useThemeColor(
-  props: { light?: string; dark?: string },
-  colorName: keyof typeof Colors.light & keyof typeof Colors.dark
-) {
-  const theme = useColorScheme();
-  const colorFromProps = props[theme];
-
-  if (colorFromProps) {
-    return colorFromProps;
-  } else {
-    return Colors[theme][colorName];
-  }
+// Was the Expo template's default-exported Colors.light/dark, which this app doesn't have (crashed the not-found screen).
+export function useThemeColor(props: { light?: string; dark?: string }, colorName: 'text' | 'background') {
+  const { theme } = useTheme();
+  return props[theme.mode] ?? theme.colors[colorName];
 }
 
 export function Text(props: TextProps) {

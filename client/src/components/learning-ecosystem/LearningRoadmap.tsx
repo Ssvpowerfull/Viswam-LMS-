@@ -18,7 +18,7 @@ type LearningRoadmapProps = {
 export function LearningRoadmap({ title, stages, onStageClick }: LearningRoadmapProps) {
   return (
     <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-      <h3 className="text-lg font-bold text-slate-900">{title}</h3>
+      <h2 className="text-lg font-bold text-slate-900">{title}</h2>
       <p className="text-sm text-slate-500">Complete each stage to unlock the next</p>
       <div className="mt-6 space-y-4">
         {stages.map((stage, i) => {
@@ -47,9 +47,9 @@ export function LearningRoadmap({ title, stages, onStageClick }: LearningRoadmap
                   {locked ? (
                     <Lock className="h-4 w-4 text-slate-400" />
                   ) : done ? (
-                    <CheckCircle2 className="h-5 w-5 text-[var(--brand-emerald)]" />
+                    <CheckCircle2 className="h-5 w-5 text-[var(--brand-emerald-strong)]" />
                   ) : (
-                    <span className="text-sm font-bold text-[var(--brand-emerald)]">{stage.progress}%</span>
+                    <span className="text-sm font-bold text-[var(--brand-emerald-strong)]">{stage.progress}%</span>
                   )}
                 </div>
                 <div className="eco-xp-bar mt-3">

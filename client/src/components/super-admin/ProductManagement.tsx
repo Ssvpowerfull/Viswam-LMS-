@@ -1,3 +1,5 @@
+import { loadErrorMessage } from "@/lib/http-error";
+import { LoadError } from "@/components/LoadError";
 import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -220,7 +222,7 @@ function SlotNumbersEditor({
   return (
     <div className="space-y-2">
       <Label className="text-[var(--brand-navy)] flex items-center gap-1.5">
-        <Icon className="h-3.5 w-3.5 text-[var(--brand-emerald)]" />
+        <Icon className="h-3.5 w-3.5 text-[var(--brand-emerald-strong)]" />
         {label}s <span className="text-red-600">*</span>
       </Label>
       <TagChips
@@ -392,7 +394,7 @@ function ClassBasedCatalogBlock({
           type="button"
           size="sm"
           variant="outline"
-          className="w-full border-[var(--brand-emerald)]/40 text-[var(--brand-emerald)]"
+          className="w-full border-[var(--brand-emerald)]/40 text-[var(--brand-emerald-strong)]"
           onClick={onSave}
           disabled={saving || edit.catalogClassNumbers.length === 0}
         >
@@ -436,7 +438,7 @@ function LevelBasedCatalogBlock({
       />
       <div className="space-y-2 pt-1 border-t border-[var(--brand-emerald)]/15">
         <Label className="text-[var(--brand-navy)] flex items-center gap-1">
-          <Layers className="h-3.5 w-3.5 text-[var(--brand-emerald)]" />
+          <Layers className="h-3.5 w-3.5 text-[var(--brand-emerald-strong)]" />
           Categories <span className="text-slate-500 font-normal">(optional)</span>
         </Label>
         <p className="text-xs text-slate-600">
@@ -460,7 +462,7 @@ function LevelBasedCatalogBlock({
           type="button"
           size="sm"
           variant="outline"
-          className="w-full border-[var(--brand-emerald)]/40 text-[var(--brand-emerald)]"
+          className="w-full border-[var(--brand-emerald)]/40 text-[var(--brand-emerald-strong)]"
           onClick={onSave}
           disabled={saving || edit.catalogClassNumbers.length === 0}
         >
@@ -484,6 +486,7 @@ const emptyForm = (): ProductCatalogEdit => ({
 export default function ProductManagement({ embedded = false }: { embedded?: boolean }) {
   const { toast } = useToast();
   const [products, setProducts] = useState<Product[]>([]);
+  const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [deletingCode, setDeletingCode] = useState<string | null>(null);
@@ -548,10 +551,16 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
 
   const load = async () => {
     setLoading(true);
-    const list = await fetchProducts();
-    setProducts(list);
-    syncProductEdits(list);
-    setLoading(false);
+    setLoadError("");
+    try {
+      const list = await fetchProducts({ strict: true });
+      setProducts(list);
+      syncProductEdits(list);
+    } catch (err) {
+      setLoadError(loadErrorMessage(err, "products")); // F-7
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -1240,8 +1249,10 @@ export default function ProductManagement({ embedded = false }: { embedded?: boo
 
       {loading ? (
         <div className="flex justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald)]" />
+          <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald-strong)]" />
         </div>
+      ) : loadError ? (
+        <LoadError message={loadError} onRetry={() => void load()} />
       ) : (
         <div className="space-y-8">
           {productsByGroup.map(([group, groupProducts]) => (

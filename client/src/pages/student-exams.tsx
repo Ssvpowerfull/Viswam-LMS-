@@ -1,3 +1,5 @@
+import { LoadError } from '@/components/LoadError';
+import { loadErrorMessage } from '@/lib/http-error';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { Badge } from '@/components/ui/badge';
@@ -87,24 +89,26 @@ export default function StudentExamsPage() {
   const [reportLoading, setReportLoading] = useState(false);
   const hasLoaded = useRef(false);
 
+  // Each list loads on its own so one failing read only marks its own tab as failed (HUI-078).
+  const [loadErrors, setLoadErrors] = useState<{ exams?: string; results?: string; rankings?: string }>({});
   const load = useCallback(async () => {
     if (!hasLoaded.current) setLoading(true);
-    try {
-      const [examList, resultList, rankList] = await Promise.all([
-        fetchStudentExams(),
-        fetchStudentExamResults(),
-        fetchStudentRankings(),
-      ]);
-      setExams(Array.isArray(examList) ? examList : []);
-      setResults(Array.isArray(resultList) ? resultList : []);
-      setRankings(Array.isArray(rankList) ? rankList : []);
-      hasLoaded.current = true;
-    } catch (e) {
-      toast({ title: 'Failed to load exams', description: String(e), variant: 'destructive' });
-    } finally {
-      setLoading(false);
-    }
-  }, [toast]);
+    const [examRes, resultRes, rankRes] = await Promise.allSettled([
+      fetchStudentExams(),
+      fetchStudentExamResults(),
+      fetchStudentRankings(),
+    ]);
+    if (examRes.status === 'fulfilled') setExams(Array.isArray(examRes.value) ? examRes.value : []);
+    if (resultRes.status === 'fulfilled') setResults(Array.isArray(resultRes.value) ? resultRes.value : []);
+    if (rankRes.status === 'fulfilled') setRankings(Array.isArray(rankRes.value) ? rankRes.value : []);
+    setLoadErrors({
+      exams: examRes.status === 'rejected' ? loadErrorMessage(examRes.reason, 'exams') : undefined,
+      results: resultRes.status === 'rejected' ? loadErrorMessage(resultRes.reason, 'your results') : undefined,
+      rankings: rankRes.status === 'rejected' ? loadErrorMessage(rankRes.reason, 'rankings') : undefined,
+    });
+    hasLoaded.current = true;
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     void load();
@@ -305,7 +309,9 @@ export default function StudentExamsPage() {
             </TabsList>
 
             <TabsContent value="available" className="space-y-3">
-              {availableExams.length === 0 ? (
+              {loadErrors.exams ? (
+                <LoadError message={loadErrors.exams} onRetry={() => void load()} />
+              ) : availableExams.length === 0 ? (
                 <EmptyState message="No exams available right now." />
               ) : (
                 availableExams.map((exam) => (
@@ -321,7 +327,9 @@ export default function StudentExamsPage() {
             </TabsContent>
 
             <TabsContent value="upcoming" className="space-y-3">
-              {upcomingExams.length === 0 ? (
+              {loadErrors.exams ? (
+                <LoadError message={loadErrors.exams} onRetry={() => void load()} />
+              ) : upcomingExams.length === 0 ? (
                 <EmptyState message="No upcoming exams scheduled." />
               ) : (
                 upcomingExams.map((exam) => (
@@ -331,7 +339,9 @@ export default function StudentExamsPage() {
             </TabsContent>
 
             <TabsContent value="attempted" className="space-y-3">
-              {results.length === 0 ? (
+              {loadErrors.results ? (
+                <LoadError message={loadErrors.results} onRetry={() => void load()} />
+              ) : results.length === 0 ? (
                 <EmptyState message="You haven't attempted any exams yet." />
               ) : (
                 results.map((r) => (
@@ -365,7 +375,9 @@ export default function StudentExamsPage() {
             </TabsContent>
 
             <TabsContent value="rankings" className="space-y-3">
-              {rankings.length === 0 ? (
+              {loadErrors.rankings ? (
+                <LoadError message={loadErrors.rankings} onRetry={() => void load()} />
+              ) : rankings.length === 0 ? (
                 <EmptyState message="Complete an exam to see your rankings." />
               ) : (
                 rankings.map((r) => (

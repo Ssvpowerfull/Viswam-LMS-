@@ -1,3 +1,4 @@
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -172,13 +173,14 @@ export function SuperAdminExamForm({ examId }: Props) {
   const [schools, setSchools] = useState<SchoolAdmin[]>([]);
   const [schoolSearch, setSchoolSearch] = useState('');
   const [msg, setMsg] = useState('');
+  const [schoolsError, setSchoolsError] = useState('');
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(isEdit);
 
   useEffect(() => {
     void fetchSchoolAdmins()
       .then(setSchools)
-      .catch(() => {});
+      .catch((err) => setSchoolsError(loadErrorMessage(err, 'schools')));
     void fetchProducts()
       .then((list) => setProducts(list))
       .catch(() => {});
@@ -530,7 +532,11 @@ export function SuperAdminExamForm({ examId }: Props) {
                   </Text>
                 </Pressable>
               </View>
-              {filteredSchools.length === 0 ? (
+              {schoolsError ? (
+                <Text style={[styles.hint, { color: '#b91c1c' }]} accessibilityLiveRegion="polite">
+                  {schoolsError} Close and reopen this form to retry.
+                </Text>
+              ) : filteredSchools.length === 0 ? (
                 <Text style={styles.hint}>
                   {schoolSearch.trim() ? 'No schools match your search.' : 'No schools available.'}
                 </Text>

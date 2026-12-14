@@ -16,6 +16,7 @@ import { OttMonthlyQuotaCard } from "@/components/ott/OttMonthlyQuotaCard";
 import { OttUsagePanel } from "@/components/ott/OttUsagePanel";
 import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
+import { pickDesktopCastUrls } from "@/lib/desktop-cast";
 import { OttActiveDownloadsBanner } from "@/components/ott/OttActiveDownloadsBanner";
 import { formatFileSize } from "@/lib/format-bytes";
 import {
@@ -585,6 +586,7 @@ export function StudentOttPanel() {
         onClose={() => setStreaming(null)}
         contentId={streaming?.contentId}
         audience="student"
+        castUrls={pickDesktopCastUrls(streaming)}
         onPlaybackStarted={() => {
           const contentId = streaming?.contentId;
           if (!contentId) return;

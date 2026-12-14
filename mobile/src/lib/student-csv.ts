@@ -2,16 +2,14 @@ import { Platform } from 'react-native';
 import { saveCsvToDevice } from '@/src/lib/save-csv-download';
 import { pickSpreadsheetFile, uploadMultipartFile } from '@/src/lib/upload-csv-native';
 
+// HUI-014: templates are header-only — no sample identities or passwords to import by mistake.
 export const STUDENT_CSV_HEADERS =
   'name,username,password,classnumber,section,productcode,phone,email';
-
-export const STUDENT_CSV_EXAMPLE_ROW =
-  'John Doe,johndoe,MyPass123,7,A,VISWAM_PRIME,9876543210,john@school.com';
 
 export const STUDENT_CSV_TEMPLATE_FILENAME = 'students-template.csv';
 
 function buildTemplateContent() {
-  return `${STUDENT_CSV_HEADERS}\n${STUDENT_CSV_EXAMPLE_ROW}\n`;
+  return `${STUDENT_CSV_HEADERS}\n`;
 }
 
 function triggerWebDownload(href: string, filename: string) {

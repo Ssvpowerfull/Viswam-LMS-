@@ -142,6 +142,34 @@ def test_marked_sheet_end_to_end(processor, sheet, tmp_path):
     assert all(not result['answers'][str(q)] for q in range(11,101))
     assert read_image_any(str(corrected)).shape == sheet.shape
 
+def test_glare_over_blank_rows_is_flagged_not_silently_blank(processor, sheet, tmp_path):
+    """NEW-OMR-03: a washed-out row must go to teacher review; plain blank rows must not."""
+    marked = sheet.copy()
+    h, w = marked.shape[:2]
+    template = processor.live_template
+    for q in template['questions'][:10]:
+        option = q['options'][0]
+        cv2.circle(marked, (round(option['x']*w), round(option['y']*h)), 10, (0,0,0), -1)
+    for column, digit in zip(template['rollNumber'], [1,2,3,4,5,6,7,8,9,0]):
+        option = next(o for o in column['options'] if o['digit'] == digit)
+        cv2.circle(marked, (round(option['x']*w), round(option['y']*h)), 10, (0,0,0), -1)
+    q = template['questions'][59]  # a blank row in the middle of the answer grid
+    cx = round(sum(o['x'] for o in q['options']) / len(q['options']) * w)
+    cy = round(q['options'][0]['y'] * h)
+    marked = (marked.astype(np.float32) * 0.82).astype(np.uint8)  # phone-photo paper (~210), not pure white
+    yy, xx = np.mgrid[0:h, 0:w]
+    blob = np.exp(-(((xx - cx) / (w * 0.08)) ** 2 + ((yy - cy) / (h * 0.03)) ** 2))
+    glared = np.clip(marked.astype(np.float32) + 255 * blob[..., None], 0, 255).astype(np.uint8)
+    flags = {}
+    for name, image in (('clean', marked), ('glare', glared)):
+        path = tmp_path / f'{name}.jpg'
+        cv2.imwrite(str(path), image)
+        result = processor.process(str(path), str(ROOT / 'scripts/omr/omr_template.json'))
+        assert result['ok'], result.get('error')
+        flags[name] = [x for x in result.get('warnings', []) if x.endswith('-glare-review')]
+    assert flags['clean'] == []
+    assert flags['glare'], 'washed-out blank rows were not flagged for review'
+
 @pytest.mark.parametrize('question_count', [80, 100])
 def test_every_assessment_answer_row_is_read(processor, sheet, tmp_path, question_count):
     marked = sheet.copy()
@@ -183,7 +211,11 @@ def test_excessive_tilt_never_ready(processor, sheet, tmp_path):
 
 @pytest.mark.parametrize('name', ['sheet_arjun_42.jpg', 'sheet_yashodha_49.jpg'])
 def test_patterned_background_does_not_merge_with_paper(processor, name):
-    result = processor.detect_live(str(ROOT / 'scripts/omr/_test_fixtures/user_sheets' / name))
+    photo = ROOT / 'scripts/omr/_test_fixtures/user_sheets' / name
+    if not photo.exists():
+        # Real student sheets are kept out of git; this runs only where they were copied in.
+        pytest.skip(f'private fixture {name} not present')
+    result = processor.detect_live(str(photo))
     assert result['status'] == 'ready', result
     assert result['sheetRecognized'] and result['allCornersFound']
 

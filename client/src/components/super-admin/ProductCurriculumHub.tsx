@@ -5,7 +5,7 @@ export default function ProductCurriculumHub() {
   return (
     <div className="sa-premium-scope w-full max-w-[1920px] mx-auto pb-12 space-y-16">
       <div>
-        <p className="text-xs font-medium uppercase tracking-widest text-[var(--brand-emerald)] mb-1">
+        <p className="text-xs font-medium uppercase tracking-widest text-[var(--brand-emerald-strong)] mb-1">
           Content studio
         </p>
         <h1 className="text-2xl font-semibold text-[var(--brand-navy)] tracking-tight">

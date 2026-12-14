@@ -1,3 +1,6 @@
+import { deleteChannelContent } from "@/lib/super-admin/content-catalog";
+import { loadErrorMessage } from "@/lib/http-error";
+import { LoadError } from "@/components/LoadError";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -134,7 +137,19 @@ const STATUSES = [
 
 export default function SuperAdminOttStudio() {
   const { toast } = useToast();
+
+  /** Permanent: the server deletes the Bunny Stream copy and the uploaded file (F-9). */
+  const deleteOttVideo = async (v: { _id: string; title: string }) => {
+    if (!confirm(`Delete "${v.title}" permanently?\n\nThe video, its Bunny Stream copy and the uploaded file are removed. This can't be undone.`)) return false;
+    const res = await deleteChannelContent(v._id);
+    if (!res.ok) {
+      toast({ title: "Video not deleted", description: res.message || "Please try again.", variant: "destructive" });
+      return false;
+    }
+    return true;
+  };
   const [products, setProducts] = useState<Product[]>([]);
+  const [productsError, setProductsError] = useState("");
   const [videos, setVideos] = useState<OttRow[]>([]);
   const [schools, setSchools] = useState<SchoolRow[]>([]);
   const [schoolId, setSchoolId] = useState("");
@@ -146,6 +161,8 @@ export default function SuperAdminOttStudio() {
   const [file, setFile] = useState<File | null>(null);
   const [catalogClassFilter, setCatalogClassFilter] = useState("all");
   const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
+  const [studioError, setStudioError] = useState("");
+  const [abacusError, setAbacusError] = useState("");
   const [abacusCategoryFilter, setAbacusCategoryFilter] = useState("all");
   const [abacusLevelFilter, setAbacusLevelFilter] = useState("all");
   const [catalogProductFilter, setCatalogProductFilter] = useState("all");
@@ -232,13 +249,23 @@ export default function SuperAdminOttStudio() {
     }
   };
 
+  // Records its own failure (never throws) so its 8 callers stay safe; the banner shows what failed (HUI-062).
   const loadVideosAndSchools = async () => {
-    const [v, sch] = await Promise.all([
-      fetch(`${API_BASE_URL}/api/super-admin/curriculum/channel-content?channel=ott`, {
-        headers: jsonHeaders(),
-      }),
-      fetch(`${API_BASE_URL}/api/super-admin/ott/schools`, { headers: jsonHeaders() }),
-    ]);
+    let v: Response;
+    let sch: Response;
+    try {
+      [v, sch] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/super-admin/curriculum/channel-content?channel=ott`, {
+          headers: jsonHeaders(),
+        }),
+        fetch(`${API_BASE_URL}/api/super-admin/ott/schools`, { headers: jsonHeaders() }),
+      ]);
+    } catch {
+      setStudioError("Could not load OTT videos and schools. Check your connection and try again.");
+      return;
+    }
+    const failed = [!v.ok && "videos", !sch.ok && "schools"].filter(Boolean);
+    setStudioError(failed.length ? `Could not load ${failed.join(" and ")}.` : "");
     if (v.ok) {
       const j = await v.json();
       const rows: OttRow[] = j.data || [];
@@ -339,11 +366,26 @@ export default function SuperAdminOttStudio() {
 
   const load = async () => {
     setLoading(true);
-    const p = await fetchProducts();
+    const p = await fetchProducts({ strict: true })
+      .then((list) => {
+        setProductsError("");
+        return list;
+      })
+      .catch((err: unknown) => {
+        setProductsError(loadErrorMessage(err, "products")); // shown, not read as "no products" (F-7)
+        return [] as Product[];
+      });
     setProducts(p);
     const catalogRows = await fetchAbacusCatalog()
       .then((items) => sanitizeAbacusCatalog(items))
-      .catch(() => [] as AbacusCategory[]);
+      .then((items) => {
+        setAbacusError("");
+        return items;
+      })
+      .catch(() => {
+        setAbacusError("Could not load the Abacus catalog, so Abacus folders are missing below.");
+        return [] as AbacusCategory[];
+      });
     setAbacusCatalog(catalogRows);
     await loadVideosAndSchools();
     setLoading(false);
@@ -818,6 +860,9 @@ export default function SuperAdminOttStudio() {
 
   return (
     <div className="viswam-ott-admin-cinema">
+      {studioError || abacusError || productsError ? (
+        <LoadError className="m-4" message={[productsError, studioError, abacusError].filter(Boolean).join(" ")} onRetry={() => void load()} />
+      ) : null}
       <section className="viswam-ott-admin-hero">
         <div className="viswam-ott-admin-hero-inner">
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-400/90 mb-2">
@@ -1408,7 +1453,9 @@ export default function SuperAdminOttStudio() {
         </CardHeader>
         <CardContent>
           {loading ? (
-            <Loader2 className="h-6 w-6 animate-spin mx-auto text-[var(--brand-emerald)]" />
+            <Loader2 className="h-6 w-6 animate-spin mx-auto text-[var(--brand-emerald-strong)]" />
+          ) : videos.length === 0 && studioError ? (
+            <LoadError message={studioError} onRetry={() => void loadVideosAndSchools()} />
           ) : videos.length === 0 ? (
             <p className="text-sm text-slate-500 text-center py-6">No OTT videos yet.</p>
           ) : filteredVideos.length === 0 ? (
@@ -1468,11 +1515,7 @@ export default function SuperAdminOttStudio() {
                     })
                   }
                   onDelete={async () => {
-                    if (!confirm(`Remove "${v.title}" from OTT catalog?`)) return;
-                    await fetch(
-                      `${API_BASE_URL}/api/super-admin/curriculum/channel-content/${v._id}`,
-                      { method: "DELETE", headers: jsonHeaders() },
-                    );
+                    if (!(await deleteOttVideo(v))) return;
                     setReplaceOrderContentId(v._id);
                     if (previewVideo?._id === v._id) closePreview();
                     loadVideosAndSchools();
@@ -1617,11 +1660,7 @@ export default function SuperAdminOttStudio() {
                             size="icon"
                             className="h-8 w-8"
                             onClick={async () => {
-                              if (!confirm(`Remove "${v.title}"?`)) return;
-                              await fetch(
-                                `${API_BASE_URL}/api/super-admin/curriculum/channel-content/${v._id}`,
-                                { method: "DELETE", headers: jsonHeaders() },
-                              );
+                              if (!(await deleteOttVideo(v))) return;
                               setReplaceOrderContentId(v._id);
                               loadVideosAndSchools();
                             }}
@@ -1644,7 +1683,7 @@ export default function SuperAdminOttStudio() {
                         {isAbacusProductRef(v.productCode) ? null : (
                         <Badge
                           variant="outline"
-                          className="border-[var(--brand-emerald)] text-[var(--brand-emerald)]"
+                          className="border-[var(--brand-emerald)] text-[var(--brand-emerald-strong)]"
                         >
                           {extractPlainSubjectName(v.subject?.name || "—")}
                         </Badge>
@@ -1676,9 +1715,10 @@ export default function SuperAdminOttStudio() {
       </div>
 
       <Dialog open={previewLoading} onOpenChange={() => {}}>
-        <DialogContent className="sm:max-w-xs">
+        <DialogContent className="sm:max-w-xs" aria-describedby={undefined}>
+          <DialogTitle className="sr-only">Preparing video preview</DialogTitle>
           <div className="flex flex-col items-center gap-3 py-4">
-            <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald)]" />
+            <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald-strong)]" />
             <p className="text-sm text-muted-foreground">Preparing video preview…</p>
           </div>
         </DialogContent>
@@ -1871,7 +1911,7 @@ function OttCatalogCard({
         </div>
         <div className="flex flex-wrap gap-1.5">
           {placeLabel ? null : (
-          <Badge variant="outline" className="border-emerald-200 text-[var(--brand-emerald)]">
+          <Badge variant="outline" className="border-emerald-200 text-[var(--brand-emerald-strong)]">
             {extractPlainSubjectName(row.subject?.name || "Product")}
           </Badge>
           )}

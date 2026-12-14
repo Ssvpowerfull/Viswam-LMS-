@@ -4,6 +4,24 @@ import { folderScopeClassLabels, folderNameMatchesSubjectKeys } from './licensed
 import { subjectGroupKey } from './resolveSubjectContentIds.js';
 import { productCodesMatchCatalog } from './productCatalogMatch.js';
 
+/**
+ * Stored Content.board values that belong to the student's own programs. Students in a school with
+ * several programs are saved with the school's first program as their board, so filtering on
+ * student.board hid every other program's videos (N-2). Content.board holds the program code
+ * (ABACUS_LEVEL1 for an ABACUS licence), hence the catalog match.
+ */
+export async function studentExclusiveContentBoards(student, classDoc, assignments) {
+  const scope = assignments || await getStudentProductAssignments(student, classDoc);
+  if (!scope.length) return { scope, boards: [] };
+  const Content = (await import('../models/Content.js')).default;
+  const stored = await Content.distinct('board', { isActive: true, isExclusive: true });
+  return { scope, boards: boardsForStudentPrograms(stored, scope) };
+}
+
+export function boardsForStudentPrograms(storedBoards, scope) {
+  return (storedBoards || []).filter((b) => b && scope.some((a) => productCodesMatchCatalog(a.productCode, b)));
+}
+
 /** Resolve Content Studio folder metadata before enforcing product/class/subject access. */
 export function studentCanAccessContentRow(row, assignments, folders = []) {
   if (!row || row.isActive === false || !assignments.length) return false;

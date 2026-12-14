@@ -28,8 +28,10 @@ import PdfPreviewPanel from "@/components/shared/PdfPreviewPanel";
 import SpreadsheetPreviewPanel from "@/components/shared/SpreadsheetPreviewPanel";
 import {
   confirmAdminOttDownload,
+  confirmStudentOttDownload,
   confirmTeacherOttDownload,
   fetchAdminSchoolOttQuota,
+  fetchStudentOttQuota,
   fetchTeacherOttQuota,
   normalizeOttDownloadUrl,
   normalizeOttQuota,
@@ -37,6 +39,8 @@ import {
   ottShowStream,
   requestAdminOttDownload,
   requestAdminOttStream,
+  requestStudentOttDownload,
+  requestStudentOttStream,
   requestTeacherOttDownload,
   requestTeacherOttStream,
   type SchoolOttQuota,
@@ -52,8 +56,31 @@ import {
   subscribeDesktopOttProgress,
   notifyDesktopOttOfflineChanged,
 } from "@/lib/desktop-ott-offline";
+import { pickDesktopCastUrls } from "@/lib/desktop-cast";
 import { formatFileSize } from "@/lib/format-bytes";
 import { useToast } from "@/hooks/use-toast";
+
+// Each role has its own OTT routes; the backend rejects the wrong role with 403.
+const OTT_API = {
+  admin: {
+    quota: fetchAdminSchoolOttQuota,
+    stream: requestAdminOttStream,
+    download: requestAdminOttDownload,
+    confirmDownload: confirmAdminOttDownload,
+  },
+  teacher: {
+    quota: fetchTeacherOttQuota,
+    stream: requestTeacherOttStream,
+    download: requestTeacherOttDownload,
+    confirmDownload: confirmTeacherOttDownload,
+  },
+  student: {
+    quota: fetchStudentOttQuota,
+    stream: requestStudentOttStream,
+    download: requestStudentOttDownload,
+    confirmDownload: confirmStudentOttDownload,
+  },
+} as const;
 
 function rowToItem(row: LearningPathContentRow): LearningPathItem {
   const subject =
@@ -78,7 +105,7 @@ type Props = {
   row: LearningPathContentRow | null;
   open: boolean;
   onClose: () => void;
-  ottAudience?: "teacher" | "admin";
+  ottAudience?: keyof typeof OTT_API;
 };
 
 export function LearningPathItemActionsDialog({
@@ -155,10 +182,7 @@ export function LearningPathItemActionsDialog({
     let cancelled = false;
     void (async () => {
       setQuotaLoading(true);
-      const q =
-        ottAudience === "admin"
-          ? await fetchAdminSchoolOttQuota()
-          : await fetchTeacherOttQuota();
+      const q = await OTT_API[ottAudience].quota();
       if (!cancelled) {
         setQuota(normalizeOttQuota(q));
         setQuotaLoading(false);
@@ -220,10 +244,7 @@ export function LearningPathItemActionsDialog({
     }
     setStreamBusy(true);
     try {
-      const res =
-        ottAudience === "admin"
-          ? await requestAdminOttStream(contentId)
-          : await requestTeacherOttStream(contentId);
+      const res = await OTT_API[ottAudience].stream(contentId);
       if (!res.ok || !res.data?.playbackUrl) {
         toast({
           ...viewLimitToast(res.code, res.message),
@@ -272,10 +293,7 @@ export function LearningPathItemActionsDialog({
 
     setDownloadPercent(0);
     try {
-      const req =
-        ottAudience === "admin"
-          ? await requestAdminOttDownload(contentId)
-          : await requestTeacherOttDownload(contentId);
+      const req = await OTT_API[ottAudience].download(contentId);
       if (!req.ok || !req.data?.downloadUrl) {
         toast({
           title: "Cannot save video",
@@ -294,11 +312,8 @@ export function LearningPathItemActionsDialog({
       });
 
       if (!req.data.alreadyDownloaded) {
-        const confirm =
-          ottAudience === "admin"
-            ? await confirmAdminOttDownload(contentId, bytes)
-            : await confirmTeacherOttDownload(contentId, bytes);
-        if (confirm.quota && ottAudience === "teacher") setQuota(confirm.quota);
+        const confirm = await OTT_API[ottAudience].confirmDownload(contentId, bytes);
+        if (confirm.quota && ottAudience !== "admin") setQuota(confirm.quota);
       }
 
       await refreshLocal();
@@ -591,6 +606,7 @@ export function LearningPathItemActionsDialog({
         playbackUrl={streaming?.playbackUrl || null}
         contentId={streaming ? streaming.contentId || contentId : null}
         audience={ottAudience}
+        castUrls={pickDesktopCastUrls(streaming)}
         screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
         onClose={() => setStreaming(null)}
       />

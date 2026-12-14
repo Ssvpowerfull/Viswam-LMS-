@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(11, 31, 58, 0.28)',
   },
   modalCenter: {

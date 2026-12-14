@@ -262,10 +262,10 @@ export function EditTeacherModalNative({
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
+  safe: { flex: 1, backgroundColor: colors.bg },
   scroll: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl * 2 },
   title: { fontSize: 22, fontWeight: '800', color: colors.text },
-  sub: { fontSize: 13, color: colors.muted, marginBottom: spacing.sm },
+  sub: { fontSize: 13, color: colors.textMuted, marginBottom: spacing.sm },
   section: {
     fontSize: 12,
     fontWeight: '800',

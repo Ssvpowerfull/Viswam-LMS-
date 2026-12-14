@@ -186,7 +186,7 @@ export function AbacusAboutContent({ className }: { className?: string }) {
             <ul className="abacus-about-list">
               <li>
                 <span className="abacus-about-bullet">•</span>
-                100% speed and accuracy through practice.
+                Builds speed and accuracy through practice.
               </li>
               <li>
                 <span className="abacus-about-bullet">•</span>

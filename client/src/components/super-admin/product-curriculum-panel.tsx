@@ -1,3 +1,5 @@
+import { loadErrorMessage } from "@/lib/http-error";
+import { LoadError } from "@/components/LoadError";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -125,6 +127,7 @@ function SelectionPill({
 export default function ProductCurriculumPanel() {
   const { toast } = useToast();
   const [products, setProducts] = useState<Product[]>([]);
+  const [productsError, setProductsError] = useState("");
   const [productCode, setProductCode] = useState("");
   const [catalogClasses, setCatalogClasses] = useState<
     { _id: string; classNumber: string; label: string }[]
@@ -138,6 +141,8 @@ export default function ProductCurriculumPanel() {
   const [previewContentId, setPreviewContentId] = useState<string | null>(null);
   const [editingContentId, setEditingContentId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // fetchProductCurriculum returns null only when the request failed (HUI-059).
+  const [curriculumError, setCurriculumError] = useState("");
   const [contentLoading, setContentLoading] = useState(false);
   const [provisioning, setProvisioning] = useState(false);
   const [settingUpSubject, setSettingUpSubject] = useState<string | null>(null);
@@ -175,13 +180,25 @@ export default function ProductCurriculumPanel() {
     };
   }, [draftPreviewBlobUrl]);
 
+  const loadProducts = () =>
+    fetchProducts({ strict: true })
+      .then((list) => {
+        setProductsError("");
+        return list;
+      })
+      .catch((err: unknown) => {
+        setProductsError(loadErrorMessage(err, "products")); // shown, not read as "no products" (F-7)
+        return [] as Product[];
+      })
+      .then((list) => {
+        setProducts(list);
+        if (list.length && !productCode) {
+          setProductCode(list[0].code);
+        }
+      });
+
   useEffect(() => {
-    fetchProducts().then((list) => {
-      setProducts(list);
-      if (list.length && !productCode) {
-        setProductCode(list[0].code);
-      }
-    });
+    void loadProducts();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
   }, []);
 
@@ -202,7 +219,16 @@ export default function ProductCurriculumPanel() {
     }
 
     setLoading(true);
+    setCurriculumError("");
     let data = await fetchProductCurriculum(code);
+    if (!data) {
+      // a failed read is not "no classes yet": never provision on it, and never keep another product's curriculum
+      setCatalogClasses([]);
+      setSubjects([]);
+      setCurriculumError("Could not load this product's curriculum. Nothing was changed.");
+      setLoading(false);
+      return;
+    }
 
     const existingClassNums = new Set(
       (data?.classes || []).map((c) => normalizeClassNumber(String(c.classNumber))),
@@ -236,8 +262,10 @@ export default function ProductCurriculumPanel() {
         return data.classes[0]?.classNumber || "";
       });
     } else {
+      // only reachable when the re-read after provisioning failed
       setCatalogClasses([]);
       setSubjects([]);
+      setCurriculumError("Curriculum was synced but could not be reloaded. Try again.");
     }
     setLoading(false);
   };
@@ -740,7 +768,9 @@ export default function ProductCurriculumPanel() {
         </div>
       </section>
 
-      {!productCode ? (
+      {!productCode && productsError ? (
+        <LoadError message={productsError} onRetry={() => void loadProducts()} />
+      ) : !productCode ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/80 py-24 text-center">
           <p className="text-base text-slate-500">Choose a product to start uploading curriculum.</p>
         </div>
@@ -828,6 +858,11 @@ export default function ProductCurriculumPanel() {
                 <Loader2 className="h-5 w-5 animate-spin" />
                 <span className="text-sm">Loading {slotWordPlural}…</span>
               </div>
+            ) : curriculumError ? (
+              <LoadError
+                message={curriculumError}
+                onRetry={() => void syncCurriculumForProduct(productCode, products)}
+              />
             ) : catalogClasses.length === 0 ? (
               <p className="text-sm text-slate-500 py-2">
                 {getProductClassNumbers(selectedProduct!).length === 0

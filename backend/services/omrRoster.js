@@ -3,11 +3,17 @@ import OmrRoster from '../models/OmrRoster.js';
 import User from '../models/User.js';
 
 export const normalizeRosterRoll = value => String(value ?? '').trim().toUpperCase();
+/** Matching key: children bubble "8", "08" or "008" for the same roll, so digit-only rolls
+ * compare without leading zeros. Rolls are still stored exactly as entered. */
+export const rosterRollKey = value => {
+  const roll = normalizeRosterRoll(value);
+  return /^\d+$/.test(roll) ? roll.replace(/^0+(?=\d)/, '') : roll;
+};
 export const rosterClass = value => String(value ?? '').trim().replace(/^(?:class|grade)\s*/i, '').replace(/(\d+)(?:st|nd|rd|th)$/i, '$1');
 export const rosterSection = value => String(value ?? '').trim().toUpperCase();
 /** Same roll number is a different student in another section. */
 export const rosterStudentKey = (classNumber, rollNumber, section = '') =>
-  `${rosterClass(classNumber)}:${rosterSection(section)}:${normalizeRosterRoll(rollNumber)}`;
+  `${rosterClass(classNumber)}:${rosterSection(section)}:${rosterRollKey(rollNumber)}`;
 const label = value => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const text = value => String(value ?? '').trim();
 const aliases = {
@@ -74,10 +80,10 @@ export function parseOmrRoster(buffer) {
 }
 
 export function matchRosterStudent(students, roll, classNumber, section) {
-  const rollNorm = normalizeRosterRoll(roll);
+  const rollNorm = rosterRollKey(roll);
   const classNorm = classNumber ? rosterClass(classNumber) : '';
   const sectionNorm = rosterSection(section);
-  const byRollAndClass = (students || []).filter(s => normalizeRosterRoll(s.rollNumber) === rollNorm
+  const byRollAndClass = (students || []).filter(s => rosterRollKey(s.rollNumber) === rollNorm
     && (!classNorm || rosterClass(s.classNumber) === classNorm));
   if (!byRollAndClass.length) return null;
   if (sectionNorm) {
@@ -124,7 +130,7 @@ export async function findOmrStudent(schoolAdminId, rollNumber, classNumber, sec
   const account = pickAccount(accounts, classNumber, section);
   if (entry) return { _id: account?._id, fullName: entry.studentName, nameSource: 'roster' };
   // An ambiguous imported roll must not silently fall through to an account.
-  const rosterHits = (roster?.students || []).filter(student => normalizeRosterRoll(student.rollNumber) === roll
+  const rosterHits = (roster?.students || []).filter(student => rosterRollKey(student.rollNumber) === rosterRollKey(roll)
     && (!classNumber || rosterClass(student.classNumber) === rosterClass(classNumber))
     && (!sectionNorm || !rosterSection(student.section) || rosterSection(student.section) === sectionNorm));
   if (rosterHits.length) return null;
@@ -142,7 +148,7 @@ export async function hydrateOmrStudentNames(rows) {
     for (const student of r.students) {
       const key = rosterStudentKey(student.classNumber, student.rollNumber, student.section);
       index.set(key, index.has(key) ? null : student);
-      const broad = `${rosterClass(student.classNumber)}:${normalizeRosterRoll(student.rollNumber)}`;
+      const broad = `${rosterClass(student.classNumber)}:${rosterRollKey(student.rollNumber)}`;
       byClassRoll.set(broad, byClassRoll.has(broad) ? null : student);
     }
     return [String(r.schoolAdminId), { index, byClassRoll }];
@@ -154,7 +160,7 @@ export async function hydrateOmrStudentNames(rows) {
     if (!school) continue;
     const section = rosterSection(row.section);
     const specificKey = rosterStudentKey(row.classNumber, row.rollNumber, section);
-    const broad = school.byClassRoll.get(`${rosterClass(row.classNumber)}:${normalizeRosterRoll(row.rollNumber)}`);
+    const broad = school.byClassRoll.get(`${rosterClass(row.classNumber)}:${rosterRollKey(row.rollNumber)}`);
     let match = null;
     if (section && school.index.has(specificKey)) match = school.index.get(specificKey);
     else if (!section) match = broad || null;

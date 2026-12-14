@@ -1072,6 +1072,24 @@ export function OttNativeApp({
           </View>
         ) : null}
 
+        {quotaReady && !quota ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLiveRegion="polite"
+            accessibilityHint="Tries loading your school's video settings again"
+            onPress={() => void load({ refresh: true })}
+            style={[
+              streamingUi ? styles.errorBannerDark : styles.errorBanner,
+              { marginHorizontal: horizontalPad },
+            ]}
+          >
+            <Ionicons name="alert-circle-outline" size={18} color={streamingUi ? '#fca5a5' : '#b91c1c'} />
+            <Text style={streamingUi ? styles.errorBannerTextDark : styles.errorBannerText}>
+              Could not load your school's video settings, so Watch and Download are off. Tap to retry.
+            </Text>
+          </Pressable>
+        ) : null}
+
         <TextInput
           style={[
             streamingUi ? styles.searchStreaming : Styles.input,
@@ -1244,6 +1262,7 @@ export function OttNativeApp({
             nativePlaybackUrl={streaming.nativePlaybackUrl}
             playbackUris={streaming.playbackUris}
             castUrl={streaming.castUrl}
+            posterUrl={streaming.thumbnailUrl}
             subtitleUrl={streaming.subtitleUrl}
             screenProtectionEnabled={screenProtectionOn}
             allowCasting
@@ -1336,7 +1355,9 @@ export function OttNativeApp({
                     : 'No OTT videos for your assigned classes yet. Ask your school admin to upload videos in OTT Studio.'
                   : catalogError
                     ? 'Videos could not be loaded. Pull down to refresh.'
-                    : 'No videos for your class yet.'
+                    : audience === 'admin'
+                      ? 'No OTT videos for your school yet. Videos appear here once they are published for your licensed programs.'
+                      : 'No videos for your class yet.'
                 : ''}
             </Text>
           )

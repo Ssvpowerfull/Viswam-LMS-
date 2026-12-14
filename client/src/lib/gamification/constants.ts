@@ -15,13 +15,13 @@ export type GamificationBadge = {
 };
 
 export const GAMIFICATION_BADGES: GamificationBadge[] = [
-  { id: "top_performer", emoji: "🏆", title: "Top Performer", description: "Rank in top 10% of your class" },
+  { id: "top_performer", emoji: "🏆", title: "Top Performer", description: "Reach 75% overall progress" },
   { id: "streak_7", emoji: "🔥", title: "7 Day Streak", description: "Study 7 days in a row" },
-  { id: "fast_learner", emoji: "⚡", title: "Fast Learner", description: "Complete 5 lessons in a week" },
-  { id: "study_champion", emoji: "📚", title: "Study Champion", description: "10+ hours logged this week" },
-  { id: "quiz_master", emoji: "🎯", title: "Quiz Master", description: "Score 80%+ on 3 quizzes" },
+  { id: "fast_learner", emoji: "⚡", title: "Fast Learner", description: "Complete 10 videos" },
+  { id: "study_champion", emoji: "📚", title: "Study Champion", description: "Pass 5 quizzes" },
+  { id: "quiz_master", emoji: "🎯", title: "Quiz Master", description: "Pass 3 quizzes with 50%+ overall progress" },
   { id: "elite_learner", emoji: "💎", title: "Elite Learner", description: "Reach 1,000 XP" },
-  { id: "video_master", emoji: "🎬", title: "Video Master", description: "Complete 5 OTT lessons" },
+  { id: "video_master", emoji: "🎬", title: "Video Master", description: "Complete 5 videos" },
 ];
 
 export const SUBJECT_THEMES: Record<string, { gradientClass: string; accent: string }> = {

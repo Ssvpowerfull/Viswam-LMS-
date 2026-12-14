@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { LoadingView } from '@/src/components/LoadingView';
@@ -48,10 +50,19 @@ export function SuperAdminCalendarManager() {
     return d;
   };
 
-  const month = new Date().toISOString().slice(0, 7);
+  // local calendar month, matching the date inputs; UTC slicing showed last month near local midnight (HUI-093)
+  const now = new Date();
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
+  const [eventsError, setEventsError] = useState('');
   const loadEvents = useCallback(async () => {
-    setEvents(await fetchCalendarEvents(month, schoolId || undefined));
+    try {
+      setEvents(await fetchCalendarEvents(month, schoolId || undefined));
+      setEventsError('');
+    } catch (err) {
+      setEvents([]);
+      setEventsError(loadErrorMessage(err, 'calendar events'));
+    }
   }, [month, schoolId]);
 
   // Load school admins once - cached seed first, then background revalidate.
@@ -66,7 +77,11 @@ export function SuperAdminCalendarManager() {
     void (async () => {
       const cached = peekSchoolAdminsCache() || (await hydrateSchoolAdminsCache());
       if (cached) apply(cached);
-      apply(await fetchSchoolAdmins());
+      try {
+        apply(await fetchSchoolAdmins());
+      } catch (err) {
+        if (!cancelled && !cached) setMsg(loadErrorMessage(err, 'schools'));
+      }
       if (!cancelled) setLoading(false);
     })();
     return () => {
@@ -157,7 +172,11 @@ export function SuperAdminCalendarManager() {
           </Text>
         </View>
       ))}
-      {!events.length ? <Text style={styles.empty}>No events this month.</Text> : null}
+      {eventsError ? (
+        <LoadErrorView message={eventsError} onRetry={() => void loadEvents()} />
+      ) : !events.length ? (
+        <Text style={styles.empty}>No events this month.</Text>
+      ) : null}
     </View>
   );
 }

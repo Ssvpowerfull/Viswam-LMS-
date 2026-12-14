@@ -13,7 +13,7 @@ type StudentEcosystemHeaderProps = {
   educationStream?: string;
   overallProgress: number;
   studyStreak: { count: number } | null;
-  stats: { rank?: number; examResultCount?: number };
+  stats: { rank?: number | null; examResultCount?: number };
   subjectProgress: Array<{ id?: string; name: string; progress: number }>;
   subjects: Array<{ _id?: string; id?: string; name: string }>;
   dashboardTodoStats: { completedTodos: number; totalTodos: number };
@@ -24,7 +24,6 @@ type StudentEcosystemHeaderProps = {
 export function StudentEcosystemHeader({
   displayName,
   educationStream,
-  overallProgress,
   studyStreak,
   stats,
   subjectProgress,
@@ -41,49 +40,18 @@ export function StudentEcosystemHeader({
     void fetchGamificationProfile().then(setServerProfile);
   }, []);
 
-  const profile = useMemo(
+  const displayProfile = useMemo(
     () =>
       computeGamificationProfile({
-        overallProgress,
-        streak: serverProfile?.streak ?? studyStreak?.count ?? 0,
-        longestStreak: serverProfile?.longestStreak,
+        server: serverProfile,
+        streak: studyStreak?.count ?? 0,
         rank: stats.rank ?? null,
-        examResultCount: stats.examResultCount,
-        quizCount: serverProfile?.quizzesPassed,
         completedTodos: dashboardTodoStats.completedTodos,
         totalTodos: dashboardTodoStats.totalTodos,
         weeklyStudyMinutes,
-        subjectAvgProgress:
-          subjectProgress.length > 0
-            ? subjectProgress.reduce((s, x) => s + x.progress, 0) / subjectProgress.length
-            : 0,
       }),
-    [
-      overallProgress,
-      studyStreak,
-      stats,
-      dashboardTodoStats,
-      weeklyStudyMinutes,
-      subjectProgress,
-      serverProfile,
-    ],
+    [serverProfile, studyStreak, stats, dashboardTodoStats, weeklyStudyMinutes],
   );
-
-  const displayProfile = useMemo(() => {
-    if (!serverProfile) return profile;
-    return {
-      ...profile,
-      xp: Math.max(profile.xp, serverProfile.xp),
-      coins: Math.max(profile.coins, serverProfile.coins),
-      level: serverProfile.level,
-      levelProgress: serverProfile.levelProgress,
-      streak: serverProfile.streak,
-      longestStreak: serverProfile.longestStreak,
-      unlockedBadges: [
-        ...new Set([...profile.unlockedBadges, ...(serverProfile.badges || [])]),
-      ] as typeof profile.unlockedBadges,
-    };
-  }, [profile, serverProfile]);
 
   const journeySubjects = useMemo(() => {
     const fromProgress = subjectProgress.map((s) => ({
@@ -92,10 +60,10 @@ export function StudentEcosystemHeader({
       progress: s.progress,
     }));
     if (fromProgress.length) return fromProgress;
+    // no completion data stored here: progress unknown, not 0% (HUI-S01)
     return subjects.slice(0, 6).map((s) => ({
       id: s._id || s.id,
       name: s.name,
-      progress: 0,
     }));
   }, [subjectProgress, subjects]);
 

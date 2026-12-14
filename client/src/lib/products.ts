@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "@/lib/api-config";
+import { HttpError, loadFailed } from "@/lib/http-error";
 import { schoolAdminApiUrl } from "@/lib/school-admin-api";
 import { readUiCache, writeUiCache } from "@/lib/desktop/ui-cache";
 import { dedupeLicensedProductsByCatalog, matchPlatformProductCatalog } from "@/lib/product-catalog-match";
@@ -434,12 +435,16 @@ export async function updateProduct(
   return { ok: true, data: json.data };
 }
 
-export async function fetchProducts(opts?: { includeInactive?: boolean }): Promise<Product[]> {
+// shortcut: only callers passing strict see failures (HUI-029); the other callers still read failure as []; switch them when their screens get error states.
+export async function fetchProducts(opts?: { includeInactive?: boolean; strict?: boolean }): Promise<Product[]> {
   const qs = opts?.includeInactive ? "?all=1" : "";
   const res = await fetch(`${API_BASE_URL}/api/super-admin/products${qs}`, {
     headers: authHeaders(),
   });
-  if (!res.ok) return [];
+  if (!res.ok) {
+    if (opts?.strict) throw loadFailed(res, "products");
+    return [];
+  }
   const json = await res.json();
   return json.data || [];
 }
@@ -504,6 +509,13 @@ export function invalidateAdminProductWorkspaceCache(): void {
   writeUiCache<WorkspaceCachePayload | null>(ADMIN_WORKSPACE_CACHE_KEY, null);
   writeUiCache(ADMIN_HOME_UI_CACHE_KEY, null);
   writeUiCache("teacher-home", null);
+}
+
+/** The signed-in school admin's own products, from their workspace. (`fetchProducts` reads a super-admin-only route.) */
+export async function fetchSchoolAdminProducts(): Promise<Product[]> {
+  const workspace = await fetchAdminProductWorkspace();
+  if (!workspace) throw new HttpError(0, "Could not load products.");
+  return workspace.products || [];
 }
 
 export async function fetchAdminProductWorkspace(
@@ -658,7 +670,7 @@ export async function fetchClassCapacity(
   return json.data || null;
 }
 
-export function productLabel(code: string, products?: Product[]): string {
+export function productLabel(code: string, products?: Pick<Product, "code" | "name">[]): string {
   const p = products?.find((x) => x.code === code);
   return p?.name || code.replace(/_/g, " ");
 }

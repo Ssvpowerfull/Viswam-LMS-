@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { Loader2, Search, X } from "lucide-react";
 import {
   Select,
@@ -114,6 +116,7 @@ export function OttSchoolAccessPanel({
   editorVariant?: "web" | "desktop";
 }) {
   const loadGen = useRef(0);
+  const [detailsReload, setDetailsReload] = useState(0);
   const [bootLoading, setBootLoading] = useState(true);
   const [schools, setSchools] = useState<Awaited<ReturnType<typeof fetchOttSchools>>>([]);
   const [schoolId, setSchoolId] = useState("");
@@ -123,7 +126,13 @@ export function OttSchoolAccessPanel({
   const [videosMessage, setVideosMessage] = useState("");
   const [videosLoading, setVideosLoading] = useState(false);
   const [detailsLoading, setDetailsLoading] = useState(false);
-  const [msg, setMsg] = useState("");
+  // tone comes from the outcome, not from guessing at the message text (HUI-007)
+  const [msg, setMsgText] = useState("");
+  const [msgIsError, setMsgIsError] = useState(false);
+  const setMsg = (text: string, isError = false) => {
+    setMsgText(text);
+    setMsgIsError(isError);
+  };
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [downloadingReport, setDownloadingReport] = useState(false);
@@ -131,12 +140,16 @@ export function OttSchoolAccessPanel({
   const [schoolQuery, setSchoolQuery] = useState("");
   const isDesktop = editorVariant === "desktop";
 
+  const [schoolsError, setSchoolsError] = useState("");
   const loadBase = useCallback(async () => {
     setBootLoading(true);
+    setSchoolsError("");
     try {
       const sch = await fetchOttSchools();
       setSchools(sch);
       setSchoolId((prev) => prev || sch[0]?._id || "");
+    } catch (err) {
+      setSchoolsError(loadErrorMessage(err, "schools"));
     } finally {
       setBootLoading(false);
     }
@@ -181,7 +194,7 @@ export function OttSchoolAccessPanel({
         }
       }
     })();
-  }, [schoolId]);
+  }, [schoolId, detailsReload]);
 
   const schoolChips = useMemo(
     () => schools.map((s) => ({ id: s._id, label: schoolLabel(s) })),
@@ -221,7 +234,12 @@ export function OttSchoolAccessPanel({
 
   const save = async () => {
     if (!schoolId || !restrictions) {
-      setMsg("Select a school first");
+      setMsg("Select a school first", true);
+      return;
+    }
+    // 0 used to be stored but enforced as the default, negatives stayed in effect (HUI-008); backend also rejects
+    if (!(Number(restrictions.limits?.schoolMonthlyDownloadGB ?? DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB) > 0)) {
+      setMsg("Monthly download quota must be greater than 0 GB", true);
       return;
     }
     setSaving(true);
@@ -235,7 +253,7 @@ export function OttSchoolAccessPanel({
       setMsg("GB limits & access saved");
       setQuota(await fetchSuperAdminSchoolOttQuota(schoolId));
     } else {
-      setMsg(res.message || "Save failed");
+      setMsg(res.message || "Save failed", true);
     }
   };
 
@@ -250,7 +268,7 @@ export function OttSchoolAccessPanel({
         fetchSchoolOttWatchLog(schoolId),
       ]);
       if (!detail) {
-        setMsg("Could not load school report data");
+        setMsg("Could not load school report data", true);
         return;
       }
       const csv = buildSchoolDetailReportCsv(detail, {
@@ -261,12 +279,12 @@ export function OttSchoolAccessPanel({
       const res = await saveCsvReportFile(filename, csv);
       if (res.cancelled) return;
       if (!res.ok) {
-        setMsg(res.message || "Could not save report");
+        setMsg(res.message || "Could not save report", true);
         return;
       }
       setMsg(`Report saved for ${detail.schoolName}`);
     } catch {
-      setMsg("Could not save report");
+      setMsg("Could not save report", true);
     } finally {
       setDownloadingReport(false);
     }
@@ -283,7 +301,7 @@ export function OttSchoolAccessPanel({
         fetchSchoolOttWatchLog(schoolId),
       ]);
       if (!detail) {
-        setMsg("Could not load school report data");
+        setMsg("Could not load school report data", true);
         return;
       }
       const wb = buildSchoolDetailReportWorkbook(detail, {
@@ -294,12 +312,12 @@ export function OttSchoolAccessPanel({
       const res = await saveXlsxReportFile(filename, workbookToArray(wb));
       if (res.cancelled) return;
       if (!res.ok) {
-        setMsg(res.message || "Could not save report");
+        setMsg(res.message || "Could not save report", true);
         return;
       }
       setMsg(`Excel report saved for ${detail.schoolName}`);
     } catch {
-      setMsg("Could not save report");
+      setMsg("Could not save report", true);
     } finally {
       setDownloadingReportXlsx(false);
     }
@@ -321,7 +339,7 @@ export function OttSchoolAccessPanel({
       setMsg(res.message || "Quota reset");
       setQuota(res.quota ?? (await fetchSuperAdminSchoolOttQuota(schoolId)));
     } else {
-      setMsg(res.message || "Reset failed");
+      setMsg(res.message || "Reset failed", true);
     }
   };
 
@@ -332,6 +350,10 @@ export function OttSchoolAccessPanel({
         Loading schools…
       </div>
     );
+  }
+
+  if (schoolsError) {
+    return <LoadError className="my-6" message={schoolsError} onRetry={() => void loadBase()} />;
   }
 
   if (!schools.length) {
@@ -380,11 +402,11 @@ export function OttSchoolAccessPanel({
           className="rounded-xl px-3 py-2 text-sm"
           style={{
             background:
-              msg.includes("fail") || msg.includes("Select") || msg.includes("Could not")
+              msgIsError
                 ? "rgba(192,57,43,0.1)"
                 : "rgba(30,123,82,0.12)",
             color:
-              msg.includes("fail") || msg.includes("Select") || msg.includes("Could not")
+              msgIsError
                 ? "#C0392B"
                 : "#1E7B52",
           }}
@@ -634,9 +656,11 @@ export function OttSchoolAccessPanel({
           />
         </>
       ) : schoolId ? (
-        <p className="py-8 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
-          Could not load restrictions for this school.
-        </p>
+        // APX-01: same error contract as the rest of the app (role=alert + Retry)
+        <LoadError
+          message="Could not load restrictions for this school."
+          onRetry={() => setDetailsReload((k) => k + 1)}
+        />
       ) : null}
     </div>
   );

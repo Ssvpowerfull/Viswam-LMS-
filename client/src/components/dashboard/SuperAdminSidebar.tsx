@@ -1,6 +1,6 @@
 import { Crown, LogOut, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useSuperAdminDrawerNav } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
@@ -66,7 +66,7 @@ export function SuperAdminSidebar({ currentView, onViewChange, user, onLogout }:
     <div className="flex h-full flex-col sa-premium-sidebar">
       <div className="sa-premium-sidebar-accent" />
       <div className="border-b border-white/10 px-4 py-5 lg:px-5">
-        <ViswamLogo subtitle="Super Admin" variant="light" size="md" />
+        <ViswamLogo subtitle="Super Admin" variant="light" size="md" chip />
         <p className="mt-3 hidden text-[11px] leading-relaxed text-white/50 lg:block">
           {PRODUCT_NAME} enterprise control plane
         </p>
@@ -118,14 +118,15 @@ export function SuperAdminSidebar({ currentView, onViewChange, user, onLogout }:
       <>
         <div className="fixed left-0 right-0 top-0 z-30 border-b border-white/10 bg-[#0b1f3a] pt-[env(safe-area-inset-top,0px)] shadow-lg">
           <div className="flex h-14 items-center justify-between px-4">
-            <ViswamLogo subtitle="Super Admin" variant="light" size="sm" />
+            <ViswamLogo subtitle="Super Admin" variant="light" size="xs" chip />
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
                 <Button variant="ghost" size="icon" className="text-white hover:bg-white/10" aria-label="Open menu">
                   <Menu className="h-5 w-5" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="w-[min(20rem,92vw)] border-0 p-0">
+              <SheetContent side="left" className="w-[min(20rem,92vw)] border-0 p-0" aria-describedby={undefined}>
+                <SheetTitle className="sr-only">Navigation menu</SheetTitle>
                 {sidebarContent}
               </SheetContent>
             </Sheet>

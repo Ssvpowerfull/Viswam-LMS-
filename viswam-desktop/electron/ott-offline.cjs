@@ -320,7 +320,7 @@ function normalizeDownloadUrl(url) {
 
 const activeDownloads = new Map();
 
-let apiBaseUrl = 'http://68.183.90.4:5000';
+let apiBaseUrl = require('./api-target.cjs').PRODUCTION_API_URL;
 
 function setApiBaseUrl(url) {
   const raw = String(url || '').trim().replace(/\/$/, '');

@@ -1,3 +1,4 @@
+import { signSpacesUrl } from '../services/cloud-storage.js';
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -60,7 +61,7 @@ async function probeRemoteContentLength(url) {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12_000);
-    let res = await fetch(raw, { method: 'HEAD', signal: controller.signal });
+    let res = await fetch(signSpacesUrl(raw), { method: 'HEAD', signal: controller.signal });
     clearTimeout(timer);
     const fromHead = parseLength(res);
     if (fromHead > 0) return fromHead;
@@ -68,7 +69,7 @@ async function probeRemoteContentLength(url) {
 
     const c2 = new AbortController();
     const t2 = setTimeout(() => c2.abort(), 12_000);
-    res = await fetch(raw, {
+    res = await fetch(signSpacesUrl(raw), {
       method: 'GET',
       headers: { Range: 'bytes=0-0' },
       signal: c2.signal,
@@ -91,12 +92,12 @@ export async function remoteUrlAccessible(url) {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12_000);
-    const res = await fetch(raw, { method: 'HEAD', signal: controller.signal });
+    const res = await fetch(signSpacesUrl(raw), { method: 'HEAD', signal: controller.signal });
     clearTimeout(timer);
     if (res.ok) return true;
     const c2 = new AbortController();
     const t2 = setTimeout(() => c2.abort(), 12_000);
-    const res2 = await fetch(raw, {
+    const res2 = await fetch(signSpacesUrl(raw), {
       method: 'GET',
       headers: { Range: 'bytes=0-0' },
       signal: c2.signal,

@@ -283,9 +283,16 @@ export function buildQuestionsFromKey(rows, totalQuestions) {
         marks: row.marks,
         negativeMarks: row.negativeMarks,
       });
-    } else {
-      out.push({ number: n, correctAnswers: ['A'], marks: 1, negativeMarks: 0 });
     }
+    // A question missing from the key stays missing (never an invented 'A'); publishing checks completeness.
   }
   return out;
+}
+
+/** Question numbers 1..totalQuestions without a correct answer in the key (publishing needs none missing). */
+export function missingAnswerKeyNumbers(questions, totalQuestions) {
+  const keyed = new Set((questions || []).filter((q) => q?.correctAnswers?.length).map((q) => Number(q.number)));
+  const missing = [];
+  for (let n = 1; n <= Number(totalQuestions || 0); n++) if (!keyed.has(n)) missing.push(n);
+  return missing;
 }

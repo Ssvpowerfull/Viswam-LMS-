@@ -1,3 +1,4 @@
+import { loadFailed } from '@/lib/http-error';
 import { API_BASE_URL } from '@/lib/api-config';
 import { schoolAdminApiUrl } from '@/lib/school-admin-api';
 
@@ -74,7 +75,7 @@ export async function fetchAdminPeriods(
     `${schoolAdminApiUrl('/periods', schoolAdminId)}${qs ? `?${qs}` : ''}`,
     { headers: authHeaders() },
   );
-  if (!res.ok) return [];
+  if (!res.ok) throw loadFailed(res, 'periods');
   const json = await res.json();
   return json.data || [];
 }
@@ -148,14 +149,10 @@ export async function setPeriodContents(
 }
 
 export async function fetchStudentPeriods(): Promise<SchoolPeriod[]> {
-  try {
-    const res = await fetch(`${API_BASE_URL}/api/student/periods`, { headers: authHeaders() });
-    if (!res.ok) return [];
-    const json = await res.json();
-    return json.data || [];
-  } catch {
-    return [];
-  }
+  const res = await fetch(`${API_BASE_URL}/api/student/periods`, { headers: authHeaders() });
+  if (!res.ok) throw loadFailed(res, 'your periods');
+  const json = await res.json();
+  return json.data || [];
 }
 
 export async function toggleAdminPeriodContent(

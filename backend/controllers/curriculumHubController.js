@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import Content from '../models/Content.js';
+import { purgeOttContentMedia } from '../services/ottContentPurge.js';
 import Subject from '../models/Subject.js';
 import School from '../models/School.js';
 import User from '../models/User.js';
@@ -13,6 +14,8 @@ import { DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB } from '../constants/ottDefaults.js'
 import {
   getQuotaStatusForSchool,
   resetSchoolOttQuotaForMonth,
+  validateOttQuotaLimits,
+  validateStudentDownloadQuotas,
 } from '../services/ottDownloadService.js';
 import {
   attachOttPublishState,
@@ -585,14 +588,22 @@ export async function deleteChannelContentHandler(req, res) {
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ success: false, message: 'Invalid id' });
     }
-    const doc = await Content.findByIdAndUpdate(
-      id,
-      { $set: { isActive: false } },
-      { new: true },
-    );
+    const doc = await Content.findById(id);
     if (!doc) return res.status(404).json({ success: false, message: 'Not found' });
+    const set = { isActive: false };
+    if (doc.contentChannel === 'ott') {
+      // F-9: OTT delete frees the Bunny Stream copy and the uploaded file. The record stays hidden (not removed)
+      // because periods, progress, downloads and watch history still reference it.
+      try {
+        await purgeOttContentMedia(doc);
+      } catch (err) {
+        return res.status(502).json({ success: false, message: `Video not deleted: ${err.message}` });
+      }
+      Object.assign(set, { streamVideoId: '', downloadUrl: '', storageKey: '' });
+    }
+    await Content.updateOne({ _id: doc._id }, { $set: set });
     invalidateAdminLearningPathCacheForRequest(req);
-    res.json({ success: true, message: 'Removed' });
+    res.json({ success: true, message: doc.contentChannel === 'ott' ? 'Deleted' : 'Removed' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to delete' });
   }
@@ -697,6 +708,10 @@ export async function updateSchoolOttRestrictionsHandler(req, res) {
       school.toObject(),
     );
     const body = pruneOttRestrictionsToLicensedCatalog(req.body, licensedRows);
+    const limitsError = validateOttQuotaLimits(body.limits) || validateStudentDownloadQuotas(body.studentDownloadQuotas);
+    if (limitsError) {
+      return res.status(400).json({ success: false, message: limitsError });
+    }
 
     const preset = getOttPlanPreset(body.plan);
     school.ottRestrictions = {
@@ -891,11 +906,23 @@ export async function getSuperAdminOttCatalogPreviewHandler(req, res) {
       }
     }
 
-    const playbackSource = String(row.fileUrl || row.downloadUrl || '').trim();
-    if (!playbackSource) {
+    const sources = [row.fileUrl, row.downloadUrl].map((s) => String(s || '').trim()).filter(Boolean);
+    if (!sources.length) {
       return res.status(404).json({
         success: false,
         message: 'No playable media for this video. Re-upload or provision it in OTT Studio.',
+      });
+    }
+    // The local /uploads copy of an OTT video is not served (S-3), so only a Bunny stream or cloud copy can play.
+    const isLocalUpload = (src) => new URL(src, 'http://local').pathname.startsWith('/uploads/');
+    const playbackSource = sources.find((s) => !isLocalUpload(s));
+    if (!playbackSource) {
+      return res.status(409).json({
+        success: false,
+        code: 'STREAM_NOT_READY',
+        message: streamVideoId
+          ? 'Bunny could not be reached for this video. Try Preview again in a minute.'
+          : 'This video is still being sent to Bunny. Try Preview again in a minute. If it still does not play, use Sync to cloud.',
       });
     }
 

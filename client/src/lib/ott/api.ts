@@ -1,3 +1,4 @@
+import { loadFailed } from "@/lib/http-error";
 import { API_BASE_URL } from "@/lib/api-config";
 import type { OttWatchProgress } from "./types";
 import { getAllProgress, saveWatchProgress } from "./storage";
@@ -71,7 +72,7 @@ export async function fetchServerContinueWatchingIds(): Promise<string[]> {
   const res = await fetch(`${API_BASE_URL}/api/student/ott/continue-watching`, {
     headers: authHeaders(),
   });
-  if (!res.ok) return [];
+  if (!res.ok) throw loadFailed(res, "Continue Watching");
   const json = await res.json();
   return (json.data || []).map(String);
 }
@@ -125,7 +126,7 @@ export type AdminOttAnalytics = {
 
 export async function fetchAdminOttAnalytics(): Promise<AdminOttAnalytics | null> {
   const res = await fetch(`${API_BASE_URL}/api/admin/ott/analytics`, { headers: authHeaders() });
-  if (!res.ok) return null;
+  if (!res.ok) throw loadFailed(res, "OTT analytics");
   const json = await res.json();
   return json.data || null;
 }
@@ -152,7 +153,7 @@ export async function fetchPlatformOttAnalytics(): Promise<PlatformOttAnalytics 
   const res = await fetch(`${API_BASE_URL}/api/super-admin/ott/analytics`, {
     headers: authHeaders(),
   });
-  if (!res.ok) return null;
+  if (!res.ok) throw loadFailed(res, "OTT analytics");
   const json = await res.json();
   return json.data || null;
 }

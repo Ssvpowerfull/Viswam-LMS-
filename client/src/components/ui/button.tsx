@@ -16,7 +16,7 @@ const buttonVariants = cva(
         outline:
           "border border-[var(--border)] bg-card text-[var(--text-primary)] hover:bg-muted",
         secondary:
-          "bg-[var(--brand-emerald)] text-white hover:bg-[var(--brand-emerald-hover)] shadow-sm",
+          "bg-[var(--brand-emerald-strong)] text-white hover:bg-[var(--brand-emerald-strong-hover)] shadow-sm",
         premium:
           "bg-[var(--brand-gold)] text-[var(--brand-navy)] hover:brightness-95 shadow-sm",
         ghost: "text-[var(--text-primary)] hover:bg-muted",

@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
@@ -22,7 +24,7 @@ function formatMs(ms: number) {
 }
 
 export function AiStudioDashboard({ onGenerate }: { onGenerate: (toolId?: string) => void }) {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["ai-studio-dashboard"],
     queryFn: () => aiStudioApi.dashboard(),
     refetchInterval: 30000,
@@ -72,17 +74,20 @@ export function AiStudioDashboard({ onGenerate }: { onGenerate: (toolId?: string
         </div>
       </motion.section>
 
+      {isError && !data ? (
+        <LoadError message={loadErrorMessage(error, "AI Studio statistics")} onRetry={() => void refetch()} />
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SuperAdminStatCard label="Books indexed" value={isLoading ? "…" : stats.booksIndexed} icon={BookOpen} accent="sky" />
-        <SuperAdminStatCard label="Generation jobs" value={isLoading ? "…" : stats.generationJobs} icon={Activity} accent="emerald" />
-        <SuperAdminStatCard label="Records generated" value={isLoading ? "…" : stats.recordsGenerated} icon={Layers} accent="navy" />
-        <SuperAdminStatCard label="Variants created" value={isLoading ? "…" : stats.variantsCreated} icon={Sparkles} accent="gold" />
-        <SuperAdminStatCard label="Storage used" value={isLoading ? "…" : `${stats.storageUsedMb} MB`} icon={HardDrive} accent="sky" />
-        <SuperAdminStatCard label="Generation cost" value={isLoading ? "…" : `$${stats.generationCostUsd}`} icon={Coins} accent="gold" />
-        <SuperAdminStatCard label="Token usage" value={isLoading ? "…" : stats.tokenUsage.toLocaleString()} icon={Zap} accent="emerald" />
+        <SuperAdminStatCard label="Books indexed" value={isLoading ? "…" : isError && !data ? "—" : stats.booksIndexed} icon={BookOpen} accent="sky" />
+        <SuperAdminStatCard label="Generation jobs" value={isLoading ? "…" : isError && !data ? "—" : stats.generationJobs} icon={Activity} accent="emerald" />
+        <SuperAdminStatCard label="Records generated" value={isLoading ? "…" : isError && !data ? "—" : stats.recordsGenerated} icon={Layers} accent="navy" />
+        <SuperAdminStatCard label="Variants created" value={isLoading ? "…" : isError && !data ? "—" : stats.variantsCreated} icon={Sparkles} accent="gold" />
+        <SuperAdminStatCard label="Storage used" value={isLoading ? "…" : isError && !data ? "—" : `${stats.storageUsedMb} MB`} icon={HardDrive} accent="sky" />
+        <SuperAdminStatCard label="Generation cost" value={isLoading ? "…" : isError && !data ? "—" : `$${stats.generationCostUsd}`} icon={Coins} accent="gold" />
+        <SuperAdminStatCard label="Token usage" value={isLoading ? "…" : isError && !data ? "—" : stats.tokenUsage.toLocaleString()} icon={Zap} accent="emerald" />
         <SuperAdminStatCard
           label="Avg generation time"
-          value={isLoading ? "…" : formatMs(stats.averageGenerationTimeMs)}
+          value={isLoading ? "…" : isError && !data ? "—" : formatMs(stats.averageGenerationTimeMs)}
           icon={Clock}
           accent="navy"
         />
@@ -110,7 +115,7 @@ export function AiStudioDashboard({ onGenerate }: { onGenerate: (toolId?: string
       <section className="rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-bold text-slate-900">Recent activity</h2>
         <div className="mt-4 space-y-3">
-          {(stats.recentActivity || []).length === 0 && (
+          {!(isError && !data) && (stats.recentActivity || []).length === 0 && (
             <p className="text-sm text-slate-500">No generations yet. Index a book and create your first record.</p>
           )}
           {(stats.recentActivity || []).map((item, i) => (

@@ -852,11 +852,13 @@ export const createTeacher = async (req, res) => {
       }
     };
 
+    // Check the licence before saving, so a refused teacher leaves no half-created account (N-1)
+    if (hasProducts) await validateTeacherProductAssignments(validAdminId, productRows);
+
     await saveNewTeacher();
     console.log('createTeacher - Teacher saved successfully:', newTeacher._id);
 
     if (hasProducts) {
-      await validateTeacherProductAssignments(validAdminId, productRows);
       await provisionClassesForTeacherProducts(validAdminId, productRows);
       await syncTeacherLegacyFieldsFromProducts(newTeacher, productRows);
       await newTeacher.save();
@@ -939,7 +941,7 @@ export const createTeacher = async (req, res) => {
       errorMessage = error.message;
     }
     
-    res.status(500).json({ 
+    res.status(error.status || 500).json({ 
       success: false, 
       message: errorMessage,
       error: process.env.NODE_ENV === 'development' ? error.message : undefined
@@ -3120,9 +3122,9 @@ export const assignClassToStudent = async (req, res) => {
     });
   } catch (error) {
     console.error('Assign class to student error:', error);
-    res.status(500).json({ 
+    res.status(error.status || 500).json({ 
       success: false, 
-      message: 'Failed to assign class to student',
+      message: error.status ? error.message : 'Failed to assign class to student',
       error: process.env.NODE_ENV === 'development' ? error.message : undefined
     });
   }

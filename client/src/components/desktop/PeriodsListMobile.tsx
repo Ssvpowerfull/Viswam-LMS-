@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { Clock } from "lucide-react";
@@ -37,23 +39,32 @@ export default function PeriodsListMobile({
   const [productCode, setProductCode] = useState("all");
   const [classFilter, setClassFilter] = useState("all");
 
+  const [loadError, setLoadError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
       setLoading(true);
-      const rows =
-        role === "admin"
-          ? await fetchAdminPeriods(undefined, productCode === "all" ? undefined : productCode)
-          : await fetchTeacherPeriods(productCode === "all" ? undefined : productCode);
-      if (cancelled) return;
-      setPeriods((rows as PeriodRow[]) || []);
+      setLoadError("");
+      try {
+        const rows =
+          role === "admin"
+            ? await fetchAdminPeriods(undefined, productCode === "all" ? undefined : productCode)
+            : await fetchTeacherPeriods(productCode === "all" ? undefined : productCode);
+        if (cancelled) return;
+        setPeriods((rows as PeriodRow[]) || []);
+      } catch (err) {
+        if (cancelled) return;
+        setPeriods([]);
+        setLoadError(loadErrorMessage(err, "periods"));
+      }
       setLoading(false);
     };
     void load();
     return () => {
       cancelled = true;
     };
-  }, [role, productCode]);
+  }, [role, productCode, reloadKey]);
 
   useEffect(() => {
     setClassFilter("all");
@@ -121,6 +132,8 @@ export default function PeriodsListMobile({
 
       {loading ? (
         <VdLoading />
+      ) : loadError ? (
+        <LoadError className="m-4" message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
       ) : filtered.length === 0 ? (
         <p className="py-16 text-center text-sm" style={{ color: "var(--m-text-muted)" }}>
           {periods.length

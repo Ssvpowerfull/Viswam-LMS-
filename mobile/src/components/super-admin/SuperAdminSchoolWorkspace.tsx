@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -91,9 +93,11 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState<TabId>('classes');
   const [bootLoading, setBootLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [licensesError, setLicensesError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [profile, setProfile] = useState<{ schoolName?: string; name?: string; username?: string; email?: string; schoolCode?: string; status?: string } | null>(null);
-  const [stats, setStats] = useState({ students: 0, teachers: 0 });
+  const [stats, setStats] = useState<{ students: number; teachers: number } | null>(null);
   const [classes, setClasses] = useState<SchoolClassRow[]>([]);
   const [students, setStudents] = useState<SchoolStudent[]>([]);
   const [teachers, setTeachers] = useState<SchoolTeacher[]>([]);
@@ -148,6 +152,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = opts?.silent === true;
+    setLoadError('');
     if (silent) setRefreshing(true);
     else setBootLoading(true);
     try {
@@ -166,13 +171,19 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
       setClasses((prev) => mergeListOnRefresh(prev, classRows, silent));
       setStudents((prev) => mergeListOnRefresh(prev, studentRows, silent));
       setTeachers((prev) => mergeListOnRefresh(prev, teacherRows, silent));
-      const licenses =
-        workspace?.admin?.productAssignments?.length
+      // workspace null + detail stats null means both license reads failed: keep what we had (HUI-042).
+      const licensesFailed = !workspace && detail.stats === null;
+      setLicensesError(
+        licensesFailed ? "Could not load this school's licensed products. Go back and open the school again." : '',
+      );
+      const licenses = licensesFailed
+        ? null
+        : workspace?.admin?.productAssignments?.length
           ? workspace.admin.productAssignments
           : detail.productAssignments || [];
       const productCatalog = workspace?.products?.length ? workspace.products : catalog;
       if (productCatalog.length) setProducts(productCatalog);
-      setSchoolAssignments((prev) => mergeListOnRefresh(prev, licenses, silent));
+      if (licenses) setSchoolAssignments((prev) => mergeListOnRefresh(prev, licenses, silent));
       setAbacusDefaults({
         category: linkedAbacus?.category || '',
         level: linkedAbacus?.level || '',
@@ -186,6 +197,8 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
       // Some API responses use raw Mongo `_id` instead of the normalized `id`.
       const rawAbacusId = (linkedAbacus as { _id?: string } | null)?._id;
       setAbacusSchoolId(String(linkedAbacus?.id || rawAbacusId || ''));
+    } catch (err) {
+      setLoadError(loadErrorMessage(err, 'this school'));
     } finally {
       setBootLoading(false);
       setRefreshing(false);
@@ -440,6 +453,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
       />
 
       <ScrollView contentContainerStyle={styles.content}>
+        {loadError ? <LoadErrorView message={loadError} onRetry={() => void load()} /> : null}
         {refreshing ? (
           <Text style={styles.refreshHint}>Refreshing…</Text>
         ) : null}
@@ -451,8 +465,8 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         />
 
         <View style={styles.statRow}>
-          <SaStatCard label="Students" value={stats.students} icon="people-outline" accent="emerald" />
-          <SaStatCard label="Teachers" value={stats.teachers} icon="school-outline" accent="sky" />
+          <SaStatCard label="Students" value={stats?.students ?? '—'} icon="people-outline" accent="emerald" />
+          <SaStatCard label="Teachers" value={stats?.teachers ?? '—'} icon="school-outline" accent="sky" />
           {profile?.schoolCode ? (
             <SaStatCard label="Code" value={profile.schoolCode} icon="barcode-outline" accent="navy" valueSingleLine />
           ) : null}
@@ -835,6 +849,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         visible={addTeacherOpen}
         schoolAdminId={schoolAdminId}
         products={products}
+        licensesError={licensesError}
         schoolAssignments={schoolAssignments}
         schoolHasAbacus={schoolHasAbacus}
         abacusCatalog={abacusCatalog}
@@ -884,6 +899,7 @@ export function SuperAdminSchoolWorkspace({ schoolAdminId }: Props) {
         visible={addStudentOpen}
         schoolAdminId={schoolAdminId}
         products={products}
+        licensesError={licensesError}
         schoolAssignments={schoolAssignments}
         schoolHasAbacus={schoolHasAbacus}
         abacusCatalog={abacusCatalog}

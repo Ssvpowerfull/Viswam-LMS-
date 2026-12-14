@@ -13,7 +13,7 @@ import { useBatchSession } from './useBatchSession';
 import { useLiveDetectionLoop } from './useLiveDetectionLoop';
 import { evaluateReadiness, isDocumentTooSmall, useAutoCaptureEngine } from './AutoCaptureEngine';
 import { MOVE_CLOSER_TEXT, networkErrorMessage } from './QualityValidator';
-import { CaptureOverlay } from './CaptureOverlay';
+import { CaptureOverlay, type CapturePhase } from './CaptureOverlay';
 import { CorrectedSheetPreview } from './CorrectedSheetPreview';
 import { ManualCornerEditor } from './ManualCornerEditor';
 import { PermissionGate } from './PermissionGate';
@@ -347,6 +347,8 @@ export function OmrDocumentScanner({
       evaluateReadiness(tick).documentVisible &&
       tick.overlay?.documentQuad?.length === 4,
   );
+  // OMR-01: green/"ready" only when every capture gate passes (`ready`); a merely visible sheet is "found".
+  const capturePhase: CapturePhase = capturing ? 'capturing' : ready ? 'ready' : paperFound ? 'found' : 'searching';
   const liveText = tick
     ? tick.status === 'error'
       ? networkErrorMessage(tick.message)
@@ -368,10 +370,10 @@ export function OmrDocumentScanner({
         : batchError ||
           captureNotice ||
           (ready
-            ? 'Capturing now…'
+            ? 'Hold still — capturing automatically'
             : autoCapture.waitingForRemoval
               ? 'Lift sheet, place the next one'
-              : liveText || (paperFound ? 'Sheet locked — capturing…' : 'Point camera at the OMR sheet'));
+              : liveText || (paperFound ? 'Sheet found — show all four corners' : 'Point camera at the OMR sheet'));
 
   let body = null;
   if (!permission) {
@@ -408,8 +410,8 @@ export function OmrDocumentScanner({
         {state.phase === 'idle' ? (
           <CaptureOverlay
             overlay={tick?.overlay}
-            ready={ready}
-            found={paperFound}
+            phase={capturePhase}
+            hint={autoCapture.waitingForRemoval ? 'Lift sheet, place the next one' : liveText}
           />
         ) : null}
         </View>

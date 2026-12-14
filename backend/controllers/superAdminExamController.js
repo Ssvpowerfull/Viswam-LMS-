@@ -5,6 +5,7 @@ import Product from '../models/Product.js';
 import { normalizeProductCode } from '../constants/products.js';
 import { extractExamQuestionsFromPdf } from '../services/examPdfQuestions.js';
 import { cleanCsvCell } from '../utils/csv-encoding.js';
+import { isPublishedSampleQuestion, PUBLISHED_SAMPLE_QUESTION_ERROR } from '../utils/sampleExamQuestions.js';
 import { parseCsvRows } from '../utils/csv-parse-rows.js';
 import { spreadsheetBufferToCsv } from '../utils/spreadsheet-to-csv.js';
 import { VALID_SCHOOL_BOARDS, isValidSchoolBoard } from '../constants/boards.js';
@@ -1962,6 +1963,10 @@ export const bulkUploadQuestions = async (req, res) => {
         // Validate required fields
         if (!getRowValue('questiontext', 'question_text') && !getRowValue('questionimage', 'question_image')) {
           errors.push(`Row ${i + 1}: Either questionText or questionImage is required`);
+          continue;
+        }
+        if (isPublishedSampleQuestion(getRowValue('questiontext', 'question_text'))) {
+          errors.push(`Row ${i + 1}: ${PUBLISHED_SAMPLE_QUESTION_ERROR}`);
           continue;
         }
 

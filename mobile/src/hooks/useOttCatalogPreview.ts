@@ -79,17 +79,21 @@ export function useOttCatalogPreview() {
       const hasStream = Boolean(String(row.streamVideoId || '').trim());
 
       try {
-        if (hasStream) {
-          const api = await fetchOttCatalogPreview(row._id);
-          if (api.ok && api.data?.mode === 'stream' && api.data.playbackUrl) {
-            setPreviewLoading(false);
-            setStreamPreview(api.data);
-            return;
-          }
-          if (api.ok && api.data?.mode === 'file' && api.data.playbackSource) {
-            await beginVideoPreview(api.data.playbackSource, row.title || 'Video');
-            return;
-          }
+        // Ask even without a stream id: the list may predate the Bunny upload.
+        const api = await fetchOttCatalogPreview(row._id);
+        if (api.code === 'STREAM_NOT_READY') {
+          setPreviewError(api.message || 'Video not ready yet. Try again in a minute.');
+          setPreviewLoading(false);
+          return;
+        }
+        if (api.ok && api.data?.mode === 'stream' && api.data.playbackUrl) {
+          setPreviewLoading(false);
+          setStreamPreview(api.data);
+          return;
+        }
+        if (api.ok && api.data?.mode === 'file' && api.data.playbackSource) {
+          await beginVideoPreview(api.data.playbackSource, row.title || 'Video');
+          return;
         }
 
         if (!localSource) {

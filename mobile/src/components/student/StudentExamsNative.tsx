@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
@@ -89,6 +91,8 @@ export function StudentExamsNative() {
   } | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
 
+  // On failure the last loaded lists stay; empty tabs show the error instead of "No exams" (HUI-078).
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent && !primed.current) setLoading(true);
     if (opts?.silent && primed.current) setRefreshing(true);
@@ -98,8 +102,9 @@ export function StudentExamsNative() {
       setExams(data.exams);
       setResults(data.results);
       setRankings(data.rankings);
+      setLoadError('');
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load exams');
+      setLoadError(loadErrorMessage(err, 'exams'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -311,6 +316,8 @@ export function StudentExamsNative() {
                     onStart={() => void startExam(e)}
                   />
                 ))
+              ) : loadError ? (
+                <LoadErrorView message={loadError} onRetry={() => void load()} />
               ) : (
                 <Empty message="No exams available for your class right now." icon="document-text-outline" />
               ))}
@@ -318,6 +325,8 @@ export function StudentExamsNative() {
             {tab === 'upcoming' &&
               (upcoming.length ? (
                 upcoming.map((e) => <ExamCard key={e._id} exam={e} upcoming />)
+              ) : loadError ? (
+                <LoadErrorView message={loadError} onRetry={() => void load()} />
               ) : (
                 <Empty message="No upcoming exams scheduled." icon="calendar-outline" />
               ))}
@@ -333,6 +342,8 @@ export function StudentExamsNative() {
                     reportLoading={reportLoading}
                   />
                 ))
+              ) : loadError ? (
+                <LoadErrorView message={loadError} onRetry={() => void load()} />
               ) : (
                 <Empty message="You have not attempted any exams yet." icon="checkmark-done-outline" />
               ))}
@@ -340,6 +351,8 @@ export function StudentExamsNative() {
             {tab === 'rankings' &&
               (rankings.length ? (
                 rankings.map((r) => <RankingCard key={`${r.examId}-${r.completedAt}`} ranking={r} />)
+              ) : loadError ? (
+                <LoadErrorView message={loadError} onRetry={() => void load()} />
               ) : (
                 <Empty message="Complete an exam to see your class rankings." icon="trophy-outline" />
               ))}

@@ -35,7 +35,7 @@ const TeacherManagement = lazy(() => import('@/components/admin/teacher-manageme
 
 const fallback = (
   <div className="flex flex-col items-center gap-3 rounded-2xl border border-emerald-100/60 bg-white/80 py-16 text-center backdrop-blur-sm">
-    <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald)]" />
+    <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald-strong)]" />
     <p className="text-sm font-medium text-slate-600">Loading workspace…</p>
   </div>
 );
@@ -149,7 +149,7 @@ export default function SuperAdminSchoolWorkspace() {
       <main className="viswam-premium-main viswam-school-workspace-centered px-4 py-6 sm:px-6">
         {loading ? (
           <div className="flex flex-col items-center gap-3 py-24 text-slate-600">
-            <Loader2 className="h-10 w-10 animate-spin text-[var(--brand-emerald)]" />
+            <Loader2 className="h-10 w-10 animate-spin text-[var(--brand-emerald-strong)]" />
             <p className="text-sm font-medium">Opening school workspace…</p>
           </div>
         ) : !profile ? (

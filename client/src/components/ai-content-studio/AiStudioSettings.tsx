@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -17,7 +19,7 @@ export function AiStudioSettingsPanel() {
   const [models, setModels] = useState<Record<string, string>>({});
   const [testing, setTesting] = useState<string | null>(null);
 
-  const { data: settings, isLoading } = useQuery({
+  const { data: settings, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["ai-studio-settings"],
     queryFn: () => aiStudioApi.getSettings() as Promise<{ providers?: Array<{
       provider: string;
@@ -55,6 +57,8 @@ export function AiStudioSettingsPanel() {
   };
 
   if (isLoading) return <p className="text-sm text-slate-500">Loading settings…</p>;
+  // Never show save controls over settings that failed to load: saving would overwrite real config with blanks.
+  if (isError && !settings) return <LoadError message={loadErrorMessage(error, "AI settings")} onRetry={() => void refetch()} />;
 
   const providers = (settings?.providers || []) as Array<{
     provider: string;

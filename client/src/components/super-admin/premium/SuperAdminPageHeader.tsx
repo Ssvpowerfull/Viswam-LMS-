@@ -39,7 +39,7 @@ export function SuperAdminPageHeader({
         <div className="flex min-w-0 items-start gap-4">
           {Icon ? (
             <div className="sa-premium-icon-ring shrink-0">
-              <Icon className="h-5 w-5 text-[var(--brand-emerald)]" strokeWidth={2} />
+              <Icon className="h-5 w-5 text-[var(--brand-emerald-strong)]" strokeWidth={2} />
             </div>
           ) : null}
           <div className="min-w-0">

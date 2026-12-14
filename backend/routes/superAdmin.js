@@ -185,6 +185,11 @@ import { listSuperAdminOmrRosters, getSuperAdminOmrRoster, updateSuperAdminOmrRo
 import { VALID_SCHOOL_BOARDS } from '../constants/boards.js';
 import { canAccessAdminData } from '../middleware/auth.js';
 import superAdminSchoolRouter from './superAdminSchool.js';
+import {
+  approveSuperAdminOttQuotaResetRequestHandler,
+  listSuperAdminOttQuotaResetRequestsHandler,
+  rejectSuperAdminOttQuotaResetRequestHandler,
+} from '../controllers/ottQuotaResetRequestController.js';
 import aiContentStudioRouter from './aiContentStudio.js';
 
 const router = express.Router();
@@ -633,6 +638,10 @@ router.get('/ott/schools/:schoolId/users/:userId/usage-detail', requireAnalytics
 router.get('/ott/schools/usage-analytics', requireAnalytics, superAdminSchoolsOttUsageHandler);
 router.get('/ott/inactive-users', requireAnalytics, superAdminInactiveOttUsersHandler);
 router.get('/ott/analytics', requireAnalytics, superAdminOttAnalyticsHandler);
+// OTT quota-reset requests from schools and teachers; handlers existed but were never routed.
+router.get('/ott/quota-reset-requests', listSuperAdminOttQuotaResetRequestsHandler);
+router.post('/ott/quota-reset-requests/:id/approve', approveSuperAdminOttQuotaResetRequestHandler);
+router.post('/ott/quota-reset-requests/:id/reject', rejectSuperAdminOttQuotaResetRequestHandler);
 router.get('/ott/schools/:schoolId/usage-detail', requireAnalytics, superAdminSchoolOttUsageDetailHandler);
 router.get('/ott/schools/:schoolId/users-usage', requireAnalytics, superAdminSchoolUsersOttUsageHandler);
 router.get('/ott/schools/:schoolId/watch-log', requireAnalytics, superAdminSchoolOttWatchLogHandler);

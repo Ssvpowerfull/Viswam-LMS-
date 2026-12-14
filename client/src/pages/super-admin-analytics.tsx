@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { fetchPlatformOttAnalytics, type PlatformOttAnalytics } from "@/lib/ott/api";
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -56,17 +58,27 @@ export default function SuperAdminAnalyticsDashboard({ onSelectSchool }: SuperAd
   const [dashboardStats, setDashboardStats] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [ottStats, setOttStats] = useState<PlatformOttAnalytics | null>(null);
+  const [ottError, setOttError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<AnalyticsTab>("platform");
 
   useEffect(() => {
     fetchAnalytics();
-    fetchPlatformOttAnalytics().then(setOttStats);
+    loadOttStats();
     const handleAdminDeleted = () => fetchAnalytics();
     window.addEventListener("adminDeleted", handleAdminDeleted);
     return () => window.removeEventListener("adminDeleted", handleAdminDeleted);
   }, []);
 
+  const loadOttStats = () => {
+    setOttError("");
+    fetchPlatformOttAnalytics()
+      .then(setOttStats)
+      .catch((err) => setOttError(loadErrorMessage(err, "OTT analytics")));
+  };
+
   const fetchAnalytics = async () => {
+    setLoadError("");
     try {
       const token = localStorage.getItem("authToken");
       const [adminsResponse, statsResponse] = await Promise.all([
@@ -86,8 +98,11 @@ export default function SuperAdminAnalyticsDashboard({ onSelectSchool }: SuperAd
         const statsData = await statsResponse.json();
         setDashboardStats(statsData?.data || null);
       }
+      const failed = [!adminsResponse.ok && "schools", !statsResponse.ok && "platform totals"].filter(Boolean);
+      if (failed.length) setLoadError(`Could not load ${failed.join(" and ")}.`);
     } catch (error) {
       console.error("Failed to fetch analytics:", error);
+      setLoadError("Could not load analytics. Check your connection and try again.");
       toast({ title: "Error", description: "Failed to load analytics", variant: "destructive" });
     } finally {
       setIsLoading(false);
@@ -182,11 +197,12 @@ export default function SuperAdminAnalyticsDashboard({ onSelectSchool }: SuperAd
   return (
     <SuperAdminInnerPage>
       {tabBar}
+      {loadError ? <LoadError className="mb-4" message={loadError} onRetry={() => void fetchAnalytics()} /> : null}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <SuperAdminStatCard label="School admins" value={analytics?.length || 0} icon={CrownIcon} accent="gold" hint="Active administrators" />
-        <SuperAdminStatCard label="Total students" value={totalStudents} icon={UsersIcon} accent="emerald" hint="Across all schools" />
-        <SuperAdminStatCard label="Total teachers" value={totalTeachers} icon={AwardIcon} accent="sky" />
-        <SuperAdminStatCard label="Learning assets" value={totalContentDisplay} icon={BookIcon} accent="navy" hint="Videos, assessments, exams" />
+        <SuperAdminStatCard label="School admins" value={loadError ? "—" : analytics?.length || 0} icon={CrownIcon} accent="gold" hint="Active administrators" />
+        <SuperAdminStatCard label="Total students" value={loadError ? "—" : totalStudents} icon={UsersIcon} accent="emerald" hint="Across all schools" />
+        <SuperAdminStatCard label="Total teachers" value={loadError ? "—" : totalTeachers} icon={AwardIcon} accent="sky" />
+        <SuperAdminStatCard label="Learning assets" value={loadError ? "—" : totalContentDisplay} icon={BookIcon} accent="navy" hint="Videos, assessments, exams" />
       </div>
 
       {ottStats ? (
@@ -206,6 +222,8 @@ export default function SuperAdminAnalyticsDashboard({ onSelectSchool }: SuperAd
             </p>
           ) : null}
         </SuperAdminInnerCard>
+      ) : ottError ? (
+        <LoadError message={ottError} onRetry={loadOttStats} />
       ) : null}
 
       <SuperAdminInnerCard
@@ -269,7 +287,7 @@ export default function SuperAdminAnalyticsDashboard({ onSelectSchool }: SuperAd
                 <div className="flex items-center gap-6 sm:text-right">
                   <div>
                     <p className="text-xs uppercase tracking-wide text-slate-500">Avg score</p>
-                    <p className="text-2xl font-bold text-[var(--brand-emerald)]">{admin.stats?.averageScore || "0"}%</p>
+                    <p className="text-2xl font-bold text-[var(--brand-emerald-strong)]">{admin.stats?.averageScore || "0"}%</p>
                   </div>
                   {interactive ? (
                     <span className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--brand-navy)]">
@@ -280,7 +298,7 @@ export default function SuperAdminAnalyticsDashboard({ onSelectSchool }: SuperAd
               </div>
             );
           })}
-          {!analytics?.length ? (
+          {!analytics?.length && !loadError ? (
             <p className="py-8 text-center text-sm text-slate-500">No schools registered yet.</p>
           ) : null}
         </div>
@@ -289,7 +307,7 @@ export default function SuperAdminAnalyticsDashboard({ onSelectSchool }: SuperAd
       <Card className="sa-inner-card border-slate-200/80">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg font-bold text-slate-900">
-            <TrendingUpIcon className="h-5 w-5 text-[var(--brand-emerald)]" />
+            <TrendingUpIcon className="h-5 w-5 text-[var(--brand-emerald-strong)]" />
             Platform summary
           </CardTitle>
         </CardHeader>

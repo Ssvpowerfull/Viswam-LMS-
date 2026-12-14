@@ -59,7 +59,7 @@ export function AuthSplitLayout({ title, description, children, footer }: AuthSp
             </div>
             <div className="space-y-1">
               <p className="text-xs text-white/60">{POWERED_BY}</p>
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-white/70">
                 © {new Date().getFullYear()} {COMPANY_NAME}. All rights reserved.
               </p>
             </div>

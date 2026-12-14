@@ -6,7 +6,7 @@ import { activateBottomTab, tabDescriptorNav } from '@/src/navigation/activate-t
 import { Colors } from '@/constants/Colors';
 
 /** Classical light tab bar - ivory + navy + gold accent */
-export function SuperAdminSwiggyTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
+export function SuperAdminSwiggyTabBar({ state, descriptors }: BottomTabBarProps) {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 8);
@@ -30,8 +30,6 @@ export function SuperAdminSwiggyTabBar({ state, descriptors, emitter, navigateTo
             activateBottomTab({
               route,
               isFocused,
-              emitter,
-              navigateToTab,
               navigation: tabDescriptorNav(descriptors, route.key) ?? navigation,
             });
           };

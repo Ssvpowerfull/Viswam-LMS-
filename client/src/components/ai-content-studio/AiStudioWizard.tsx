@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -97,7 +99,7 @@ export function AiStudioWizard({ onComplete, initialTool = "", initialBookId = "
   const hasProcessing = (list: BookKnowledgeBase[]) =>
     list.some((b) => b.status === "processing" || b.status === "pending");
 
-  const { data: books = [] } = useQuery({
+  const { data: books = [], isError: booksError, error: booksErr, refetch: refetchBooks } = useQuery({
     queryKey: ["ai-studio-books"],
     queryFn: () => aiStudioApi.listBooks(),
     refetchInterval: (q) => (hasProcessing(q.state.data || []) ? 3000 : false),
@@ -110,7 +112,7 @@ export function AiStudioWizard({ onComplete, initialTool = "", initialBookId = "
 
   const activeTools = filterActiveTools(meta?.tools || []);
 
-  const { data: savedFromDb, refetch: refetchSaved, isLoading: savedLoading } = useQuery({
+  const { data: savedFromDb, refetch: refetchSaved, isLoading: savedLoading, isError: savedError, error: savedErr } = useQuery({
     queryKey: ["ai-saved-records"],
     queryFn: () =>
       aiStudioApi.listRecords({
@@ -188,7 +190,7 @@ export function AiStudioWizard({ onComplete, initialTool = "", initialBookId = "
       aiStudioApi.releaseLock({
         toolSlug: tool,
         bookId: selectedBook!._id,
-        board: "CBSE",
+        board: selectedBook!.board || undefined,
         className: classNumber,
         subjectName: subject,
         topicName: topic,
@@ -203,7 +205,7 @@ export function AiStudioWizard({ onComplete, initialTool = "", initialBookId = "
       aiStudioApi.generateBatch({
         toolSlug: tool,
         bookId: selectedBook!._id,
-        board: "CBSE",
+        board: selectedBook!.board || undefined,
         className: classNumber,
         classNumber,
         subjectName: subject,
@@ -276,7 +278,9 @@ export function AiStudioWizard({ onComplete, initialTool = "", initialBookId = "
         title="Select textbook (PDF)"
         subtitle="Choose an indexed book from your knowledge base"
       >
-        {books.length === 0 ? (
+        {booksError && books.length === 0 ? (
+          <LoadError message={loadErrorMessage(booksErr, "textbooks")} onRetry={() => void refetchBooks()} />
+        ) : books.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
             No textbooks yet. Upload or import a PDF in the first tab, then return here.
           </p>
@@ -462,6 +466,8 @@ export function AiStudioWizard({ onComplete, initialTool = "", initialBookId = "
           <div className="flex justify-center py-12">
             <Loader2 className="h-8 w-8 animate-spin text-violet-600" />
           </div>
+        ) : savedError && !savedFromDb ? (
+          <LoadError message={loadErrorMessage(savedErr, "saved content")} onRetry={() => void refetchSaved()} />
         ) : (
           <SavedContentTree
             records={savedItems}

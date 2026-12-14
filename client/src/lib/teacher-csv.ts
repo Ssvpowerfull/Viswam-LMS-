@@ -1,11 +1,9 @@
 import { downloadTextFile } from '@/lib/download-text-file';
 import { schoolAdminApiUrl } from '@/lib/school-admin-api';
 
+// HUI-014: templates are header-only — no sample identities or passwords to import by mistake.
 export const TEACHER_CSV_HEADERS =
   'name,username,password,productcode,classnumbers,subjects,phone,email,qualifications';
-
-export const TEACHER_CSV_EXAMPLE_ROW =
-  'John Doe,johndoe,TeacherPass1,VISWAM_PRIME,"6,7","Mathematics,Science",9876543210,john@school.com,M.Sc Mathematics';
 
 export const TEACHER_CSV_TEMPLATE_FILENAME = 'teachers-template.csv';
 
@@ -18,7 +16,7 @@ export type TeacherCsvUploadResult = {
 };
 
 export function downloadTeacherCsvTemplate() {
-  const content = `${TEACHER_CSV_HEADERS}\n${TEACHER_CSV_EXAMPLE_ROW}\n`;
+  const content = `${TEACHER_CSV_HEADERS}\n`;
   void downloadTextFile(TEACHER_CSV_TEMPLATE_FILENAME, content);
 }
 

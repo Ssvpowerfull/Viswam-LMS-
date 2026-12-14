@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Inbox, Loader2, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -44,10 +46,15 @@ export default function SuperAdminQuotaRequests() {
   const [rejectNote, setRejectNote] = useState("");
   const [rows, setRows] = useState<OttQuotaResetRequest[]>([]);
 
+  const [loadError, setLoadError] = useState("");
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
     try {
       setRows(await fetchSuperAdminOttQuotaResetRequests(status));
+    } catch (err) {
+      setRows([]);
+      setLoadError(loadErrorMessage(err, "quota requests"));
     } finally {
       setLoading(false);
     }
@@ -121,6 +128,8 @@ export default function SuperAdminQuotaRequests() {
           <Loader2 className="h-5 w-5 animate-spin" />
           Loading requests…
         </div>
+      ) : loadError ? (
+        <LoadError message={loadError} onRetry={() => void load()} />
       ) : rows.length === 0 ? (
         <SuperAdminEmptyState
           icon={Inbox}

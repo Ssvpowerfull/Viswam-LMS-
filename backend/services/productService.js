@@ -306,22 +306,6 @@ export async function updateProduct(code, payload) {
   if (payload.periodUseSubtopics !== undefined) {
     doc.periodUseSubtopics = !!payload.periodUseSubtopics;
   }
-  const openAccess = resolveOpenAccess(payload, doc);
-  if (openAccess) {
-    doc.openAccess = true;
-    doc.catalogClassNumbers = [];
-    doc.catalogSubjects = [];
-    doc.subjectsByClass = {};
-    doc.catalogCategories = [];
-  } else {
-    const effectiveStructure =
-      doc.structureType === 'level_based' ? 'level_based' : 'class_based';
-    assertClassBasedHasClasses(effectiveStructure, doc.catalogClassNumbers, { openAccess: false });
-    assertLevelBasedHasLevels(effectiveStructure, doc.catalogClassNumbers, { openAccess: false });
-  }
-  await doc.save();
-
-  // Curriculum sync updates catalog classes/subjects only — never school product licenses.
   const catalogFields = [
     'catalogClassNumbers',
     'sameSubjectsForAllClasses',
@@ -331,6 +315,24 @@ export async function updateProduct(code, payload) {
     'structureType',
   ];
   const catalogTouched = catalogFields.some((f) => payload[f] !== undefined);
+  const openAccess = resolveOpenAccess(payload, doc);
+  if (openAccess) {
+    doc.openAccess = true;
+    doc.catalogClassNumbers = [];
+    doc.catalogSubjects = [];
+    doc.subjectsByClass = {};
+    doc.catalogCategories = [];
+  } else if (catalogTouched || payload.openAccess === false) {
+    // Only a change to the class/level setup must leave classes or levels in place; a cover,
+    // name or price edit on a product saved without classes must still go through.
+    const effectiveStructure =
+      doc.structureType === 'level_based' ? 'level_based' : 'class_based';
+    assertClassBasedHasClasses(effectiveStructure, doc.catalogClassNumbers, { openAccess: false });
+    assertLevelBasedHasLevels(effectiveStructure, doc.catalogClassNumbers, { openAccess: false });
+  }
+  await doc.save();
+
+  // Curriculum sync updates catalog classes/subjects only — never school product licenses.
   let curriculumSync = null;
   if (catalogTouched && !openAccess) {
     const { provisionProductCurriculum } = await import('./productCatalogService.js');

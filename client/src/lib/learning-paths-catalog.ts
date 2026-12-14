@@ -208,6 +208,8 @@ async function loadStreamingLearningPathCatalogUncached(
       fetchAdminProductWorkspace(),
       fetchAdminLearningPathRows(),
     ]);
+    // fetchAdminProductWorkspace returns null only on failure; an empty licence list must not be invented (HUI-040)
+    if (!workspace) throw new Error("Could not load your licensed programs.");
     const products = adminProductsFromWorkspace(workspace, opts?.includeAbacus);
     const adminScope = buildSchoolAdminProductScope(workspace ?? null);
     const licensedItems = adminScope

@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Alert,
@@ -66,15 +68,21 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
     ottAudience,
   });
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
-    const list =
-      mode === 'student'
-        ? await fetchStudentPeriods()
-        : mode === 'teacher'
-          ? await fetchTeacherPeriods()
-          : await fetchAdminPeriods();
-    setPeriods(list);
+    setLoadError('');
+    try {
+      const list =
+        mode === 'student'
+          ? await fetchStudentPeriods()
+          : mode === 'teacher'
+            ? await fetchTeacherPeriods()
+            : await fetchAdminPeriods();
+      setPeriods(list);
+    } catch (err) {
+      setLoadError(loadErrorMessage(err, 'this period'));
+    }
     setLoading(false);
   }, [mode]);
 
@@ -147,6 +155,7 @@ export function PeriodDetailView({ periodId, readOnly = false, mode = 'admin' }:
   };
 
   if (loading) return <LoadingView label="Loading period…" />;
+  if (loadError) return <LoadErrorView message={loadError} onRetry={() => void load()} />;
   if (!period) {
     return (
       <View style={styles.center}>

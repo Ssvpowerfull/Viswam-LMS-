@@ -1,3 +1,4 @@
+import { loadFailed } from '@/src/lib/http-error';
 import { apiFetch, unwrapApiData } from '@/src/lib/api';
 
 export type DailyDoseDetailField = {
@@ -37,14 +38,14 @@ export async function fetchTodayDailyDose(opts?: {
   if (opts?.revealAnswer) params.set('reveal', '1');
   const qs = params.toString();
   const res = await apiFetch(`/api/daily-dose/today${qs ? `?${qs}` : ''}`);
-  if (!res.ok) return null;
+  if (!res.ok) throw loadFailed(res, 'Daily Dose');
   return unwrapApiData<TodayDailyDose>(res.data);
 }
 
 export async function listDailyDoseEntries(type?: 'word' | 'question'): Promise<DailyDoseEntry[]> {
   const params = type ? `?type=${encodeURIComponent(type)}` : '';
   const res = await apiFetch(`/api/super-admin/daily-dose${params}`);
-  if (!res.ok) return [];
+  if (!res.ok) throw loadFailed(res, 'Daily Dose entries');
   return unwrapApiData<DailyDoseEntry[]>(res.data) ?? [];
 }
 

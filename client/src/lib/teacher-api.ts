@@ -1,3 +1,4 @@
+import { HttpError, loadFailed } from "@/lib/http-error";
 import { API_BASE_URL } from "@/lib/api-config";
 import { normalizePathTopicFolderId } from "@/lib/path-folder-id";
 import { schoolAdminApiUrl } from "@/lib/school-admin-api";
@@ -210,7 +211,7 @@ export async function fetchAdminLearningPathRows(): Promise<LearningPathContentR
       headers: authHeaders(),
       cache: "no-store",
     });
-    if (!res.ok) return [];
+    if (!res.ok) throw loadFailed(res, "learning paths");
     const json = await res.json().catch(() => ({}));
     const rows = json.data || json || [];
     if (!Array.isArray(rows)) return [];
@@ -244,6 +245,13 @@ export async function fetchTeacherDashboard(): Promise<{
   });
 }
 
+/** Code and name of the teacher's own products, for labels. (`fetchProducts` reads a super-admin-only route.) */
+export async function fetchTeacherProductNames(): Promise<{ code: string; name: string }[]> {
+  const scope = await fetchTeacherProductScope();
+  if (!scope) throw new HttpError(0, "Could not load your products.");
+  return scope.products.map((p) => ({ code: p.productCode, name: p.productName }));
+}
+
 export async function fetchTeacherProductScope(): Promise<TeacherProductScope | null> {
   const res = await fetch(`${API_BASE_URL}/api/teacher/product-scope`, {
     headers: authHeaders(),
@@ -253,17 +261,22 @@ export async function fetchTeacherProductScope(): Promise<TeacherProductScope | 
   return json.data || null;
 }
 
+// shortcut: only callers passing strict see failures (HUI-061); the rest still read failure as []; switch them when their screens get error states.
 export async function fetchTeacherLearningPaths(
   subjectId?: string,
+  opts?: { strict?: boolean },
 ): Promise<TeacherLearningSubject[]> {
-  const key = `teacher-paths:${subjectId || "all"}`;
+  const key = `teacher-paths:${subjectId || "all"}${opts?.strict ? ":strict" : ""}`;
   return coalesceRequest(key, async () => {
     const q = subjectId && subjectId !== "all" ? `?subject=${encodeURIComponent(subjectId)}` : "";
     const res = await fetch(`${API_BASE_URL}/api/teacher/learning-paths/content${q}`, {
       headers: authHeaders(),
       cache: "no-store",
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      if (opts?.strict) throw loadFailed(res, "learning content");
+      return [];
+    }
     const json = await res.json();
     return Array.isArray(json.data) ? json.data : [];
   });
@@ -306,7 +319,7 @@ export async function fetchTeacherPeriods(productCode?: string): Promise<Teacher
   const res = await fetch(`${API_BASE_URL}/api/teacher/periods${q}`, {
     headers: authHeaders(),
   });
-  if (!res.ok) return [];
+  if (!res.ok) throw loadFailed(res, "periods");
   const json = await res.json();
   return Array.isArray(json.data) ? json.data : [];
 }

@@ -130,8 +130,6 @@ const MemoTabSlot = memo(TabSlot);
 export function CustomTabBar({
   state,
   descriptors,
-  emitter,
-  navigateToTab,
   center = 'none',
 }: CustomTabBarProps) {
   const insets = useSafeAreaInsets();
@@ -193,8 +191,6 @@ export function CustomTabBar({
         activateBottomTab({
           route,
           isFocused,
-          emitter,
-          navigateToTab,
           navigation: tabDescriptorNav(descriptors, route.key) ?? navigation,
           routerNavigate: (href) => router.navigate(href),
           resetTab: emitTabReset,
@@ -222,9 +218,7 @@ export function CustomTabBar({
       compact,
       cuboidBg,
       descriptors,
-      emitter,
       inactiveColor,
-      navigateToTab,
       navigation,
       router,
       state.index,

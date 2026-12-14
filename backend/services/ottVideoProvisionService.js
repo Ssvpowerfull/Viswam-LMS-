@@ -9,6 +9,7 @@ import {
 import {
   isCloudStorageEnabled,
   isSpacesPublicUrl,
+  signSpacesUrl,
 } from './cloud-storage.js';
 import { contentHasSpacesDownload } from './ottDeliveryUrls.js';
 import { readOttVideoBuffer, resolveOttVideoPublicUrl } from './ottVideoStorage.js';
@@ -92,7 +93,8 @@ export async function provisionOttVideoAssets({ fileUrl, title, fileSizeBytes = 
         if (!publicUrl.startsWith('http://') && !publicUrl.startsWith('https://')) {
           throw new Error('No local file and no public URL for Bunny fetch');
         }
-        const fetched = await fetchVideoToBunnyStream({ title, sourceUrl: publicUrl });
+        // Spaces files are private: Bunny gets a signed link it can fetch.
+        const fetched = await fetchVideoToBunnyStream({ title, sourceUrl: signSpacesUrl(publicUrl) });
         streamVideoId = fetched.streamVideoId;
       }
       result.streamVideoId = streamVideoId;

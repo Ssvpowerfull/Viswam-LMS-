@@ -35,7 +35,8 @@ export function DailyDoseCountdown({ secondsUntilNext = 0, className }: Props) {
         style={{ borderColor: "var(--m-border)", background: "var(--m-stats-strip-bg)", color: "var(--m-text-muted)" }}
       >
         <Clock className="h-3.5 w-3.5" />
-        Next rotation loading…
+        {/* server 0 means nothing is scheduled, not "loading" (HUI-038) */}
+        {secondsUntilNext > 0 ? "Next rotation loading…" : "No next rotation scheduled yet"}
       </div>
     );
   }

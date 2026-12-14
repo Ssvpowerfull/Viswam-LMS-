@@ -47,6 +47,8 @@ export default function LearningPaths() {
   const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [subjects, setSubjects] = useState<any[]>([]);
   const [isLoadingSubjects, setIsLoadingSubjects] = useState(true);
+  const [subjectsError, setSubjectsError] = useState<string | null>(null);
+  const [subjectsAttempt, setSubjectsAttempt] = useState(0);
   const [activeTab, setActiveTab] = useState<'subjects' | 'quizzes'>('subjects');
   const [quizzes, setQuizzes] = useState<any[]>([]);
   const [isLoadingQuizzes, setIsLoadingQuizzes] = useState(true);
@@ -103,12 +105,7 @@ export default function LearningPaths() {
         const token = localStorage.getItem('authToken');
         if (!token) {
           console.log('No auth token found');
-          setUser({ 
-            fullName: "Student", 
-            email: "student@example.com", 
-            age: 18, 
-            educationStream: "JEE" 
-          });
+          setUser(null);
           return;
         }
 
@@ -125,32 +122,16 @@ export default function LearningPaths() {
             const userData = await response.json();
             setUser(userData.user);
           } else {
-            console.warn('User response is not JSON, using fallback data');
-            setUser({ 
-              fullName: "Student", 
-              email: "student@example.com", 
-              age: 18, 
-              educationStream: "JEE" 
-            });
+            console.warn('User response is not JSON');
+            setUser(null);
           }
         } else {
-          console.warn('User API failed, using fallback data');
-          setUser({ 
-            fullName: "Student", 
-            email: "student@example.com", 
-            age: 18, 
-            educationStream: "JEE" 
-          });
+          console.warn('User API failed');
+          setUser(null);
         }
       } catch (error) {
         console.error('Failed to fetch user:', error);
-        // Fallback to mock data
-        setUser({ 
-          fullName: "Student", 
-          email: "student@example.com", 
-          age: 18, 
-          educationStream: "JEE" 
-        });
+        setUser(null);
       } finally {
         setIsLoadingUser(false);
       }
@@ -164,6 +145,7 @@ export default function LearningPaths() {
     const fetchSubjects = async () => {
       try {
         setIsLoadingSubjects(true);
+        setSubjectsError(null);
         
         // Fetch subjects from student endpoint (gets board-specific subjects)
         const token = localStorage.getItem('authToken');
@@ -362,87 +344,11 @@ export default function LearningPaths() {
             console.warn('⚠️ Subjects response is not JSON');
             console.warn('Response status:', subjectsResponse.status);
             console.warn('Response headers:', Object.fromEntries(subjectsResponse.headers.entries()));
-            // Fallback subjects data
-            setSubjects([
-              {
-                _id: '1',
-                name: 'Mathematics',
-                description: 'Advanced mathematics concepts',
-                category: 'STEM',
-                difficulty: 'Intermediate',
-                duration: '3 hours',
-                subjects: ['Algebra', 'Calculus'],
-                color: 'bg-blue-100 text-blue-600',
-                icon: '📐',
-                videos: [],
-                quizzes: [],
-                assessments: [],
-                students: 150,
-                rating: 4.5,
-                progress: 0,
-                totalContent: 0
-              },
-              {
-                _id: '2',
-                name: 'Physics',
-                description: 'Physics fundamentals',
-                category: 'STEM',
-                difficulty: 'Advanced',
-                duration: '4 hours',
-                subjects: ['Mechanics', 'Thermodynamics'],
-                color: 'bg-blue-100 text-blue-600',
-                icon: '⚛️',
-                videos: [],
-                quizzes: [],
-                assessments: [],
-                students: 120,
-                rating: 4.3,
-                progress: 0,
-                totalContent: 0
-              }
-            ]);
+            throw new Error('Subjects response was not JSON');
           }
         } else {
-          console.warn('Subjects API failed, using fallback data');
-          // Fallback subjects data
-          setSubjects([
-            {
-              _id: '1',
-              name: 'Mathematics',
-              description: 'Advanced mathematics concepts',
-              category: 'STEM',
-              difficulty: 'Intermediate',
-              duration: '3 hours',
-              subjects: ['Algebra', 'Calculus'],
-              color: 'bg-blue-100 text-blue-600',
-              icon: '📐',
-              videos: [],
-              quizzes: [],
-              assessments: [],
-              students: 150,
-              rating: 4.5,
-              progress: 0,
-              totalContent: 0
-            },
-            {
-              _id: '2',
-              name: 'Physics',
-              description: 'Physics fundamentals',
-              category: 'STEM',
-              difficulty: 'Advanced',
-              duration: '4 hours',
-              subjects: ['Mechanics', 'Thermodynamics'],
-              color: 'bg-blue-100 text-blue-600',
-              icon: '⚛️',
-              videos: [],
-              quizzes: [],
-              assessments: [],
-              students: 120,
-              rating: 4.3,
-              progress: 0,
-              totalContent: 0
-            }
-          ]);
+          console.warn('Subjects API failed');
+          throw new Error(`Subjects request failed (${subjectsResponse.status})`);
         }
       } catch (error) {
         const err = error as Error;
@@ -452,56 +358,15 @@ export default function LearningPaths() {
           stack: err?.stack,
           name: err?.name || 'UnknownError'
         });
-        
-        // Try to show subjects even if there's an error - maybe API is down but cache works?
-        console.log('Attempting fallback...');
-        
-        // Fallback subjects data
-        setSubjects([
-          {
-            _id: '1',
-            name: 'Mathematics',
-            description: 'Advanced mathematics concepts',
-            category: 'STEM',
-            difficulty: 'Intermediate',
-            duration: '3 hours',
-            subjects: ['Algebra', 'Calculus'],
-            color: 'bg-blue-100 text-blue-600',
-            icon: '📐',
-            videos: [],
-            quizzes: [],
-            assessments: [],
-            students: 150,
-            rating: 4.5,
-            progress: 0,
-            totalContent: 0
-          },
-          {
-            _id: '2',
-            name: 'Physics',
-            description: 'Physics fundamentals',
-            category: 'STEM',
-            difficulty: 'Advanced',
-            duration: '4 hours',
-            subjects: ['Mechanics', 'Thermodynamics'],
-            color: 'bg-blue-100 text-blue-600',
-            icon: '⚛️',
-            videos: [],
-            quizzes: [],
-            assessments: [],
-            students: 120,
-            rating: 4.3,
-            progress: 0,
-            totalContent: 0
-          }
-        ]);
+        setSubjects([]);
+        setSubjectsError("We couldn't load your subjects. Check your connection and try again.");
       } finally {
         setIsLoadingSubjects(false);
       }
     };
 
     fetchSubjects();
-  }, []);
+  }, [subjectsAttempt]);
 
   // Fetch assigned quizzes
   useEffect(() => {
@@ -557,7 +422,7 @@ export default function LearningPaths() {
         <section className="eco-hero mb-8 p-6 sm:p-8 text-white">
           <p className="text-xs font-semibold uppercase tracking-widest text-amber-300/90">Learning roadmaps</p>
           <h1 className="mt-2 text-xl font-bold sm:text-3xl break-words">
-            {isLoadingUser ? "Your journey" : `${getStudentDisplayName(user)}'s learning path`}
+            {isLoadingUser ? "Your journey" : user ? `${getStudentDisplayName(user)}'s learning path` : "Your learning path"}
           </h1>
           <p className="mt-2 max-w-xl text-sm text-white/80">
             Open a subject to see textbooks, learning-path videos, and chapter lessons together.
@@ -611,6 +476,13 @@ export default function LearningPaths() {
                 <Loader2 className="w-10 h-10 text-emerald-600 animate-spin mb-3" aria-hidden />
                 <p className="text-sm text-slate-600 font-medium">Loading subjects...</p>
               </div>
+            ) : subjectsError ? (
+              <div className="col-span-full text-center py-12" role="alert">
+                <BookOpen className="w-16 h-16 text-slate-300 mx-auto mb-4" aria-hidden />
+                <h3 className="text-base sm:text-lg font-semibold text-slate-700 mb-2">Subjects unavailable</h3>
+                <p className="text-slate-500 mb-4">{subjectsError}</p>
+                <Button variant="outline" onClick={() => setSubjectsAttempt((n) => n + 1)}>Retry</Button>
+              </div>
             ) : subjects.length === 0 ? (
               <div className="col-span-full text-center py-12">
                 <BookOpen className="w-16 h-16 text-slate-300 mx-auto mb-4" />
@@ -624,7 +496,10 @@ export default function LearningPaths() {
                   subject={{
                     id: subject._id || subject.id,
                     name: extractPlainSubjectName(subject.name || ''),
-                    progress: Number(subject.progress ?? subject.overallProgress ?? 0),
+                    progress:
+                      (subject.progress ?? subject.overallProgress) != null
+                        ? Number(subject.progress ?? subject.overallProgress)
+                        : undefined,
                     totalContent: Number(subject.totalContent ?? 0),
                   }}
                   onClick={() => handleSubjectClick(subject._id || subject.id)}

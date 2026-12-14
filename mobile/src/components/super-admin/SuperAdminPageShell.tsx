@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewProps } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,7 +16,7 @@ type Props = {
   badge?: string;
   children: ReactNode;
   headerExtra?: ReactNode;
-  scrollProps?: ScrollViewProps;
+  scrollProps?: ScrollViewProps & { ref?: Ref<ScrollView> };
   showBack?: boolean;
   logoSize?: LogoSize;
 };

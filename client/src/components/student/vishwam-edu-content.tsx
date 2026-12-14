@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/LoadError';
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,7 @@ interface Content {
 
 export default function VishwamEduContent() {
   const [contents, setContents] = useState<Content[]>([]);
+  const [loadError, setLoadError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [filters, setFilters] = useState({
     subject: 'all',
@@ -89,6 +91,7 @@ export default function VishwamEduContent() {
 
   const fetchContents = async () => {
     setIsLoading(true);
+    setLoadError('');
     try {
       const token = localStorage.getItem('authToken');
       const queryParams = new URLSearchParams();
@@ -103,15 +106,19 @@ export default function VishwamEduContent() {
         }
       });
 
-      if (response.ok) {
-        const data = await response.json();
-        if (data.success) {
-          const rows = Array.isArray(data.data) ? data.data : [];
-          setContents(filterContentsBySchoolProgram(rows, isVishwamEduExclusive));
-        }
+      const data = response.ok ? await response.json() : null;
+      if (data?.success) {
+        const rows = Array.isArray(data.data) ? data.data : [];
+        setContents(filterContentsBySchoolProgram(rows, isVishwamEduExclusive));
+      } else {
+        // never leave the previous filter's results under the new filter (HUI-051)
+        setContents([]);
+        setLoadError(`Could not load content.`);
       }
     } catch (error) {
       console.error('Failed to fetch content:', error);
+      setContents([]);
+      setLoadError('Could not load content. Check your connection and try again.');
     } finally {
       setIsLoading(false);
     }
@@ -270,7 +277,9 @@ export default function VishwamEduContent() {
       </Card>
 
       {/* Content Grid */}
-      {contents.length === 0 ? (
+      {loadError ? (
+        <LoadError message={loadError} onRetry={() => void fetchContents()} />
+      ) : contents.length === 0 ? (
         <Card className="border-2 border-dashed border-purple-200 bg-gradient-to-br from-purple-50 to-pink-50">
           <CardContent className="p-16 text-center">
             <div className="w-20 h-20 bg-gradient-to-br from-purple-100 to-pink-100 rounded-full flex items-center justify-center mx-auto mb-6">

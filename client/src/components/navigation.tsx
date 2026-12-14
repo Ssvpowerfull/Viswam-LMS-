@@ -9,7 +9,7 @@ import { shouldShowAbacusPortalEntry, switchToAbacusPortal } from '@/lib/product
 import { MY_PROGRAMS_LABEL } from '@/lib/desktop/paths-navigation';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useState, useEffect } from "react";
 import { ViswamLogo } from "@/components/brand/ViswamLogo";
@@ -187,7 +187,7 @@ export default function Navigation() {
               variant="ghost"
               className={`w-full justify-start rounded-xl transition-all duration-200 ${
                 isActive 
-                  ? "bg-[var(--brand-emerald)] text-white" 
+                  ? "bg-[var(--brand-emerald-strong)] text-white" 
                   : "text-[var(--text-primary)] hover:bg-muted"
               }`}
             >
@@ -212,7 +212,7 @@ export default function Navigation() {
             <div className="flex items-center space-x-2 sm:space-x-4 z-[2]">
               <Link href="/dashboard">
                 <div className="cursor-pointer scale-[0.92] sm:scale-100 origin-left">
-                  <ViswamLogo subtitle="Student Portal" variant="light" size="sm" showCompany={false} />
+                  <ViswamLogo subtitle="Student Portal" variant="light" size="sm" showCompany={false} chip />
                 </div>
               </Link>
             </div>
@@ -245,7 +245,7 @@ export default function Navigation() {
                         onFocus={() => prefetchStudentRoute(item.path)}
                         className={`relative px-3 lg:px-4 py-2 rounded-lg transition-all duration-200 flex items-center gap-2 text-sm font-medium ${
                         isActive 
-                          ? "bg-[var(--brand-emerald)] text-white shadow-sm" 
+                          ? "bg-[var(--brand-emerald-strong)] text-white shadow-sm" 
                           : "text-white/80 hover:bg-white/10 hover:text-white"
                       }`}>
                         <Icon className={`w-3 h-3 sm:w-4 sm:h-4 transition-transform ${isActive ? 'scale-110' : 'group-hover:scale-110'}`} />
@@ -273,7 +273,8 @@ export default function Navigation() {
                       <Menu className="h-5 w-5" />
                     </Button>
                   </SheetTrigger>
-                  <SheetContent side="right" className="w-72 border-l border-slate-200 bg-[#f8fafc]">
+                  <SheetContent side="right" className="w-72 border-l border-slate-200 bg-[#f8fafc]" aria-describedby={undefined}>
+                <SheetTitle className="sr-only">Navigation menu</SheetTitle>
                     <div className="mt-8 flex flex-col space-y-3">
                       <Link href="/dashboard">
                         <div className="mb-6 cursor-pointer border-b border-slate-200 pb-4 hover:opacity-90">

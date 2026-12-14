@@ -18,7 +18,7 @@ export function TvShell({ children, title, onBack, headerRight }: Props) {
     <div className="tv-shell min-h-screen bg-[#0B1F3A] text-white flex flex-col">
       <header className="tv-header flex items-center justify-between gap-6 px-10 py-6 border-b border-white/10">
         <div className="flex items-center gap-6 min-w-0">
-          <ViswamLogo variant="light" size="sm" showCompany={false} />
+          <ViswamLogo variant="light" size="sm" showCompany={false} chip />
           <div className="min-w-0 hidden lg:block">
             <p className="text-xs text-white/60 truncate">{APP_DISPLAY_NAME}</p>
             <p className="text-sm text-white/80 truncate">{PRODUCT_TAGLINE}</p>

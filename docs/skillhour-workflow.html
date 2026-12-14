@@ -1,0 +1,185 @@
+<title>SkillHour application workflow</title>
+<meta name="claude:search" content="A one-page map of how the SkillHour learning platform works: the four roles from super admin to student, what each one sets up or uses, the screens they open, and how a video and an exam travel through the system. Laid out as four role lanes with a platform strip and two journey lines, like a transit map of the product.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a product walkthrough shown to a client
+   IDEA a transit map of the product: four role lines, stations are screens, journeys ride across them
+   PICTURE four role lanes linked by "sets up" arrows, each lane listing what that role does and its screens
+   COLOUR SkillHour navy ground band, white panels, brand green for the flow, gold accent for the student end
+   TYPE Schibsted Grotesk 800 + Schibsted Grotesk
+   LAYOUT laptop: title band, then four lanes in a row; phone: lanes stack with arrows turned downward */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d141f);--ink:light-dark(#0b1f3a,#e8eef6);--soft:light-dark(#4a5a70,#a9b6c7);--line:light-dark(#dbe2ea,#25324a);--panel:light-dark(#f4f7fa,#141e2e);--navy:#0b1f3a;--green:light-dark(#007a4d,#3ccf8e);--gold:light-dark(#9a6a00,#e3b341);--tint:light-dark(#e6f3ed,#12291f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--navy);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2.5rem)}
+h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;font-weight:800}
+.lead{max-width:66ch;color:#c9d6e6;margin:0;font-size:17px}
+h2{font-size:clamp(24px,2.6vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0 0 6px;font-weight:800}
+.sub{color:var(--soft);margin:0 0 22px;max-width:70ch}
+.lanes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:28px}
+.lane{background:#fff;color:#0b1f3a;border-radius:14px;padding:18px 18px 20px;position:relative;display:flex;flex-direction:column}
+.lane+.lane{margin-left:34px}
+.lane+.lane::before{content:"";position:absolute;left:-30px;top:46px;width:24px;height:2px;background:#3ccf8e}
+.lane+.lane::after{content:"";position:absolute;left:-10px;top:41px;border:6px solid transparent;border-left:8px solid #3ccf8e}
+.who{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.dot{width:14px;height:14px;border-radius:50%;background:#007a4d;flex:none;box-shadow:0 0 0 4px #d6efe3}
+.lane.student .dot{background:#b07d00;box-shadow:0 0 0 4px #f6e7bf}
+.who b{font-size:20px;letter-spacing:-.01em}
+.role{font-size:14px;color:#4a5a70;margin:0 0 12px}
+.lane ul{list-style:none;margin:0;padding:0;border-left:2px solid #cfe7da;margin-left:6px}
+.lane.student ul{border-color:#f0dfb2}
+.lane li{position:relative;padding:5px 0 5px 16px;font-size:14.5px;line-height:1.35}
+.lane li::before{content:"";position:absolute;left:-6px;top:11px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #007a4d}
+.lane.student li::before{border-color:#b07d00}
+.lane li span{display:block;color:#5d6b7e;font-size:13px}
+.arrowtag{position:absolute;left:-34px;top:20px;font-size:13px;color:#9fe3c2;width:34px;text-align:center;line-height:1.1}
+.login{margin-top:auto;padding-top:12px;font-size:13px;color:#4a5a70}
+.login code{font:600 13px ui-monospace,monospace;color:#0b1f3a;background:#eef2f6;padding:1px 5px;border-radius:4px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.card h3{margin:0 0 4px;font-size:18px;letter-spacing:-.01em}
+.card p{margin:0;color:var(--soft);font-size:15px}
+.journey{margin-top:26px}
+.journey h3{font-size:19px;margin:0 0 12px;letter-spacing:-.01em}
+.track{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);position:relative}
+.track::before{content:"";position:absolute;left:8px;right:8px;top:9px;height:4px;border-radius:2px;background:var(--green)}
+.stop{position:relative;padding:28px 10px 0 0}
+.stop::before{content:"";position:absolute;left:0;top:2px;width:18px;height:18px;border-radius:50%;background:var(--bg);border:4px solid var(--green)}
+.stop b{display:block;font-size:15px;line-height:1.25}
+.stop small{display:block;color:var(--soft);font-size:13.5px;line-height:1.35;margin-top:3px}
+.stop em{font-style:normal;color:var(--green);font-weight:600}
+.split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+.surf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.surf div{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg)}
+.surf b{display:block;font-size:15px}
+.surf span{color:var(--soft);font-size:13.5px}
+.stack{background:var(--tint);border-radius:12px;padding:16px 18px}
+.stack p{margin:0 0 10px;font-size:15px}
+.stack p:last-child{margin:0}
+.stack b{color:var(--green)}
+.order{counter-reset:o;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.order div{border-top:4px solid var(--green);padding-top:10px;font-size:14.5px}
+.order div:last-child{border-color:var(--gold)}
+.order b{display:block;font-size:16px}
+.order span{color:var(--soft)}
+.foot{color:var(--soft);font-size:13px;border-top:1px solid var(--line);padding-top:14px;margin-top:8px}
+@media(max-width:1000px){.lanes{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:22px}.lane:nth-child(3){margin-left:0}.lane:nth-child(3)::before,.lane:nth-child(3)::after,.lane:nth-child(3) .arrowtag{display:none}.grid3{grid-template-columns:1fr}.order{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.split{grid-template-columns:1fr}.track{grid-auto-flow:row;grid-auto-columns:auto}.track::before{left:7px;right:auto;top:8px;bottom:8px;width:4px;height:auto}.stop{padding:0 0 16px 32px}.stop::before{top:1px}}
+@media(max-width:600px){.lanes{grid-template-columns:1fr}.lane+.lane{margin-left:0;margin-top:30px}.lane+.lane::before{left:22px;top:-26px;width:2px;height:20px}.lane+.lane::after{left:17px;top:-12px;border:6px solid transparent;border-top:8px solid #3ccf8e}.lane:nth-child(3)::before,.lane:nth-child(3)::after{display:block}.arrowtag{display:none}.surf{grid-template-columns:1fr}.order{grid-template-columns:1fr 1fr}}
+</style>
+
+<section class="band top">
+  <div class="wrap">
+    <h1>How SkillHour works, from platform owner to student</h1>
+    <p class="lead">Four roles, each set up by the one before it. The super admin builds the catalogue and the schools; schools add their people; teachers run the classes; students learn on the web, a Smart TV, a phone or a TV they cast to.</p>
+    <div class="lanes" id="lanes"></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Three journeys that cross every role</h2>
+    <p class="sub">The clearest way to show the whole system in a demo: follow one video, one paper exam and one school from start to finish.</p>
+    <div class="journey"><h3>A video (Viswam OTT)</h3><div class="track" id="ott"></div></div>
+    <div class="journey"><h3>An exam on paper (OMR)</h3><div class="track" id="omr"></div></div>
+    <div class="journey"><h3>A school's programs and seats</h3><div class="track" id="seats"></div></div>
+  </div>
+</section>
+
+<section class="band" style="background:var(--panel)">
+  <div class="wrap split">
+    <div>
+      <h2>Where people use it</h2>
+      <p class="sub">One product, the same accounts on every surface.</p>
+      <div class="surf" id="surf"></div>
+    </div>
+    <div>
+      <h2>What runs behind it</h2>
+      <p class="sub">Every screen talks to one API; the server, not the screen, decides who may see what.</p>
+      <div class="stack">
+        <p><b>API server</b> (Node, Express) signs people in, checks their role and school on every request, and serves all four roles.</p>
+        <p><b>Database</b> (MongoDB Atlas) holds products, schools, people, content, periods, exams and results. The demo uses the separate QA copy.</p>
+        <p><b>Bunny Stream</b> hosts and streams the OTT videos; the TV and casting play straight from it.</p>
+        <p><b>File storage</b> keeps PDFs, textbooks and uploads. OTT video files are not served from it directly.</p>
+        <p><b>OMR engine</b> (Python, OpenCV) reads photographed answer sheets and scores them against the answer key.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Demo order, about 15 minutes</h2>
+    <p class="sub">Use the Srichatibay school: it has Maths G6, Science G7, Abacus L1, ten teachers, ten students and two OTT videos.</p>
+    <div class="order" id="order"></div>
+    <p class="foot">Built from the app's own routes and menus (branch v2-testing, 12 Dec 2026). Passwords are not shown here; they are in the QA logins file.</p>
+  </div>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const lanes=[
+ {k:"",who:"Super admin",role:"Platform owner. Builds everything the schools use.",tag:"",login:"in the QA logins file",items:[
+  ["Products","books and courses, each with its curriculum"],
+  ["School Management","create a school and its admin, pick its products and seats"],
+  ["Content studio","subjects, textbooks, videos, learning paths"],
+  ["Viswam OTT","upload videos; OTT school access sets stream or download"],
+  ["Learning periods, Calendar","the term plan per product"],
+  ["Exams, OMR Assignments","timed exams; OMR papers with answer keys"],
+  ["Daily Dose, Home banners","word and question of the day"],
+  ["Analytics, Subscriptions","usage, results and plans across schools"]]},
+ {k:"",who:"School admin",role:"Runs one school inside what the platform gave it.",tag:"sets up",login:"srichatibay",items:[
+  ["Teachers","add, assign classes and products"],
+  ["Students","add one by one or import a CSV"],
+  ["Classes","classes and their seats"],
+  ["Periods, Timetable","who teaches which period when"],
+  ["Calendar","exams, holidays and events"],
+  ["Viswam OTT","the school's videos and watch analytics"],
+  ["OMR results, Leaderboard","school-wide scores"]]},
+ {k:"",who:"Teacher",role:"Teaches the classes the school assigned.",tag:"assigns",login:"sri_teacher1 to 10",items:[
+  ["Overview","today's programs and classes"],
+  ["Periods, Timetable","open a period, see its content"],
+  ["Learning paths","chapter-by-chapter material per subject"],
+  ["OMR scanning","photograph answer sheets on the phone"],
+  ["OMR results, Leaderboard","class scores"],
+  ["Abacus","digital and physical practice, teacher tool, reports"]]},
+ {k:"student",who:"Student",role:"Learns on any surface.",tag:"teaches",login:"sri_student1 to 10",items:[
+  ["Dashboard","study calendar, quizzes due, progress"],
+  ["Learning paths","Abacus roadmap and subject cards"],
+  ["Subject","textbooks, videos and chapters together"],
+  ["Exams and quizzes","timed tests with results"],
+  ["Viswam OTT","watch, download, cast to a TV"],
+  ["Daily Dose, Abacus practice","daily word and question; practice and assessment"]]}
+];
+document.getElementById("lanes").innerHTML=lanes.map(l=>`<div class="lane ${l.k}"><div class="who"><span class="dot"></span><b>${esc(l.who)}</b></div><p class="role">${esc(l.role)}</p><ul>${l.items.map(([a,b])=>`<li>${esc(a)}<span>${esc(b)}</span></li>`).join("")}</ul><div class="login">Login: <code>${esc(l.login)}</code></div></div>`).join("");
+const track=(id,stops)=>{document.getElementById(id).innerHTML=stops.map(([who,what,note])=>`<div class="stop"><b>${esc(what)}</b><small><em>${esc(who)}</em> · ${esc(note)}</small></div>`).join("")};
+track("ott",[
+ ["Super admin","Upload the video","Viswam OTT; the server sends it to Bunny"],
+ ["Super admin","Give schools access","stream, download or both, with a storage quota"],
+ ["School admin","Sees it in the school","with watch analytics"],
+ ["Student","Watches","web, Smart TV, phone, or downloads it"],
+ ["Student","Casts to a TV","the TV plays it straight from Bunny"]]);
+track("omr",[
+ ["Super admin","Create the OMR paper","upload the answer key, assign schools"],
+ ["Teacher","Hand out sheets","students fill bubbles and roll number"],
+ ["Teacher","Scan on the phone","the OMR engine reads and scores each sheet"],
+ ["Teacher","Review odd marks","unclear answers go to teacher review"],
+ ["Everyone","Results and leaderboard","for student, teacher and school"]]);
+track("seats",[
+ ["Super admin","Create a product","with its curriculum"],
+ ["Super admin","Create the school","choose products and seats per class"],
+ ["School admin","Add teachers and students","within the seats"],
+ ["School admin","Plan periods","timetable per class"],
+ ["Teacher, Student","Teach and learn","only the school's own products"]]);
+const surf=[["Web","all four roles, in any browser"],["Smart TV","Samsung and LG apps; video browsing with the remote"],["Android and iPhone","all roles; OMR scanning; casting to a TV"],["Windows desktop","the web app in its own window"]];
+document.getElementById("surf").innerHTML=surf.map(([a,b])=>`<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join("");
+const order=[["Super admin","Dashboard, Products, Srichatibay school, Content studio, Viswam OTT, Exams"],["School admin","Teachers, Students, Learning periods, Calendar"],["Teacher","Overview, Periods, Learning paths"],["Student","Dashboard, Learning paths, a subject, an OTT video"],["Smart TV","/tv/login as the student; browse and play with the arrow keys"]];
+document.getElementById("order").innerHTML=order.map(([a,b])=>`<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join("");
+}
+</script>

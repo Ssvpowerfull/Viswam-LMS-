@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { omrStudentLabel } from '@/src/lib/omr-api';
 import { OmrSchoolRanks } from './OmrSchoolRanks';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -280,14 +282,17 @@ function LeaderboardHub({
     [assessments, browse],
   );
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(
     async (soft?: boolean) => {
       if (soft) setRefreshing(true);
       else setLoading(true);
+      setLoadError('');
       try {
         setAssessments(await loadAssessments());
-      } catch {
+      } catch (err) {
         setAssessments([]);
+        setLoadError(loadErrorMessage(err, 'OMR assessments'));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -399,6 +404,8 @@ function LeaderboardHub({
     >
       {loading ? (
         <ActivityIndicator />
+      ) : loadError ? (
+        <LoadErrorView message={loadError} onRetry={() => void load()} />
       ) : assessments.length === 0 ? (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>No OMR assessments</Text>
@@ -490,9 +497,11 @@ export function StudentOmrLeaderboardScreen() {
     [assessments, browse],
   );
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async (soft?: boolean) => {
     if (soft) setRefreshing(true);
     else setLoading(true);
+    setLoadError('');
     try {
       const rows = await studentListOmrResults();
       const byId = new Map<string, OmrAssessment>();
@@ -513,8 +522,9 @@ export function StudentOmrLeaderboardScreen() {
         }
       }
       setAssessments([...byId.values()]);
-    } catch {
+    } catch (err) {
       setAssessments([]);
+      setLoadError(loadErrorMessage(err, 'your OMR results'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -586,6 +596,8 @@ export function StudentOmrLeaderboardScreen() {
     >
       {loading ? (
         <ActivityIndicator />
+      ) : loadError ? (
+        <LoadErrorView message={loadError} onRetry={() => void load()} />
       ) : assessments.length === 0 ? (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>No results yet</Text>
@@ -635,14 +647,17 @@ export function AdminSchoolResultsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [summary, setSummary] = useState<OmrSchoolSummary | null>(null);
+  const [loadError, setLoadError] = useState('');
 
   const load = useCallback(async (soft?: boolean) => {
     if (soft) setRefreshing(true);
     else setLoading(true);
+    setLoadError('');
     try {
       setSummary(await adminGetOmrSchoolSummary());
-    } catch {
+    } catch (err) {
       setSummary(null);
+      setLoadError(loadErrorMessage(err, 'school results'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -663,6 +678,8 @@ export function AdminSchoolResultsScreen() {
     >
       {loading ? (
         <ActivityIndicator />
+      ) : loadError ? (
+        <LoadErrorView message={loadError} onRetry={() => void load()} />
       ) : !summary || summary.totalAssessments === 0 ? (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>No results yet</Text>

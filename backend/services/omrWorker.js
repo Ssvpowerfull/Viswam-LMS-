@@ -1,15 +1,28 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { SCANNER_DIR, TEMPLATE_PATH, pythonSpawnArgs } from './omrPythonEnv.js';
+import { SCANNER_DIR, TEMPLATE_PATH, pythonSpawnArgs, resetPythonBinCache } from './omrPythonEnv.js';
+
+// A worker that dies within QUICK_EXIT_MS of starting counts as a failed start. Failed starts are
+// retried after 0.5 s, 1 s, 2 s, 4 s; the fifth gives up, so a missing Python logs once instead of
+// respawning every second forever. A later request() tries again.
+const QUICK_EXIT_MS = 5000;
+const MAX_QUICK_FAILURES = 5;
+export function restartDelayMs(quickFailures) {
+  if (quickFailures >= MAX_QUICK_FAILURES) return null;
+  return quickFailures === 0 ? 1000 : 500 * 2 ** (quickFailures - 1);
+}
+let warnedGaveUp = false;
 
 // One dedicated detection process and a bounded recognition pool. Requests
 // wait in JS, not Python stdin: timeout starts only when a worker accepts work.
 function createWorker() {
   let child = null, pending = null, buffer = '', nextId = 0, restarting = false, closed = false;
+  let quickFailures = 0, gaveUp = false, startedAt = 0;
   const queue = [];
   function start() {
-    if (child || restarting || closed) return;
+    if (child || restarting || closed || gaveUp) return;
     const { bin, args } = pythonSpawnArgs([path.join(SCANNER_DIR, 'omr_worker.py')]);
+    startedAt = Date.now();
     const proc = spawn(bin, args, { windowsHide: true,
       env: { ...process.env, OMP_NUM_THREADS: '1', OPENBLAS_NUM_THREADS: '1' } });
     child = proc;
@@ -34,8 +47,21 @@ function createWorker() {
       child = null;
       if (pending) { clearTimeout(pending.timer); pending.resolve({ ok: false, error: 'OMR worker process exited' }); pending = null; }
       if (closed) return;
+      quickFailures = Date.now() - startedAt < QUICK_EXIT_MS ? quickFailures + 1 : 0;
+      const delay = restartDelayMs(quickFailures);
+      if (delay === null) {
+        gaveUp = true;
+        // waiting scans fall back to the one-off scanner (omrScanService treats this message as infrastructure)
+        for (const entry of queue.splice(0)) entry.resolve({ ok: false, error: 'OMR worker not available' });
+        if (!warnedGaveUp) {
+          warnedGaveUp = true;
+          console.error(`[omr] The OMR scanner could not start (${bin} ${args[0]}): it stopped ${MAX_QUICK_FAILURES} times in a row, so OMR scanning is off. `
+            + 'To turn it on, set OMR_PYTHON_BIN to a Python that has opencv-python-headless, numpy and Pillow, then restart the backend.');
+        }
+        return;
+      }
       restarting = true;
-      const timer = setTimeout(() => { restarting = false; start(); pump(); }, 1000);
+      const timer = setTimeout(() => { restarting = false; start(); pump(); }, delay);
       timer.unref();
     };
     proc.on('error', exited);
@@ -68,6 +94,7 @@ function createWorker() {
     request(payload, timeoutMs, onProgress) {
       if (closed) return Promise.resolve({ ok: false, error: 'OMR worker stopped' });
       if (queue.length >= 32) return Promise.resolve({ ok: false, error: 'OMR worker queue full' });
+      if (gaveUp) { gaveUp = false; quickFailures = 0; resetPythonBinCache(); } // re-probe: Python may be fixed now
       return new Promise(resolve => {
         queue.push({ id: ++nextId, payload, timeoutMs, onProgress, resolve });
         start(); pump();

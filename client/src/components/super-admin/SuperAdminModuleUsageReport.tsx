@@ -409,7 +409,7 @@ export default function SuperAdminModuleUsageReport() {
               <div key={m.moduleId} className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
                   <span className="font-semibold text-slate-900">{m.moduleName}</span>
-                  <span className="font-bold text-[var(--brand-emerald)]">{m.formattedDuration}</span>
+                  <span className="font-bold text-[var(--brand-emerald-strong)]">{m.formattedDuration}</span>
                 </div>
                 <ModuleBar percent={m.percentageOfTrackedTime} />
                   <p className="text-xs text-slate-500">{modulePlatformDurations(m)}</p>
@@ -532,7 +532,7 @@ export default function SuperAdminModuleUsageReport() {
                     <div className="flex items-center gap-3 text-sm">
                       <span className="text-slate-500">{m.activeUsers} users</span>
                       <span className="text-slate-500">{m.sessionCount} sessions</span>
-                      <span className="min-w-[72px] text-right text-base font-bold text-[var(--brand-emerald)]">
+                      <span className="min-w-[72px] text-right text-base font-bold text-[var(--brand-emerald-strong)]">
                         {m.formattedDuration}
                       </span>
                     </div>
@@ -592,7 +592,7 @@ export default function SuperAdminModuleUsageReport() {
                         {u.mostUsedModule?.moduleName || "—"}
                       </TableCell>
                       <TableCell className="text-right text-slate-600">{u.sessionCount}</TableCell>
-                      <TableCell className="text-right font-bold text-[var(--brand-emerald)]">
+                      <TableCell className="text-right font-bold text-[var(--brand-emerald-strong)]">
                         {u.formattedDuration}
                       </TableCell>
                     </TableRow>

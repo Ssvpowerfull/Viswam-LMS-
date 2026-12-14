@@ -64,7 +64,7 @@ npm start
 
 Copy `.env.example` → `.env` for local overrides. See `.env.example` for variables.
 
-Default production API: `http://68.183.90.4:5000` (proxied as same-origin `/api` in bundled mode).
+Default production API: `https://api.your-domain.com` placeholder until the real HTTPS domain is set (proxied as same-origin `/api` in bundled mode). Packaged builds refuse plain-HTTP targets (HUI-018).
 
 ---
 

@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/LoadError";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -769,6 +770,8 @@ export function SchoolDetail({
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<SchoolOttUsageDetail | null>(null);
   const [watchLog, setWatchLog] = useState<SchoolOttWatchLogRow[]>([]);
+  // fetchSchoolOttWatchLog returns null only on failure here (schoolId is set) (HUI-043).
+  const [watchLogError, setWatchLogError] = useState(false);
   const detailRequest = useRef(0);
   const [selectedUser, setSelectedUser] = useState<SchoolOttUserUsageRow | null>(null);
   const [resetting, setResetting] = useState(false);
@@ -784,6 +787,7 @@ export function SchoolDetail({
     if (request !== detailRequest.current) return;
     setDetail(usage);
     setWatchLog(log?.rows || []);
+    setWatchLogError(log === null);
     setLoading(false);
   }, [schoolId, monthKey]);
 
@@ -807,6 +811,10 @@ export function SchoolDetail({
 
   const handleDownloadReport = async () => {
     if (!detail) return;
+    if (watchLogError) {
+      toast({ title: "Watch log not loaded", description: "Retry loading the watch log before exporting, or the report would show no activity.", variant: "destructive" });
+      return;
+    }
     const csv = buildSchoolDetailReportCsv(detail, {
       users: detail.users || [],
       watchLog,
@@ -827,6 +835,10 @@ export function SchoolDetail({
 
   const handleDownloadReportXlsx = async () => {
     if (!detail) return;
+    if (watchLogError) {
+      toast({ title: "Watch log not loaded", description: "Retry loading the watch log before exporting, or the report would show no activity.", variant: "destructive" });
+      return;
+    }
     setDownloadingXlsx(true);
     try {
       const wb = buildSchoolDetailReportWorkbook(detail, {
@@ -1049,7 +1061,9 @@ export function SchoolDetail({
 
           <div className="h-4" />
           <SectionTitle title="Watch log" count={watchLog.length} />
-          {watchLog.length === 0 ? (
+          {watchLogError ? (
+            <LoadError message="Could not load the watch log." onRetry={() => void load()} />
+          ) : watchLog.length === 0 ? (
             <EmptyRow text="No watch progress recorded." />
           ) : (
             watchLog.map((r) => <WatchLogCard key={`${r.userId}-${r.contentId}`} row={r} />)

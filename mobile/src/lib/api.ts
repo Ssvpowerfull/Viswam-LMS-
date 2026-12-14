@@ -7,8 +7,8 @@ import { isPrivateLanHost, resolveDevBaseUrl, resolveWebAppBaseUrl } from '@/src
 // ---------------------------------------------------------------------------
 
 export const PRODUCTION_URLS = {
-  /** LMS backend (login, periods, super-admin, uploads, abacus) */
-  API: 'http://68.183.90.4:5000',
+  /** LMS backend (login, periods, super-admin, uploads, abacus). HUI-021: HTTPS only; real domain pending (B1). */
+  API: 'https://api.your-domain.com',
   /** Web client loaded in WebView */
   WEB_APP: 'https://viswam-lms-frontend.vercel.app',
 } as const;

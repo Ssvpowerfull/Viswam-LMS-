@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
+import { LoadError } from "@/components/LoadError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -47,7 +48,10 @@ type TeacherRow = {
 
 export default function AdminHome({ schoolName, onNavigate }: Props) {
   const [workspace, setWorkspace] = useState<ProductWorkspace | null>(null);
-  const [stats, setStats] = useState({ students: 0, teachers: 0, classes: 0 });
+  // null = not loaded (failed), so the hero never shows a fake 0
+  const [stats, setStats] = useState<{ students: number; teachers: number; classes: number } | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   const [classCounts, setClassCounts] = useState<Record<string, number>>({});
   const [teachers, setTeachers] = useState<TeacherRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -69,6 +73,8 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
       ]);
 
       setWorkspace(w);
+      const failed: string[] = [];
+      if (!w) failed.push("licensed programs");
 
       if (statsRes?.ok) {
         const j = await statsRes.json();
@@ -78,6 +84,9 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
           teachers: d.totalTeachers ?? d.teachers ?? 0,
           classes: d.totalClasses ?? d.classes ?? 0,
         });
+      } else {
+        setStats(null);
+        failed.push("school totals");
       }
 
       if (studentsRes?.ok) {
@@ -90,6 +99,8 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
           counts[cid] = (counts[cid] || 0) + 1;
         }
         setClassCounts(counts);
+      } else {
+        failed.push("class sizes");
       }
 
       if (teachersRes?.ok) {
@@ -104,12 +115,14 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
         );
       } else {
         setTeachers([]);
+        failed.push("teachers");
       }
 
+      setLoadError(failed.length ? `Could not load ${failed.join(", ")}.` : "");
       setLoading(false);
     };
     load();
-  }, []);
+  }, [reloadKey]);
 
   const assignments = workspace?.admin.productAssignments || [];
   const products = workspace?.products || [];
@@ -146,6 +159,7 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
 
   return (
     <div className="space-y-6 max-w-6xl">
+      {loadError ? <LoadError message={loadError} onRetry={() => setReloadKey((k) => k + 1)} /> : null}
       <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0B1F3A] via-[#153456] to-[#1e4a7a] p-6 sm:p-8 text-white shadow-lg">
         <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1">
@@ -194,8 +208,8 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
             </div>
             <p className="mt-2 text-3xl font-bold text-white">{assignments.length}</p>
             <p className="text-xs text-white/70">
-              licensed product{assignments.length !== 1 ? "s" : ""} · {stats.students} students ·{" "}
-              {stats.teachers} teachers · {classes.length} classes
+              licensed product{assignments.length !== 1 ? "s" : ""} · {stats?.students ?? "—"} students ·{" "}
+              {stats?.teachers ?? "—"} teachers · {classes.length} classes
             </p>
           </div>
         </div>
@@ -220,7 +234,7 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
             </div>
             <div>
               <p className="text-xs text-slate-500">Students</p>
-              <p className="text-xl font-semibold text-slate-900">{stats.students}</p>
+              <p className="text-xl font-semibold text-slate-900">{stats?.students ?? "—"}</p>
             </div>
           </CardContent>
         </Card>
@@ -231,7 +245,7 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
             </div>
             <div>
               <p className="text-xs text-slate-500">Teachers</p>
-              <p className="text-xl font-semibold text-slate-900">{stats.teachers}</p>
+              <p className="text-xl font-semibold text-slate-900">{stats?.teachers ?? "—"}</p>
             </div>
           </CardContent>
         </Card>
@@ -291,7 +305,7 @@ export default function AdminHome({ schoolName, onNavigate }: Props) {
             <UserPlus className="h-4 w-4" />
             Teachers
             <span className="normal-case text-slate-400 font-normal">
-              ({teachers.length || stats.teachers} assigned)
+              ({teachers.length || (stats?.teachers ?? "—")} assigned)
             </span>
           </h2>
           {teachers.length > 0 ? (

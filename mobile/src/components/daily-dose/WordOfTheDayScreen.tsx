@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -27,11 +29,17 @@ export function WordOfTheDayScreen({ role }: { role: Role }) {
   const [word, setWord] = useState<DailyDoseEntry | null>(null);
   const [secondsUntilNext, setSecondsUntilNext] = useState(0);
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
-    const data = await fetchTodayDailyDose({ type: 'word' });
-    setWord(data?.word ?? null);
-    setSecondsUntilNext(data?.secondsUntilNext ?? data?.word?.secondsUntilNext ?? 0);
+    try {
+      const data = await fetchTodayDailyDose({ type: 'word' });
+      setWord(data?.word ?? null);
+      setSecondsUntilNext(data?.secondsUntilNext ?? data?.word?.secondsUntilNext ?? 0);
+      setLoadError('');
+    } catch (err) {
+      setLoadError(loadErrorMessage(err, 'Word of the Day'));
+    }
     setLoading(false);
   }, []);
 
@@ -53,7 +61,9 @@ export function WordOfTheDayScreen({ role }: { role: Role }) {
 
         <DailyDoseCountdown secondsUntilNext={secondsUntilNext} />
 
-        {!word ? (
+        {loadError ? <LoadErrorView message={loadError} onRetry={() => void load()} /> : null}
+
+        {loadError && !word ? null : !word ? (
           <View style={[styles.empty, { borderColor: theme.border, backgroundColor: theme.surface }]}>
             <Ionicons name="sparkles" size={32} color="#f59e0b" />
             <Text style={[styles.emptyTitle, { color: theme.text }]}>No word scheduled right now</Text>

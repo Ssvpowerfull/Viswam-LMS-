@@ -22,16 +22,25 @@ export default function TvDownloads() {
   const [loading, setLoading] = useState(true);
   const [player, setPlayer] = useState<{ title: string; url: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const { containerRef, focusFirst } = useTvFocus({ columns: 3 });
+  const { containerRef, focusFirst } = useTvFocus();
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async (r: TvOttRole) => {
     setLoading(true);
-    const list = await listTvOfflineVideos(r);
-    const s = await getTvOfflineStorageStats(r);
-    setItems(list);
-    setStats(s);
-    setLoading(false);
-    setTimeout(focusFirst, 100);
+    setLoadError('');
+    try {
+      const list = await listTvOfflineVideos(r);
+      const s = await getTvOfflineStorageStats(r);
+      setItems(list);
+      setStats(s);
+    } catch {
+      // IndexedDB open/read failed: say so instead of hanging on "Loading…" or claiming no downloads.
+      setItems([]);
+      setLoadError("Could not read this TV's saved videos.");
+    } finally {
+      setLoading(false);
+      setTimeout(focusFirst, 100);
+    }
   }, [focusFirst]);
 
   useEffect(() => {
@@ -79,12 +88,23 @@ export default function TvDownloads() {
     >
       <div ref={containerRef}>
         <p className="text-white/70 text-lg mb-6">
-          {stats.count} video{stats.count === 1 ? '' : 's'} saved on this TV · {formatFileSize(stats.bytes)} used
+          {loadError ? '—' : `${stats.count} video${stats.count === 1 ? '' : 's'} saved on this TV · ${formatFileSize(stats.bytes)} used`}
         </p>
+
+        {loadError ? (
+          <div role="alert" className="mb-4 flex items-center gap-4 text-red-300">
+            <span>{loadError}</span>
+            {role ? (
+              <TvFocusable className="px-4 py-2 bg-white/10 text-sm text-white" onClick={() => void load(role)}>
+                Retry
+              </TvFocusable>
+            ) : null}
+          </div>
+        ) : null}
 
         {loading ? <p className="text-white/60">Loading…</p> : null}
 
-        {!loading && items.length === 0 ? (
+        {!loading && !loadError && items.length === 0 ? (
           <div className="space-y-4">
             <p className="text-white/60 text-lg">No downloads on this TV yet.</p>
             <TvFocusable

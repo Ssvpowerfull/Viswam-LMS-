@@ -20,20 +20,28 @@ const STONE_OPTS: NoiseBurstOptions = {
 const uriCache: Partial<Record<'wood' | 'stone', string>> = {};
 let woodSound: AudioPlayer | null = null;
 let stoneSound: AudioPlayer | null = null;
-let audioModeReady = false;
 let preloadPromise: Promise<void> | null = null;
 
+/**
+ * V-S01: bead clicks are short UI sounds, so they mix with other audio instead of taking audio focus
+ * ('doNotMix' paused the user's music on every tap). The full mode is set each time the abacus opens,
+ * because the audio mode is app-wide and another screen (lesson audio) may have changed it.
+ * V-S02: no background playback.
+ */
+const BEAD_AUDIO_MODE: AudioMode = {
+  playsInSilentMode: true,
+  interruptionMode: 'mixWithOthers',
+  shouldPlayInBackground: false,
+  shouldRouteThroughEarpiece: false,
+  allowsRecording: false,
+};
+
 async function ensureAudioMode() {
-  if (audioModeReady) return;
   try {
-    await setAudioModeAsync({
-      playsInSilentMode: true,
-      interruptionMode: 'doNotMix',
-      shouldRouteThroughEarpiece: false,
-    } as AudioMode);
-    audioModeReady = true;
-  } catch {
-    // Expo Go / simulators may fail audio mode or keep-awake setup.
+    await setAudioModeAsync(BEAD_AUDIO_MODE);
+  } catch (err) {
+    // Expo Go / simulators can reject audio mode; the taps still play with the platform default.
+    console.warn('[abacus] could not set bead audio mode', err);
   }
 }
 
@@ -78,10 +86,9 @@ async function unlockSound(player: AudioPlayer) {
   }
 }
 
-export function preloadBeadSounds(): Promise<void> {
+function loadBeadSounds(): Promise<void> {
   if (!preloadPromise) {
     preloadPromise = (async () => {
-      await ensureAudioMode();
       if (!woodSound) {
         woodSound = await loadSound('wood', WOOD_OPTS);
         await unlockSound(woodSound);
@@ -95,9 +102,14 @@ export function preloadBeadSounds(): Promise<void> {
   return preloadPromise;
 }
 
+/** Call when the abacus opens: sets the bead audio mode and warms both sounds. */
+export function preloadBeadSounds(): Promise<void> {
+  return Promise.all([ensureAudioMode(), loadBeadSounds()]).then(() => undefined);
+}
+
 async function playCached(key: 'wood' | 'stone', opts: NoiseBurstOptions) {
   try {
-    await preloadBeadSounds();
+    await loadBeadSounds();
     const player = key === 'wood' ? woodSound : stoneSound;
     if (player?.isLoaded) {
       if (player.playing) {

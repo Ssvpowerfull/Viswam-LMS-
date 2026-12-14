@@ -18,6 +18,10 @@ If a file is missing, the tile falls back to the colored gradient + icon.
 | IIT Winners                          | `iit_winners.png`          |
 | Abacus                               | `abacus.png`               |
 | Vedic Math                           | `vedic_math.png`           |
+| Mathematics Workbook — Grade 6       | `math_workbook_g6.png`     |
+| Science Textbook — Grade 7           | `science_textbook_g7.png`  |
+| Abacus Level 1 Book                  | `abacus_level1.png`        |
+| English Reader — Grade 5             | `english_reader_g5.png`    |
 | Financial Literacy & Entrepreneurship| `financial_literacy.png`   |
 | Reasoning & Aptitude                 | `reasoning_aptitude.png`   |
 

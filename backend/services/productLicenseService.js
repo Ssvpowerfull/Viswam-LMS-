@@ -9,7 +9,7 @@ import User from '../models/User.js';
 import Class from '../models/Class.js';
 
 import { normalizeProductCode } from '../constants/products.js';
-import { dedupeAssignmentsByCatalog, matchPlatformProduct, mergeClassLicenses } from '../utils/productCatalogMatch.js';
+import { canonicalProductCode, dedupeAssignmentsByCatalog, matchPlatformProduct, mergeClassLicenses } from '../utils/productCatalogMatch.js';
 import {
   sortProductsByCatalogOrder,
   sortRowsByProductCatalogOrder,
@@ -320,7 +320,7 @@ export async function resolveProductCodesForAdmin(adminId) {
 
 export function findAssignmentForClass(assignments, productCode, classNumber) {
 
-  const code = normalizeProductCode(productCode);
+  const code = canonicalProductCode(productCode);
 
   const matches = assignments.filter(
     (a) => a.productCode === code && classLicensedInAssignment(a, classNumber),
@@ -571,17 +571,19 @@ export async function getClassCapacityStatus(adminId, classId, productCode) {
 
 export async function assertCanEnrollStudentInClass(adminId, classId, productCode) {
 
+  const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
+
   const code = normalizeProductCode(productCode);
 
   if (!code) {
 
-    throw new Error('Product is required to enroll a student (book license).');
+    throw badRequest('Product is required to enroll a student (book license).');
 
   }
 
   if (!classId) {
 
-    throw new Error('Class is required. Assign the student to a licensed class.');
+    throw badRequest('Class is required. Assign the student to a licensed class.');
 
   }
 
@@ -591,7 +593,7 @@ export async function assertCanEnrollStudentInClass(adminId, classId, productCod
 
   if (!status.licensed) {
 
-    throw new Error(
+    throw badRequest(
 
       'This class is outside the licensed range for the selected product. Contact your distributor to update the school sale.',
 
@@ -601,7 +603,7 @@ export async function assertCanEnrollStudentInClass(adminId, classId, productCod
 
   if (status.isFull) {
 
-    throw new Error(
+    throw badRequest(
 
       `Student limit reached for ${status.assignmentLabel || 'this class'} (${status.currentCount}/${status.maxStrength} students). Contact platform admin to increase copies sold.`,
 

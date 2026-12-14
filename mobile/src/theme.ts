@@ -23,6 +23,7 @@ export const colors = {
   surfaceLight: Colors.surfaceSubtle,
   text: Colors.text,
   textMuted: Colors.muted,
+  textSecondary: Colors.textSecondary,
   border: Colors.border,
   borderMint: Colors.border,
   danger: Colors.error,

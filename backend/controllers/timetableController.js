@@ -557,9 +557,8 @@ export const importTimetableCSV = async (req, res) => {
 };
 
 export const downloadCSVTemplate = async (req, res) => {
-  const template = `${CSV_HEADERS.join(',')}
-2026-05-24,Monday,09:00,10:00,10,A,Mathematics,John Smith,Room-101,Lecture,Scheduled,Chapter 1 - Algebra
-2026-05-24,Monday,10:00,11:00,10,A,Physics,Jane Doe,Lab-201,Lab,Scheduled,Practical session`;
+  // Header only, like the other templates (HUI-014/067): example rows get uploaded as real periods.
+  const template = `${CSV_HEADERS.join(',')}\n`;
   res.setHeader('Content-Type', 'text/csv');
   res.setHeader('Content-Disposition', 'attachment; filename=timetable-template.csv');
   res.send(template);

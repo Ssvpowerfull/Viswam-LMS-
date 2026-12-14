@@ -125,6 +125,16 @@ export function matchPlatformProduct(code, name) {
   return best;
 }
 
+/**
+ * The code a school licence row is stored under after dedupeAssignmentsByCatalog
+ * (e.g. ABACUS_LEVEL1 -> ABACUS). Compare incoming codes with this, not the raw code (N-1).
+ */
+export function canonicalProductCode(code, name = '') {
+  const normalized = normalizeProductCode(code);
+  if (!normalized) return '';
+  return normalizeProductCode(matchPlatformProduct(normalized, name)?.canonicalCode || normalized);
+}
+
 /** Product codes stored on a school admin, including assignment rows. */
 export function collectSchoolProductCodes(entity) {
   const codes = [];

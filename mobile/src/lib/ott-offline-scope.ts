@@ -27,6 +27,13 @@ export function normalizeOttAccountId(
 }
 
 /** Read userId / id from the JWT payload (no signature verify). */
+type NodeBuffer = { from: (s: string, enc: string) => { toString: (enc: string) => string } };
+
+/** Buffer exists under Node/Jest only; React Native has atob. */
+function nodeBuffer(): NodeBuffer | undefined {
+  return (globalThis as unknown as { Buffer?: NodeBuffer }).Buffer;
+}
+
 export function getUserIdFromAuthTokenSync(token?: string | null): string {
   const raw = String(token || '').trim();
   if (!raw || !raw.includes('.')) return '';
@@ -39,8 +46,8 @@ export function getUserIdFromAuthTokenSync(token?: string | null): string {
     let json = '';
     if (typeof atob === 'function') {
       json = atob(b64);
-    } else if (typeof globalThis !== 'undefined' && typeof (globalThis as { Buffer?: { from: (s: string, enc: string) => { toString: (enc: string) => string } } }).Buffer?.from === 'function') {
-      json = (globalThis as { Buffer: { from: (s: string, enc: string) => { toString: (enc: string) => string } } }).Buffer.from(b64, 'base64').toString('utf8');
+    } else if (typeof nodeBuffer()?.from === 'function') {
+      json = nodeBuffer()!.from(b64, 'base64').toString('utf8');
     } else {
       return '';
     }

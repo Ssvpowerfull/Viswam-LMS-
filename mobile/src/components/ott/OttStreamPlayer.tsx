@@ -17,6 +17,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { OttScreenProtectionBadge } from '@/src/components/ott/OttScreenProtectionBadge';
 import { OttCastButton } from '@/src/components/ott/OttCastButton';
 import { OttPlaybackControls } from '@/src/components/ott/OttPlaybackControls';
+import { OttOnTvOverlay } from '@/src/components/ott/OttOnTvOverlay';
+import { useOttCastHandoff } from '@/src/lib/ott-cast-handoff';
 import { TvFocusablePressable } from '@/src/components/tv/TvFocusablePressable';
 import { VideoPlayerTopChrome } from '@/src/components/VideoPlayerTopChrome';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
@@ -31,7 +33,7 @@ import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 import { shouldProtectOttScreen, isOttCastingAllowed } from '@/src/lib/ott-display-policy';
 import { useOttWatchProgress } from '@/src/hooks/useOttWatchProgress';
 import { noteModuleUsagePlayback } from '@/src/hooks/use-module-usage-tracker';
-import type { OttProgressAudience } from '@/src/lib/ott-api';
+import { refreshOttStream, type OttProgressAudience } from '@/src/lib/ott-api';
 import { SubtitleOverlay, useSubtitleCues, useSubtitlePreference } from './SubtitleOverlay';
 import {
   buildBunnyEmbedHtml,
@@ -76,6 +78,8 @@ type Props = {
   screenProtectionEnabled?: boolean;
   allowCasting?: boolean;
   castUrl?: string | null;
+  /** Video thumbnail for the TV while it loads or is paused. */
+  posterUrl?: string | null;
 };
 
 type PlayerMode = 'native' | 'embed';
@@ -106,6 +110,7 @@ export function OttStreamPlayer({
   screenProtectionEnabled = false,
   allowCasting = false,
   castUrl: castUrlProp,
+  posterUrl,
 }: Props) {
   const insets = useSafeAreaInsets();
   const { cues: subtitleCues } = useSubtitleCues(subtitleUrl);
@@ -127,6 +132,20 @@ export function OttStreamPlayer({
   const positionSecondsRef = useRef(0);
   const durationSecondsRef = useRef(0);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // NEW-CAST-01: while casting, the TV is the player and the controls drive it.
+  const castHandoff = useOttCastHandoff({
+    positionRef: positionSecondsRef,
+    pauseLocal: () => {
+      setShouldPlay(false);
+      videoRef.current?.pause();
+    },
+    resumeLocalAt: (seconds) => {
+      videoRef.current?.seekTo(seconds);
+      setShouldPlay(true);
+      videoRef.current?.play();
+    },
+  });
+  const tv = castHandoff.tv;
   const [videoHeaders, setVideoHeaders] = useState<Record<string, string> | undefined>();
   const [loading, setLoading] = useState(true);
 
@@ -191,6 +210,18 @@ export function OttStreamPlayer({
   );
   const castFallbackUrl =
     hlsUrl && castMediaUrl && !isHlsCastUrl(castMediaUrl) ? hlsUrl : null;
+  // S-02: Cast retry/reconnect after the 4-hour link expiry gets fresh signed links for this view.
+  const refreshCastUrls = useMemo(() => {
+    if (!contentId || !audience || audience === 'super-admin') return undefined;
+    return async () => {
+      const res = await refreshOttStream(contentId, audience);
+      if (!res.ok) return null;
+      const p = res.payload;
+      const url = pickCastMediaUrl([p.castUrl, ...(p.mp4Urls || []), p.mp4Url, p.hlsUrl, p.nativePlaybackUrl]);
+      if (!url) return null;
+      return { url, fallbackUrl: p.hlsUrl && !isHlsCastUrl(url) ? p.hlsUrl : null };
+    };
+  }, [contentId, audience]);
   // When protection is on the Cast control is hidden; when off, pre-warm discovery.
   useEffect(() => {
     if (!castingAllowed) return;
@@ -435,6 +466,11 @@ export function OttStreamPlayer({
           void ensureLandscapePlayback();
         }}
         onPlayingChange={(playing) => {
+          // One player at a time: the TV has the video.
+          if (playing && castHandoff.castingRef.current) {
+            videoRef.current?.pause();
+            return;
+          }
           setIsPlaying(playing);
           noteModuleUsagePlayback(playing);
           if (playing) {
@@ -501,6 +537,7 @@ export function OttStreamPlayer({
       >
         <View style={styles.mediaFrame}>
           {media}
+          {tv && useNative && nativeUri && !loadError ? <OttOnTvOverlay name={tv.name} /> : null}
           {useNative && nativeUri && !loadError ? (
             <SubtitleOverlay
               cues={subtitleCues}
@@ -512,16 +549,19 @@ export function OttStreamPlayer({
           {useNative && nativeUri && !loadError ? (
             <OttPlaybackControls
               title={title}
-              playing={isPlaying}
-              positionSeconds={positionSeconds}
-              durationSeconds={durationSeconds}
+              playing={tv ? tv.playing : isPlaying}
+              positionSeconds={tv ? tv.position : positionSeconds}
+              durationSeconds={tv ? tv.duration || durationSeconds : durationSeconds}
               resetKey={nativeUri}
               onClose={onClose}
               subtitlesAvailable={subtitleCues.length > 0}
               subtitlesEnabled={subtitlesEnabled}
               onToggleSubtitles={() => setSubtitlesEnabled(!subtitlesEnabled)}
               onTogglePlay={() => {
-                if (isPlaying) {
+                if (tv) {
+                  if (tv.playing) tv.pause();
+                  else tv.play();
+                } else if (isPlaying) {
                   setShouldPlay(false);
                   videoRef.current?.pause();
                 } else {
@@ -529,7 +569,7 @@ export function OttStreamPlayer({
                   videoRef.current?.play();
                 }
               }}
-              onSeek={(seconds) => videoRef.current?.seekTo(seconds)}
+              onSeek={(seconds) => (tv ? tv.seek(seconds) : videoRef.current?.seekTo(seconds))}
               topRight={
                 castingAllowed ? (
                   <OttCastButton
@@ -537,6 +577,10 @@ export function OttStreamPlayer({
                     mediaUrl={castMediaUrl}
                     fallbackUrl={castFallbackUrl}
                     title={title}
+                    refreshUrls={refreshCastUrls}
+                    posterUrl={posterUrl || undefined}
+                    getStartTime={castHandoff.getStartTime}
+                    onTvState={castHandoff.onTvState}
                   />
                 ) : null
               }
@@ -555,6 +599,9 @@ export function OttStreamPlayer({
             mediaUrl={castMediaUrl}
             fallbackUrl={castFallbackUrl}
             title={title}
+            refreshUrls={refreshCastUrls}
+            posterUrl={posterUrl || undefined}
+            getStartTime={castHandoff.getStartTime}
           />
           <VideoPlayerTopChrome title={title} onClose={onClose} compact />
         </>

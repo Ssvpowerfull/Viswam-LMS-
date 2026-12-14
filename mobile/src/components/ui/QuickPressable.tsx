@@ -1,5 +1,5 @@
 import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import { colors } from '@/src/theme';
 
-type Props = PressableProps & {
+type Props = Omit<PressableProps, 'children'> & {
+  children?: ReactNode;
   style?: StyleProp<ViewStyle>;
   pressedStyle?: StyleProp<ViewStyle>;
   showLoader?: boolean;
@@ -57,7 +58,7 @@ export function QuickPressable({
       onPress={handlePress}
       android_ripple={Platform.OS === 'android' ? { color: 'rgba(11,31,58,0.12)' } : undefined}
       style={({ pressed }) => [
-        typeof style === 'function' ? style({ pressed }) : style,
+        style,
         pressed && !busy && (pressedStyle || styles.pressed),
         busy && styles.busy,
       ]}
@@ -76,7 +77,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.72 },
   busy: { opacity: 0.85 },
   loaderWrap: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 2,

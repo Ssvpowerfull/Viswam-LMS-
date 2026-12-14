@@ -1,3 +1,4 @@
+import { loadFailed } from '@/src/lib/http-error';
 import { apiFetch } from '@/src/lib/api';
 import { subjectNameMatchesFilter, classFilterValuesMatch } from '@/src/lib/subject-names';
 import { clearScreenCache, readScreenCache, writeScreenCache } from '@/src/lib/screen-cache';
@@ -58,7 +59,6 @@ export type TeacherLearningSubject = {
     topic?: string;
     pathTopicFolderId?: string;
     productCode?: string;
-    contentChannel?: string;
   }>;
 };
 
@@ -172,16 +172,18 @@ export async function fetchTeacherDashboard(opts?: { refresh?: boolean }): Promi
   return promise;
 }
 
+// shortcut: only callers passing strict see failures (HUI-061); the rest still read failure as []; switch them when their screens get error states.
 export async function fetchTeacherLearningPaths(
   subjectId?: string,
-  opts?: { refresh?: boolean },
+  opts?: { refresh?: boolean; strict?: boolean },
 ): Promise<TeacherLearningSubject[]> {
   const key = learningPathsCacheKey(subjectId);
   if (!opts?.refresh) {
     const cached = getCachedTeacherLearningPaths(subjectId);
     if (cached !== undefined) return cached;
     const inflight = learningPathsInflight.get(key);
-    if (inflight) return inflight;
+    // a non-strict in-flight request would turn a failure into []
+    if (inflight && !opts?.strict) return inflight;
   }
 
   const run = async () => {
@@ -190,7 +192,10 @@ export async function fetchTeacherLearningPaths(
         ? `?subject=${encodeURIComponent(subjectId)}`
         : '';
     const res = await apiFetch(`/api/teacher/learning-paths/content${q}`);
-    if (!res.ok) return [];
+    if (!res.ok) {
+      if (opts?.strict) throw loadFailed(res, 'learning materials');
+      return [];
+    }
     const rows = unwrapData<TeacherLearningSubject[]>(res.data);
     const data = Array.isArray(rows) ? rows : [];
     learningPathsCache.set(key, { at: Date.now(), data });
@@ -200,7 +205,8 @@ export async function fetchTeacherLearningPaths(
     return data;
   };
 
-  if (opts?.refresh) return run();
+  // strict requests stay out of the shared in-flight map so non-strict callers never receive a rejection
+  if (opts?.refresh || opts?.strict) return run();
 
   const promise = run().finally(() => {
     learningPathsInflight.delete(key);

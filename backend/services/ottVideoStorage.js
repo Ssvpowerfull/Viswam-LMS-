@@ -1,6 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { signSpacesUrl } from './cloud-storage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS_ROOT = path.join(__dirname, '..', 'uploads');
@@ -141,7 +142,8 @@ export async function fetchRemoteOttVideoBuffer(fileUrl) {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 120_000);
-    const res = await fetch(url, { signal: controller.signal });
+    // Our Spaces files are private; the server reads them through a signed link.
+    const res = await fetch(signSpacesUrl(url), { signal: controller.signal });
     clearTimeout(timer);
     if (!res.ok) return null;
     const buffer = Buffer.from(await res.arrayBuffer());

@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -147,13 +149,29 @@ export function SuperAdminPathsManager() {
     return map;
   }, [activeAllFolders, catalog, products]);
 
+  const [foldersError, setFoldersError] = useState('');
+  // null = the read failed; folders already on screen stay, and the error says so
+  const fetchFoldersOrNull = useCallback(
+    () =>
+      loadAllPathTopicFolders({ refresh: true }).then(
+        (rows) => {
+          setFoldersError('');
+          return rows;
+        },
+        (err: unknown) => {
+          setFoldersError(loadErrorMessage(err, 'folders'));
+          return null;
+        },
+      ),
+    [],
+  );
   const reloadAllFolders = useCallback(async () => {
     const requestId = ++foldersRequestRef.current;
-    const rows = await loadAllPathTopicFolders({ refresh: true });
-    if (requestId !== foldersRequestRef.current) return rows;
+    const rows = await fetchFoldersOrNull();
+    if (requestId !== foldersRequestRef.current || !rows) return rows;
     setAllFolders(rows);
     return rows;
-  }, []);
+  }, [fetchFoldersOrNull]);
 
   const reloadCatalog = useCallback(async (opts?: { silent?: boolean; refresh?: boolean }) => {
     if (!opts?.silent) setCatalogLoading(true);
@@ -197,11 +215,11 @@ export function SuperAdminPathsManager() {
     if (hasPeekFolders) {
       setBootLoading(false);
       initialLoadDoneRef.current = true;
-      void Promise.all([fetchProducts(), loadAllPathTopicFolders({ refresh: true })]).then(
+      void Promise.all([fetchProducts(), fetchFoldersOrNull()]).then(
         ([prods, folders]) => {
           setProducts(prods);
           foldersRequestRef.current += 1;
-          setAllFolders(folders);
+          if (folders) setAllFolders(folders);
         },
       );
       return;
@@ -212,11 +230,11 @@ export function SuperAdminPathsManager() {
       setAllFolders(hydratedFolders);
       setBootLoading(false);
       initialLoadDoneRef.current = true;
-      void Promise.all([fetchProducts(), loadAllPathTopicFolders({ refresh: true })]).then(
+      void Promise.all([fetchProducts(), fetchFoldersOrNull()]).then(
         ([prods, folders]) => {
           setProducts(prods);
           foldersRequestRef.current += 1;
-          setAllFolders(folders);
+          if (folders) setAllFolders(folders);
         },
       );
       return;
@@ -225,16 +243,16 @@ export function SuperAdminPathsManager() {
     try {
       const [prods, loadedFolders] = await Promise.all([
         fetchProducts(),
-        loadAllPathTopicFolders({ refresh: true }),
+        fetchFoldersOrNull(),
       ]);
       setProducts(prods);
       foldersRequestRef.current += 1;
-      setAllFolders(loadedFolders);
+      if (loadedFolders) setAllFolders(loadedFolders);
     } finally {
       setBootLoading(false);
     }
     initialLoadDoneRef.current = true;
-  }, [reloadCatalog]);
+  }, [reloadCatalog, fetchFoldersOrNull]);
 
   const productGroups = useMemo((): ProductGroup[] => {
     return products
@@ -717,7 +735,9 @@ export function SuperAdminPathsManager() {
                   : 'Create folders with any names - teachers and students will see this structure'
               }
             >
-              {selectedProductGroup && allFolders.length === 0 ? (
+              {!filteredChildFolders.length && foldersError ? (
+                <LoadErrorView message={foldersError} onRetry={() => void reloadAllFolders()} />
+              ) : selectedProductGroup && allFolders.length === 0 ? (
                 <ActivityIndicator color={colors.navy} style={styles.loader} />
               ) : !filteredChildFolders.length ? (
                 <SaEmptyState

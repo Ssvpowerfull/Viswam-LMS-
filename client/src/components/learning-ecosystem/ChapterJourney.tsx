@@ -123,7 +123,7 @@ export function ChapterJourney({
                 {locked ? (
                   <Lock className="h-4 w-4 text-slate-400" />
                 ) : complete ? (
-                  <CheckCircle2 className="h-5 w-5 text-[var(--brand-emerald)]" />
+                  <CheckCircle2 className="h-5 w-5 text-[var(--brand-emerald-strong)]" />
                 ) : (
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--brand-navy)] text-xs font-bold text-white">
                     {ch}
@@ -161,7 +161,7 @@ export function ChapterJourney({
                     )}
                   >
                     {done ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--brand-emerald)]" />
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--brand-emerald-strong)]" />
                     ) : (
                       <Play className="h-4 w-4 shrink-0 text-[var(--brand-navy)]" />
                     )}
@@ -191,7 +191,7 @@ export function ChapterJourney({
                   <FileQuestion className="h-4 w-4 shrink-0 text-amber-700" />
                   <span className="flex-1 font-medium text-slate-800">{quiz.title}</span>
                   {quizDone ? (
-                    <CheckCircle2 className="h-4 w-4 text-[var(--brand-emerald)]" />
+                    <CheckCircle2 className="h-4 w-4 text-[var(--brand-emerald-strong)]" />
                   ) : videosDone ? (
                     <span className="text-xs font-semibold text-amber-700">Start +50 XP</span>
                   ) : (
@@ -206,7 +206,7 @@ export function ChapterJourney({
             </div>
 
             {complete && (
-              <p className="mt-2 flex items-center gap-1 text-xs font-medium text-[var(--brand-emerald)]">
+              <p className="mt-2 flex items-center gap-1 text-xs font-medium text-[var(--brand-emerald-strong)]">
                 <Zap className="h-3 w-3" /> Chapter complete
               </p>
             )}

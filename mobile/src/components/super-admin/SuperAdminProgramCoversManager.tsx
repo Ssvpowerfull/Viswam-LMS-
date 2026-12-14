@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -29,6 +31,8 @@ export function SuperAdminProgramCoversManager() {
   const [busyCode, setBusyCode] = useState<string | null>(null);
   const [message, setMessage] = useState('');
 
+  // A failed product read must not look like there are no programs to cover (HUI-096).
+  const [productsError, setProductsError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -37,8 +41,12 @@ export function SuperAdminProgramCoversManager() {
         setProducts(cached);
         setLoading(false);
       }
-      const fresh = await fetchProducts();
-      if (fresh.length) setProducts(fresh);
+      setProductsError('');
+      const fresh = await fetchProducts({ strict: true }).catch((err: unknown) => {
+        setProductsError(loadErrorMessage(err, 'products'));
+        return null;
+      });
+      if (fresh?.length) setProducts(fresh);
     } finally {
       setLoading(false);
     }
@@ -163,6 +171,7 @@ export function SuperAdminProgramCoversManager() {
       </View>
 
       {message ? <Text style={styles.message}>{message}</Text> : null}
+      {productsError ? <LoadErrorView message={productsError} onRetry={() => void load()} /> : null}
 
       {products.map((product) => {
         const busy = busyCode === product.code;
@@ -256,9 +265,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.navy,
   },
-  cover: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
+  cover: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
   cardShade: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(7,16,30,0.58)',
   },
   cardContent: {

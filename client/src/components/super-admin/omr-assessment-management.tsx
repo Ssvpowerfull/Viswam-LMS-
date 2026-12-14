@@ -1,3 +1,5 @@
+import { loadErrorMessage } from "@/lib/http-error";
+import { LoadError } from "@/components/LoadError";
 import {
   forwardRef,
   useCallback,
@@ -217,6 +219,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
   const [omrStorage, setOmrStorage] = useState<OmrStorageStats | null>(null);
   const [rows, setRows] = useState<OmrAssessment[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [productsError, setProductsError] = useState("");
   const [selected, setSelected] = useState<OmrAssessment | null>(null);
   const [results, setResults] = useState<OmrSheetResult[]>([]);
   const [resultsSchoolQuery, setResultsSchoolQuery] = useState('');
@@ -481,7 +484,15 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
     try {
       const [list, prods] = await Promise.all([
         saListOmrAssessments(),
-        fetchProducts().catch(() => [] as Product[]),
+        fetchProducts({ strict: true })
+        .then((list) => {
+          setProductsError("");
+          return list;
+        })
+        .catch((err: unknown) => {
+          setProductsError(loadErrorMessage(err, "products")); // shown, not read as "no products" (F-7)
+          return [] as Product[];
+        }),
       ]);
       setRows(list);
       setProducts(withCbaProgramme(prods));
@@ -944,15 +955,16 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
       return;
     }
     const product = products.find((p) => p.code === form.productCode);
-    const qs =
-      form.questions.length > 0
-        ? form.questions
-        : Array.from({ length: 1 }, (_, i) => ({
-            number: i + 1,
-            correctAnswers: ['A'],
-            marks: 1,
-            negativeMarks: 0,
-          }));
+    // The question count comes from the answer key; never invent one (it would grade every sheet against 'A').
+    if (form.questions.length === 0) {
+      toast({
+        title: 'Answer key needed',
+        description: 'Upload or enter the answer key before saving this paper.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    const qs = form.questions;
     const tag = form.assignmentTag.trim();
     const streamCode = isAcademicStreamCode(tag) ? normalizeAcademicStream(tag) : '';
     const cbaSubject = cbaPaper ? (isAcademicStreamCode(tag) || !tag ? 'English' : tag) : '';
@@ -2147,6 +2159,7 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
 
   return (
     <div className="space-y-4 p-1">
+      {productsError ? <LoadError message={productsError} onRetry={() => void loadList()} /> : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900">OMR Assessments</h2>

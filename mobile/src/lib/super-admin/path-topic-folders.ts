@@ -1,3 +1,4 @@
+import { loadFailed } from '@/src/lib/http-error';
 import { saFetch } from '@/src/lib/super-admin/fetch';
 import {
   hydrateAllPathTopicFoldersCache,
@@ -23,7 +24,7 @@ export function normalizePathTopicFolders(value: unknown): PathTopicFolder[] {
     if (Array.isArray(nested)) raw = nested;
   }
   return raw
-    .map((row) => {
+    .map((row): PathTopicFolder | null => {
       if (!row || typeof row !== 'object') return null;
       const folder = row as PathTopicFolder & {
         _id?: unknown;
@@ -49,7 +50,7 @@ export function normalizePathTopicFolders(value: unknown): PathTopicFolder[] {
         parentFolderId,
         sortOrder: typeof folder.sortOrder === 'number' ? folder.sortOrder : undefined,
         isActive: folder.isActive === false ? false : true,
-      } satisfies PathTopicFolder;
+      };
     })
     .filter((folder): folder is PathTopicFolder => Boolean(folder));
 }
@@ -58,19 +59,16 @@ export async function fetchPathTopicFolders(
   productCode?: string,
   options?: { includeInactive?: boolean },
 ): Promise<PathTopicFolder[]> {
-  try {
-    const params = new URLSearchParams();
-    if (productCode) params.set('productCode', productCode);
-    if (options?.includeInactive) params.set('includeInactive', '1');
-    const q = params.toString() ? `?${params.toString()}` : '';
-    const res = await saFetch(`/api/super-admin/path-topic-folders${q}`);
-    if (!res.ok) return [];
-    const rows = normalizePathTopicFolders(res.data);
-    if (rows.length && !productCode) persistAllPathTopicFoldersCache(rows);
-    return rows;
-  } catch {
-    return [];
-  }
+  const params = new URLSearchParams();
+  if (productCode) params.set('productCode', productCode);
+  if (options?.includeInactive) params.set('includeInactive', '1');
+  const q = params.toString() ? `?${params.toString()}` : '';
+  const res = await saFetch(`/api/super-admin/path-topic-folders${q}`);
+  // a failed read must not look like an empty hierarchy (HUI-071)
+  if (!res.ok) throw loadFailed(res, 'folders');
+  const rows = normalizePathTopicFolders(res.data);
+  if (rows.length && !productCode) persistAllPathTopicFoldersCache(rows);
+  return rows;
 }
 
 /** Cached load for Super Admin Paths - all products, including inactive folders. */
@@ -83,9 +81,12 @@ export async function loadAllPathTopicFolders(opts?: {
     const warm =
       peekAllPathTopicFoldersCache() ?? (await hydrateAllPathTopicFoldersCache());
     if (warm?.length) {
-      void fetchPathTopicFolders(undefined, { includeInactive }).then((rows) => {
-        if (rows.length) persistAllPathTopicFoldersCache(rows);
-      });
+      void fetchPathTopicFolders(undefined, { includeInactive })
+        .then((rows) => {
+          if (rows.length) persistAllPathTopicFoldersCache(rows);
+        })
+        // background warm-up only: the cached folders are already returned
+        .catch(() => undefined);
       return warm;
     }
   }

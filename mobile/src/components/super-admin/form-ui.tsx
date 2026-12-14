@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  type TextInputProps,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -89,7 +90,7 @@ export function SaField({
   placeholder?: string;
   secureTextEntry?: boolean;
   multiline?: boolean;
-  keyboardType?: 'default' | 'email-address' | 'numeric';
+  keyboardType?: TextInputProps['keyboardType'];
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
 }) {
   return (
@@ -222,7 +223,7 @@ export function SaDateField({
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <View style={styles.dateOverlay}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setOpen(false)} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
           <View style={styles.dateSheet}>
             <View style={styles.dateSheetHeader}>
               <Text style={styles.dateSheetTitle}>{label}</Text>

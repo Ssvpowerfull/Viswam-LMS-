@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -23,11 +25,16 @@ export function TeacherPeriodsPanelNative({
   const [loading, setLoading] = useState(true);
   const [periods, setPeriods] = useState<SchoolPeriod[]>([]);
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
-    setPeriods(
-      await fetchTeacherPeriods(selectedProduct === 'all' ? undefined : selectedProduct),
-    );
+    setLoadError('');
+    try {
+      setPeriods(await fetchTeacherPeriods(selectedProduct === 'all' ? undefined : selectedProduct));
+    } catch (err) {
+      setPeriods([]);
+      setLoadError(loadErrorMessage(err, 'periods'));
+    }
     setLoading(false);
   }, [selectedProduct]);
 
@@ -72,6 +79,8 @@ export function TeacherPeriodsPanelNative({
       </Text>
     );
   }
+
+  if (loadError) return <LoadErrorView message={loadError} onRetry={() => void load()} />;
 
   if (periods.length === 0) {
     return (

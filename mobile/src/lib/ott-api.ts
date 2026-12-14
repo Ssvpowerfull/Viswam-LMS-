@@ -76,6 +76,8 @@ export type OttStreamPayload = {
   playbackUris?: string[];
   /** Best public HTTPS URL for Chromecast (from server when available). */
   castUrl?: string | null;
+  /** The video's thumbnail (Bunny), shown on the TV while it loads or is paused. */
+  thumbnailUrl?: string | null;
   streamVideoId?: string;
   /** Sidecar subtitles (.vtt/.srt) rendered as an overlay by the player. */
   subtitleUrl?: string | null;
@@ -234,6 +236,8 @@ export function resolveOttMode(quota: OttQuotaStatus | null): OttDeliveryMode {
 
 /** Whether the school plan allows streaming on this device. */
 export function ottShowStream(quota: OttQuotaStatus | null): boolean {
+  // No school policy loaded: never assume a mode (HUI-081).
+  if (!quota) return false;
   const mode = resolveOttMode(quota);
   if (mode === 'download') return false;
   return normalizeOttQuota(quota)?.streamingEnabled !== false;
@@ -241,6 +245,7 @@ export function ottShowStream(quota: OttQuotaStatus | null): boolean {
 
 /** Whether the school plan allows downloads on this device. */
 export function ottShowDownload(quota: OttQuotaStatus | null): boolean {
+  if (!quota) return false;
   const mode = resolveOttMode(quota);
   if (mode === 'stream') return false;
   return normalizeOttQuota(quota)?.downloadsEnabled !== false;
@@ -257,6 +262,29 @@ export async function requestOttStream(contentId: string, audience: OttAudience 
     method: 'POST',
     body: JSON.stringify({ contentId }),
   });
+}
+
+/**
+ * S-02: fresh signed links for a view that already started (Cast retry/reconnect after the 4-hour link
+ * expiry). The server neither checks nor counts a view here; it refuses when no view started recently.
+ */
+export async function refreshOttStream(
+  contentId: string,
+  audience: OttAudience,
+): Promise<{ ok: true; payload: OttStreamPayload } | { ok: false; message: string; code?: string }> {
+  const res = await apiFetch<{ data?: OttStreamPayload; message?: string; code?: string }>(
+    streamRequestPath(audience).replace(/\/request$/, '/refresh'),
+    { method: 'POST', body: JSON.stringify({ contentId }) },
+  );
+  const payload = res.data?.data;
+  if (!res.ok || !payload) {
+    return {
+      ok: false,
+      code: res.data?.code,
+      message: String(res.data?.message || res.message || 'Could not refresh the video link.'),
+    };
+  }
+  return { ok: true, payload };
 }
 
 /** Normalize stream API payload + catalog row into player-ready session. */
@@ -474,7 +502,7 @@ async function loadOttCatalogMobile(
     }
     return {
       items: [],
-      error: res.message || `Could not load OTT catalog (HTTP ${res.status || 'network'})`,
+      error: res.message || `Could not load OTT catalog.${res.status ? '' : ' Check your connection and try again.'}`,
     };
   }
 
@@ -813,7 +841,11 @@ export async function postOttWatchProgress(
   const owner = capturedOwner === undefined ? await ottProgressOwner() : capturedOwner;
   if (owner && body.watchSessionId && body.sessionWatchSeconds !== undefined && body.watchedAt) {
     try {
-      await ottProgressOutbox.enqueue({ owner, audience, payload: body });
+      await ottProgressOutbox.enqueue({
+        owner,
+        audience,
+        payload: { ...body, watchSessionId: body.watchSessionId, sessionWatchSeconds: body.sessionWatchSeconds, watchedAt: body.watchedAt },
+      });
       return;
     } catch (error) {
       // AsyncStorage unavailable: still deliver this heartbeat directly.

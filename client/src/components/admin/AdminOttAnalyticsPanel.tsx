@@ -1,3 +1,5 @@
+import { LoadError } from '@/components/LoadError';
+import { loadErrorMessage } from '@/lib/http-error';
 import { useEffect, useState } from 'react';
 import { Users, Clock, Film, TrendingUp, ChevronDown, Download, Radio } from 'lucide-react';
 import { fetchAdminOttAnalytics, type AdminOttAnalytics } from '@/lib/ott/api';
@@ -16,11 +18,16 @@ export function AdminOttAnalyticsPanel({ variant = 'light', compact = false }: P
   const [expanded, setExpanded] = useState(false);
   const isDark = variant === 'dark';
 
+  const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
+    setLoading(true);
+    setError('');
     fetchAdminOttAnalytics()
       .then(setData)
+      .catch((err) => setError(loadErrorMessage(err, 'OTT analytics')))
       .finally(() => setLoading(false));
-  }, []);
+  }, [reloadKey]);
 
   if (loading) {
     return (
@@ -33,6 +40,8 @@ export function AdminOttAnalyticsPanel({ variant = 'light', compact = false }: P
       </section>
     );
   }
+
+  if (error) return <LoadError message={error} onRetry={() => setReloadKey((k) => k + 1)} />;
 
   if (!data) return null;
 

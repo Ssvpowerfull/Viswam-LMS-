@@ -1,3 +1,4 @@
+import { loadFailed } from '@/src/lib/http-error';
 import { saFetch } from './fetch';
 
 export type CalendarEvent = {
@@ -13,7 +14,9 @@ export async function fetchCalendarEvents(month: string, schoolId?: string): Pro
   const params = new URLSearchParams({ month });
   if (schoolId) params.set('schoolId', schoolId);
   const res = await saFetch<CalendarEvent[]>(`/api/super-admin/calendar/events?${params}`);
-  if (!res.ok || !Array.isArray(res.data)) return [];
+  // a failed read must not read as "No events this month" (HUI-092)
+  if (!res.ok) throw loadFailed(res, 'calendar events');
+  if (!Array.isArray(res.data)) return [];
   return res.data.map((e) => ({
     ...e,
     id: String(e.id || (e as { _id?: string })._id || ''),

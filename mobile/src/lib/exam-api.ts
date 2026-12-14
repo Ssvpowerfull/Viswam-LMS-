@@ -27,6 +27,9 @@ export type ExamQuestion = {
   correctAnswer?: unknown;
   marks: number;
   subject?: string;
+  /** From the Question model; used by the result review breakdown. */
+  chapter?: string;
+  difficulty?: string;
   explanation?: string;
 };
 

@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -112,8 +114,12 @@ export function ProgramVideoSearchScreen({ audience }: { audience: SearchAudienc
     return () => clearTimeout(timer);
   }, [query]);
 
+  // A failed catalog must not read as "No matches found" (HUI-040).
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let cancelled = false;
+    setLoadError('');
     void hydrateStreamingLearningPathCatalog(audience).then(() => {
       if (cancelled) return;
       const warm = peekStreamingLearningPathCatalog(audience);
@@ -128,6 +134,10 @@ export function ProgramVideoSearchScreen({ audience }: { audience: SearchAudienc
           setProducts(catalog.products);
           setItems(catalog.items);
         })
+        .catch((err: unknown) => {
+          // keep any warm catalog on screen; only say so when there is nothing to search
+          if (!cancelled && !warm?.items.length) setLoadError(loadErrorMessage(err, 'your programs'));
+        })
         .finally(() => {
           if (!cancelled) setLoading(false);
         });
@@ -135,7 +145,7 @@ export function ProgramVideoSearchScreen({ audience }: { audience: SearchAudienc
     return () => {
       cancelled = true;
     };
-  }, [audience]);
+  }, [audience, reloadKey]);
 
   const videoIndex = useMemo<VideoResult[]>(() => {
     const results: VideoResult[] = [];
@@ -362,7 +372,9 @@ export function ProgramVideoSearchScreen({ audience }: { audience: SearchAudienc
           );
         }}
         ListEmptyComponent={
-          !loading ? (
+          !loading && loadError ? (
+            <LoadErrorView message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
+          ) : !loading ? (
             <View style={[styles.empty, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <View style={[styles.emptyIcon, { backgroundColor: colors.accentMuted }]}>
                 <Ionicons name="search-outline" size={27} color={colors.accent} />

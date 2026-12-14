@@ -39,6 +39,7 @@ export default function TeacherHomeMobile({
   onLogout,
   productScope: productScopeProp,
   stats: statsProp,
+  embedded = false,
 }: {
   email?: string;
   fullName?: string;
@@ -47,6 +48,8 @@ export default function TeacherHomeMobile({
   /** When provided (desktop shell), skip a separate dashboard fetch. */
   productScope?: TeacherProductScope | null;
   stats?: Record<string, number>;
+  /** Inside the web teacher portal: hide the shell's own logo/sign-out bar. */
+  embedded?: boolean;
 }) {
   const [, setLocation] = useLocation();
   const [navUser, setNavUser] = useState(() => getUser());
@@ -199,6 +202,7 @@ export default function TeacherHomeMobile({
       centurySkillsSubtitle={CENTURY_SKILLS_SUBTITLE}
       onLogout={onLogout}
       onOpenPaths={openContent}
+      embedded={embedded}
     />
   );
 }

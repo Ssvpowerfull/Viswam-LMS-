@@ -1,4 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import GoogleCast, { type CastSession } from 'react-native-google-cast';
 import { isGoogleCastNativeAvailable } from '@/src/lib/ott-cast-media';
 import type { OfflineOttFile } from '@/src/lib/ott-offline';
 
@@ -19,6 +20,8 @@ let activeServer: InstanceType<StaticServerCtor> | null = null;
 let activeFileDir: string | null = null;
 let activeFileName: string | null = null;
 let pendingOperation: Promise<unknown> = Promise.resolve();
+/** C-02: listeners that stop the server once the TV no longer plays this file. */
+let castWatchers: Array<{ remove: () => void }> = [];
 
 function serialize<T>(operation: () => Promise<T>): Promise<T> {
   const result = pendingOperation.then(operation, operation);
@@ -119,7 +122,46 @@ export async function stopOfflineCastServer(): Promise<void> {
   return serialize(stopServer);
 }
 
+/**
+ * C-02: the player screen is closing. If a Cast session is playing from this server, keep it running and stop
+ * it when the session ends or the TV switches to other media; otherwise stop it now. The server still dies if
+ * SkillHour is closed or iOS suspends it (V-S02: once the app is closed, playback ends).
+ */
+export async function releaseOfflineCastServer(): Promise<void> {
+  return serialize(async () => {
+    if (!activeServer || !activeServer.origin || !activeFileName) return;
+    const servedUrl = `${activeServer.origin}/${encodeURIComponent(activeFileName)}`;
+    let session: CastSession | null = null;
+    try {
+      session = isGoogleCastNativeAvailable()
+        ? await GoogleCast.getSessionManager().getCurrentCastSession()
+        : null;
+    } catch (error) {
+      console.warn('Offline cast: could not read the Cast session; stopping the file server', error);
+    }
+    if (!session) {
+      await stopServer();
+      return;
+    }
+    clearCastWatchers();
+    const stopLater = () => void stopOfflineCastServer();
+    castWatchers.push(GoogleCast.getSessionManager().onSessionEnded(stopLater));
+    castWatchers.push(
+      session.client.onMediaStatusUpdated((status) => {
+        const playing = status?.mediaInfo?.contentUrl;
+        if (playing && playing !== servedUrl) stopLater();
+      }),
+    );
+  });
+}
+
+function clearCastWatchers() {
+  for (const watcher of castWatchers) watcher.remove();
+  castWatchers = [];
+}
+
 async function stopServer(): Promise<void> {
+  clearCastWatchers();
   if (!activeServer) return;
   try {
     await activeServer.stop();

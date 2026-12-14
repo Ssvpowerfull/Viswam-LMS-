@@ -1,3 +1,4 @@
+import { loadFailed } from "@/lib/http-error";
 import { API_BASE_URL } from "@/lib/api-config";
 import { teacherProductsLabel } from "@/lib/teacher-product-labels";
 
@@ -69,7 +70,7 @@ export async function fetchAdminTeachers(): Promise<AdminTeacherRow[]> {
       "Content-Type": "application/json",
     },
   });
-  if (!res.ok) return [];
+  if (!res.ok) throw loadFailed(res, "teachers");
   const raw = await res.json().catch(() => null);
   const arr = Array.isArray(raw)
     ? raw

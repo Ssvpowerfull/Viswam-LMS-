@@ -18,6 +18,8 @@ function makeCastHarness({ origin = 'http://192.168.1.12:4567', exists = true, s
   const mocks = {
     'expo-file-system/legacy': { getInfoAsync: async () => ({ exists }) },
     '@/src/lib/ott-cast-media': { isGoogleCastNativeAvailable: () => true },
+    // the real package ships Flow/ESM source that plain node cannot load; these tests never reach a Cast session
+    'react-native-google-cast': { default: {} },
     '@dr.pogodin/react-native-static-server': { default: Server },
     // Deliberately no legacy NativeModules: the server is a TurboModule.
     'react-native': { NativeModules: {} },

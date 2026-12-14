@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { LoadError } from '@/components/LoadError';
+import { loadErrorMessage } from '@/lib/http-error';
 import { Redirect, useLocation, useSearch } from 'wouter';
 import {
   BookOpen,
@@ -47,17 +49,22 @@ export default function AbacusStudentDashboard() {
   const search = useSearch();
   const [results, setResults] = useState<AbacusPracticeResult[]>([]);
   const [resultsLoading, setResultsLoading] = useState(true);
+  const [resultsError, setResultsError] = useState('');
+  const [resultsReload, setResultsReload] = useState(0);
 
   useEffect(() => {
     if (!profile) return;
     let cancelled = false;
     setResultsLoading(true);
+    setResultsError('');
     fetchAbacusPracticeResults()
       .then((rows) => {
         if (!cancelled) setResults(rows);
       })
-      .catch(() => {
-        if (!cancelled) setResults([]);
+      .catch((err) => {
+        if (cancelled) return;
+        setResults([]);
+        setResultsError(loadErrorMessage(err, 'your practice results'));
       })
       .finally(() => {
         if (!cancelled) setResultsLoading(false);
@@ -65,7 +72,7 @@ export default function AbacusStudentDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [profile]);
+  }, [profile, resultsReload]);
 
   const stats = useMemo(() => {
     const totalAttempts = results.length;
@@ -139,17 +146,18 @@ export default function AbacusStudentDashboard() {
               hint="All prior levels in the Abacus flow"
             />
           ) : null}
-          <AbacusStatCard label="Total Attempts" value={stats.totalAttempts} hint="Practice & assessment" />
-          <AbacusStatCard label="Assessments" value={stats.assessments} hint="Timed tests completed" />
-          <AbacusStatCard label="Average Score" value={`${stats.avgScore}%`} hint="Across all sessions" />
+          <AbacusStatCard label="Total Attempts" value={resultsError ? '—' : stats.totalAttempts} hint="Practice & assessment" />
+          <AbacusStatCard label="Assessments" value={resultsError ? '—' : stats.assessments} hint="Timed tests completed" />
+          <AbacusStatCard label="Average Score" value={resultsError ? '—' : `${stats.avgScore}%`} hint="Across all sessions" />
           <AbacusStatCard
             label="Latest Score"
             value={
               stats.latest ? `${stats.latest.score}/${stats.latest.total}` : '—'
             }
-            hint={stats.latest ? formatAbacusPracticeMode(stats.latest.mode) : 'No attempts yet'}
+            hint={resultsError ? 'Not loaded' : stats.latest ? formatAbacusPracticeMode(stats.latest.mode) : 'No attempts yet'}
           />
         </div>
+        {resultsError ? <LoadError message={resultsError} onRetry={() => setResultsReload((n) => n + 1)} /> : null}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <AbacusActionCard

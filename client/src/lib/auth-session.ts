@@ -3,7 +3,7 @@
  */
 
 import { API_BASE_URL } from '@/lib/api-config';
-import { getAuthToken, getUser, setUser } from '@/lib/auth-utils';
+import { clearAuthData, getAuthToken, getUser, setUser } from '@/lib/auth-utils';
 import { isAbacusUser, getAbacusUser } from '@/lib/abacus-auth';
 
 const AUTH_CACHE_MS = 90_000;
@@ -78,4 +78,43 @@ export async function fetchAuthUser(options: { force?: boolean } = {}): Promise<
   })();
 
   return inflight;
+}
+
+export type VerifiedSession =
+  | { status: 'ok'; user: { role?: string } & Record<string, unknown> }
+  | { status: 'signed-out' }
+  | { status: 'error' };
+
+/**
+ * HUI-012: role check for route guards. Unlike fetchAuthUser it never falls back to
+ * localStorage, so an edited stored role cannot pass. Saves the verified user for pages
+ * that read getUser() on mount.
+ */
+export async function verifyAuthSession(): Promise<VerifiedSession> {
+  const token = getAuthToken();
+  if (!token) return { status: 'signed-out' };
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+  } catch {
+    return { status: 'error' };
+  }
+  if (res.status === 401 || res.status === 403 || res.status === 404) {
+    // Clear the stale session too, or the sign-in page restores it and sends the user straight back here.
+    invalidateAuthSessionCache();
+    clearAuthData();
+    return { status: 'signed-out' };
+  }
+  if (!res.ok) return { status: 'error' };
+  const data = await res.json().catch(() => null);
+  const user = data?.user;
+  if (!user || typeof user !== 'object' || typeof user.role !== 'string') return { status: 'error' };
+  cachedUser = user;
+  cachedAt = Date.now();
+  setUser(user as Record<string, unknown>);
+  localStorage.setItem('userRole', user.role);
+  return { status: 'ok', user };
 }

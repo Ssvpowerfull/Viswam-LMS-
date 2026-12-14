@@ -176,6 +176,23 @@ export function SuperAdminAiContentStudioManager() {
   const [books, setBooks] = useState<BookKnowledgeBase[]>([]);
   const [tools, setTools] = useState<AiStudioTool[]>([]);
   const [savedRecords, setSavedRecords] = useState<AiGenerationRecord[]>([]);
+  // the API returns at most 50 records a page; track the real total so the list never looks complete when it is not (HUI-094)
+  const [savedTotal, setSavedTotal] = useState(0);
+  const [savedPage, setSavedPage] = useState(1);
+  const [savedHasMore, setSavedHasMore] = useState(false);
+  const [loadingMoreSaved, setLoadingMoreSaved] = useState(false);
+  const applySavedPage = useCallback(
+    (rows: { items: AiGenerationRecord[]; total: number; hasMore: boolean }, page: number) => {
+      setSavedRecords((prev) => (page === 1 ? rows.items || [] : [...prev, ...(rows.items || [])]));
+      setSavedTotal(Number(rows.total) || 0);
+      setSavedHasMore(Boolean(rows.hasMore));
+      setSavedPage(page);
+    },
+    [],
+  );
+  const reloadSaved = useCallback(async () => {
+    applySavedPage(await aiStudioApi.listRecords({ status: 'ready', limit: '50', page: '1' }), 1);
+  }, [applySavedPage]);
   const [catalogSearch, setCatalogSearch] = useState('');
   const [importingId, setImportingId] = useState<string | null>(null);
 
@@ -233,12 +250,12 @@ export function SuperAdminAiContentStudioManager() {
       const [meta, bookRows, recordRows, catalogRes] = await Promise.all([
         aiStudioApi.meta(),
         aiStudioApi.listBooks(),
-        aiStudioApi.listRecords({ status: 'ready', limit: '500', page: '1' }),
+        aiStudioApi.listRecords({ status: 'ready', limit: '50', page: '1' }),
         saFetch<PdfCatalogRow[]>('/api/super-admin/content?includeInactive=true'),
       ]);
       setTools(meta.tools || []);
       setBooks(bookRows);
-      setSavedRecords(recordRows.items || []);
+      applySavedPage(recordRows, 1);
       if (catalogRes.ok) {
         const rows = Array.isArray(catalogRes.data) ? catalogRes.data : [];
         setCatalog(rows.filter(isPdfLike));
@@ -285,8 +302,7 @@ export function SuperAdminAiContentStudioManager() {
         const saved = job.result?.savedCount ?? 0;
         if (saved > 0) {
           setMsg(`Saved ${saved} record(s) to database.`);
-          const rows = await aiStudioApi.listRecords({ status: 'ready', limit: '500', page: '1' });
-          setSavedRecords(rows.items || []);
+          await reloadSaved();
         } else {
           setMsg(job.error || job.result?.lastError || 'No content saved');
         }
@@ -750,7 +766,9 @@ export function SuperAdminAiContentStudioManager() {
 
           <SectionTitle>4. Generated content</SectionTitle>
           <DsText variant="caption" color="muted" style={{ marginBottom: 8 }}>
-            All saved content - expand by tool, class, subject, topic
+            {savedTotal > savedRecords.length
+              ? `Showing ${savedRecords.length} of ${savedTotal} saved items - expand by tool, class, subject, topic`
+              : 'All saved content - expand by tool, class, subject, topic'}
           </DsText>
           <SavedRecordsTree
             records={savedRecords}
@@ -764,19 +782,31 @@ export function SuperAdminAiContentStudioManager() {
                   text: 'Delete',
                   style: 'destructive',
                   onPress: () => {
-                    void aiStudioApi.deleteRecord(id).then(async () => {
-                      const rows = await aiStudioApi.listRecords({
-                        status: 'ready',
-                        limit: '500',
-                        page: '1',
-                      });
-                      setSavedRecords(rows.items || []);
-                    });
+                    void aiStudioApi
+                      .deleteRecord(id)
+                      .then(reloadSaved)
+                      .catch((e) => setMsg(e instanceof Error ? e.message : 'Delete failed'));
                   },
                 },
               ]);
             }}
           />
+          {savedHasMore ? (
+            <SaButton
+              label={loadingMoreSaved ? 'Loading…' : 'Load more'}
+              variant="outline"
+              disabled={loadingMoreSaved}
+              onPress={() => {
+                setLoadingMoreSaved(true);
+                const next = savedPage + 1;
+                void aiStudioApi
+                  .listRecords({ status: 'ready', limit: '50', page: String(next) })
+                  .then((rows) => applySavedPage(rows, next))
+                  .catch((e) => setMsg(e instanceof Error ? e.message : 'Could not load more'))
+                  .finally(() => setLoadingMoreSaved(false));
+              }}
+            />
+          ) : null}
         </ScrollView>
       )}
 

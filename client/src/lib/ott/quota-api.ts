@@ -1,3 +1,4 @@
+import { loadFailed } from "@/lib/http-error";
 import { API_BASE_URL } from "@/lib/api-config";
 import { withCacheBust } from "@/lib/cache-bust";
 import type { VideoForAccess } from "@/lib/ott-restrictions";
@@ -12,6 +13,10 @@ export type OttStreamPayload = {
   playbackUrl: string;
   hlsUrl?: string | null;
   nativePlaybackUrl?: string | null;
+  /** Direct media URLs a TV can load (server-picked castUrl first). */
+  castUrl?: string | null;
+  mp4Url?: string | null;
+  mp4Urls?: string[] | null;
   viewsUsed?: number;
   maxViews?: number | null;
   viewsRemaining?: number | null;
@@ -67,6 +72,8 @@ export type SchoolOttQuota = {
   downloadsEnabled?: boolean;
   streamingEnabled?: boolean;
   ottMode?: "download" | "stream" | "hybrid";
+  /** School setting; casting is blocked while it is on. */
+  screenProtectionEnabled?: boolean;
   maxVideoViews?: number | null;
   delivery?: {
     mode?: "download" | "stream" | "hybrid";
@@ -94,8 +101,10 @@ function ottGet(path: string): Promise<Response> {
   });
 }
 
-export function formatOttBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+export function formatOttBytes(bytes: number | null | undefined): string {
+  // HUI-103: a missing value is "—", never a fake "0 B"; a real zero stays "0 B".
+  if (bytes == null || !Number.isFinite(bytes)) return "—";
+  if (bytes <= 0) return "0 B";
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
@@ -412,14 +421,14 @@ export async function fetchTeacherOttQuota(): Promise<SchoolOttQuota | null> {
 
 export async function fetchTeacherOttCatalog(): Promise<TeacherOttVideo[]> {
   const res = await ottGet("/api/teacher/ott/catalog");
-  if (!res.ok) return [];
+  if (!res.ok) throw loadFailed(res, "OTT videos");
   const json = await res.json();
   return Array.isArray(json.data) ? json.data : [];
 }
 
 export async function fetchTeacherOttDownloads(): Promise<TeacherOttDownload[]> {
   const res = await ottGet("/api/teacher/ott/downloads");
-  if (!res.ok) return [];
+  if (!res.ok) throw loadFailed(res, "saved downloads");
   const json = await res.json();
   return Array.isArray(json.data) ? json.data : [];
 }
@@ -535,6 +544,23 @@ export async function requestStudentOttStream(contentId: string): Promise<{
   return { ok: true, data: json.data };
 }
 
+/** S-02: re-signs the links of a view started in the last 8 h; never counts or checks a view. */
+export async function refreshOttStream(
+  audience: "student" | "teacher" | "admin",
+  contentId: string,
+): Promise<{ ok: boolean; data?: OttStreamPayload; message?: string; code?: string }> {
+  const res = await fetch(`${API_BASE_URL}/api/${audience}/ott/stream/refresh`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ contentId }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, message: json.message, code: json.code || json.error };
+  }
+  return { ok: true, data: json.data };
+}
+
 export async function confirmStudentOttStreamStart(
   contentId: string,
 ): Promise<OttStreamConfirmResult | null> {
@@ -554,7 +580,7 @@ export async function fetchStudentOttCatalog(): Promise<TeacherOttVideo[]> {
     `${API_BASE_URL}/api/student/vishwam-edu-content?type=Video&channel=ott`,
     { headers: authHeaders() },
   );
-  if (!res.ok) return [];
+  if (!res.ok) throw loadFailed(res, "OTT videos");
   const json = await res.json();
   const list = Array.isArray(json.data) ? json.data : [];
   return list.map((row: Record<string, unknown>) => {
@@ -705,7 +731,7 @@ export async function fetchSuperAdminOttQuotaResetRequests(
     `${API_BASE_URL}/api/super-admin/ott/quota-reset-requests?status=${encodeURIComponent(status)}`,
     { headers: authHeaders() },
   );
-  if (!res.ok) return [];
+  if (!res.ok) throw loadFailed(res, "quota requests");
   const json = await res.json();
   return Array.isArray(json.data) ? json.data : [];
 }

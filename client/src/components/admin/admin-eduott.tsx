@@ -56,6 +56,7 @@ import { OttUsagePanel } from '@/components/ott/OttUsagePanel';
 import { OttMobileDownloadBanner } from '@/components/ott/OttMobileDownloadBanner';
 import { OttOfflinePlayerModal } from '@/components/ott/OttOfflinePlayerModal';
 import { OttStreamPlayerModal } from '@/components/ott/OttStreamPlayerModal';
+import { pickDesktopCastUrls } from '@/lib/desktop-cast';
 import { OttActiveDownloadsBanner } from '@/components/ott/OttActiveDownloadsBanner';
 import {
   fetchAdminSchoolOttQuota,
@@ -313,7 +314,7 @@ export default function AdminEduOTT() {
 
         const bytes = req.data.bytes || videoSizeById.get(videoId) || 0;
         const href = resolveOttDownloadHref(req.data.downloadUrl);
-        const video = videos.find((v) => String(v._id) === videoId);
+        const video = rawVideos.find((v) => String(v._id) === videoId);
         await downloadDesktopOfflineOtt(
           videoId,
           href,
@@ -359,7 +360,7 @@ export default function AdminEduOTT() {
         });
       }
     },
-    [downloadProgress, playLocal, refreshAppStorage, toast, videoSizeById, videos],
+    [downloadProgress, playLocal, refreshAppStorage, toast, videoSizeById, rawVideos],
   );
 
   const cancelActiveDownload = useCallback((contentId: string) => {
@@ -1095,6 +1096,7 @@ export default function AdminEduOTT() {
         onClose={() => setStreaming(null)}
         contentId={streaming?.contentId}
         audience="admin"
+        castUrls={pickDesktopCastUrls(streaming)}
         onPlaybackStarted={() => {
           if (streaming?.contentId) {
             void confirmAdminOttStreamStart(streaming.contentId);

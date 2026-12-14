@@ -81,6 +81,10 @@ export function useOttCatalogPreview() {
 
       try {
         const api = await fetchOttCatalogPreview(row._id);
+        if (api.code === "STREAM_NOT_READY") {
+          toast({ title: "Video not ready yet", description: api.message, variant: "destructive" });
+          return;
+        }
         if (api.ok && api.data?.mode === "stream" && api.data.playbackUrl) {
           setStreamPlayer({
             title,

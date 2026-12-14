@@ -1,0 +1,1184 @@
+=====PAGE 1=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 1
+SKILLHOUR / VISWAM LMS | VERSION 2 | INTERNAL ENGINEERING REVIEW
+Consolidated QA Audit & Test Report
+7 December 2026 | Branch: v2-testing | Reporting only
+Company-requested scope: The five assigned requirements are highlighted in Part A. Other discoveries
+are listed without special emphasis in Part B. Original technical severity is retained; scope emphasis is not
+a change in severity.
+Part A - Company-requested requirements
+Requirement Key findings / current status
+1. UI hardcoded errors (pp. 2-4) 11 direct hardcoded findings; reported OTT School Total / Peak Per-User Usage
+zero has a separate backend tracking path.
+2. Casting (p. 5) 3 confirmed source defects; compatibility and signed-URL risks require device
+checks.
+3. Volume / audio (p. 6) 1 confirmed in-player control gap; receiver volume behavior is unverified.
+4. Cursor / D-pad (p. 7) 5 confirmed TV web navigation defects, all P2.
+5. OMR scanning (pp. 8-9) 1 confirmed overlay defect; repeatability failure reproduced on local photo
+variants. Geometry is the dominant suspected mechanism; roll registration also
+unstable.
+Part B - Additional observations (pp. 10-26)
+90 other confirmed-classified UI findings (15 misleading UI, 5 calculations/logic, 63 API/storage handling and 7
+security/authentication), 7 suspected UI issues, plus additional casting and audio behavior observations.
+Individual details and source references are preserved in the register.
+Evidence and boundaries
+UI audit: 1,164 eligible files marked reviewed; 13 OMR scanner files excluded from that audit and reviewed
+separately. The UI register records 101 confirmed-classified items, 7 suspected items and 1 quota tracking
+limitation (109 tracked). The original severity distribution is 5 P1, 93 P2, 3 P3 for the 101.
+Casting, volume and navigation: static review only. OMR: local fixture tests and controlled experiments
+performed; no actual phone/live-network benchmark. No production access, source changes, commits, pushes
+or deployments reported. Counts are by workstream; overlapping symptoms are not added into a grand
+unique-defect total.
+All findings are open. This report is not a release-readiness or fix-completion certificate.
+=====PAGE 2=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 2
+PART A / COMPANY REQUIREMENT 01
+UI hardcoded errors
+Direct fixed data, reported OTT quota display and verification
+Requested focus: 11 direct hardcoded data/value defects. Hardcoded values are not the same as zero
+defaults caused by missing or failed API responses.
+Reported priority screen - OTT School Access
+The supplied desktop screenshot shows 835 schools, a 10 GB monthly allowance per user, December 2026,
+School Total This Month = 0 B and Peak Per-User Usage = 0% / 0 B. It records a displayed state, not proof that
+the metrics always remain zero.
+HUI-103 (proposed) | P2 candidate - monthly download tracking
+The peak values are dynamic backend fields, not a directly hardcoded UI zero. The school total sums
+current-month recorded download bytes and peak is the maximum per-user total. A persistent unique
+entitlement per user/video is reused on subsequent requests; a later-month request may not create a
+current-month row. The existing system counts entitlement bytes on creation, not verified completed
+transfers. Daily login, streaming and offline viewing are not part of this download quota metric.
+Example (10 GB cap/user) Recorded monthly usage
+User A: 2 GB; B: 5 GB; C: 3 GB School total = 10 GB; peak = 5 GB / 50%
+No matching current-month entitlements School total and peak can be 0 B; peak 0%
+Same video requested in a later month Existing entitlement may remain in prior month
+Recommended action: confirm the approved quota policy and use an authorized staging/test school. Verify a
+new entitlement, month rollover, repeat downloads and school association. If actual monthly transfers must
+count, separate monthly transfer accounting from persistent entitlements; distinguish missing data from valid
+zero.
+Source: backend/models/OttDownload.js:23; backend/services/ottDownloadService.js:42-45,81-93,161,257-279,543;
+backend/controllers/curriculumHubController.js:772; backend/services/ottService.js:1141;
+client/src/components/super-admin/OttSchoolAccessPanel.tsx:160-173,486-491;
+client/src/components/ott/OttMonthlyQuotaCard.tsx:90.
+Related screen findings (full entries in Part B)
+HUI-006: failed school fetch looks empty; HUI-007: failure may look successful; HUI-008: zero/negative quota
+validation mismatch; HUI-048: missing quota displayed as 0 GB. The actual cause of the live zero is not verified
+without production/staging record evidence.
+=====PAGE 3=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 3
+PART A / UI HARDCODED ERRORS
+11 direct hardcoded findings
+Full evidence and recommended actions
+HUI-001 | Learning Paths
+Priority: P2; Platform / role: Web/student
+Source: client/src/pages/learning-paths.tsx:365
+API failure/non-JSON paths render fabricated Mathematics/Physics subjects with IDs 1/2, then navigate to
+/subject/1 or /subject/2 (:621-630). Students see fake subjects/dead-end details. Fix: show an explicit
+error/empty state.
+HUI-002 | Subject details
+Priority: P2; Platform / role: Web/student
+Source: client/src/pages/subject-content.tsx:277
+failed, non-JSON, or thrown requests inject “Sample Subject”, demo copy, and fixed 4.5 rating (:279-316,
+:398-413). Impact: missing data appears valid. Fix: render unavailable/error state.
+HUI-003 | Class management
+Priority: P2; Platform / role: Web/admin + Super Admin
+Source: client/src/components/admin/class-dashboard.tsx:280
+API catch inserts fictional classes, teachers, schedules and counts (:281-308). Impact: fake school records. Fix:
+clear rows and show fetch failure.
+HUI-004 | Teacher management
+Priority: P2; Platform / role: Web/admin + Super Admin
+Source: client/src/components/admin/teacher-management.tsx:494
+API catch inserts fabricated staff names, emails, phone numbers, qualifications and subjects (:495-520+).
+Impact: admins may treat mock staff as real. Fix: show error state.
+HUI-005 | Practice Tests
+Priority: P2; Platform / role: Web/student
+Source: client/src/pages/practice-tests.tsx:32
+literal user-1 drives attempt queries, invalidation and submission (:54, :72, :123). Impact: attempts bind to a
+fixed identity. Fix: use authenticated identity and enforce ownership server-side.
+HUI-013 | Student dashboard quick stats
+Priority: P2; Platform / role: Web/student
+Source: client/src/pages/dashboard.tsx:342, 652-657, 2234-2264
+questionsAnswered, rank, and examResultCount initialize and are overwritten with zero without fetching
+them; “Questions Solved”, #Rank, and gamification consume those values. Fix: bind to a real stats response or
+show unavailable until loaded.
+HUI-015 | Learning Paths identity
+Priority: P2; Platform / role: Web/student
+Source: client/src/pages/learning-paths.tsx:106-153, 560
+missing token, failed/non-JSON auth response, and exceptions set “Student” / student@example.com; heading
+renders “Student’s learning path”. Fix: show sign-in/error state without a demo identity.
+=====PAGE 4=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 4
+HUI-033 | AI Content Studio generation wizard
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/ai-content-studio/AiStudioWizard.tsx:186-218
+generation payload always sends board: "CBSE", even though selected textbook metadata contains its board
+and the backend accepts/falls back to book.board
+(backend/services/aiStudio/bookGeneratorBatchOrchestrator.js:186-215). Impact: generation for non-CBSE
+textbooks is mislabeled and may use the wrong board context. Fix: pass selectedBook.board (or omit board
+and use the backend's book-derived value).
+HUI-036 | AI generated-content PDF metadata
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/ai-content-studio/export-pdf.ts:7-17
+generated PDF output is saved with pagination enabled, then metadata is reported as pageCount: 1 regardless
+of the generated document length. Backend persists this field
+(backend/controllers/aiContentStudioController.js:352-360; model
+backend/models/AiGenerationRecord.js:43-44). Impact: stored page-count metadata is false for multipage
+exports. Fix: derive the actual page count from the generated PDF or omit the field when unavailable.
+HUI-067 | Exam question CSV import
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/lib/exam-questions-csv.ts:3-19; client/src/components/super-admin/exam-management.tsx:570-573; import
+path backend/controllers/superAdminExamController.js:1779-1798, 1843-1850, 2091-2098
+the downloadable CSV template contains two valid sample math questions as data rows, and bulk import
+treats subsequent rows as real questions. Impact: uploading the template unchanged seeds fictional
+questions into an exam. Fix: make the template header-only or clearly label/remove examples before import.
+HUI-099 | AI Studio Key Points preview/export
+Priority: P2; Platform / role: Web/Android/iOS/Super Admin
+Source: mobile/src/lib/key-points-types.ts:69-81; preview
+mobile/src/components/super-admin/ai-content-studio/preview/KeyPointsExtractorPreview.tsx:50-52, 85-106; PDF export
+mobile/src/lib/ai-content-studio-pdf.ts:85-95; web mirror client/src/lib/key-points-types.ts:71-83
+legacy text-only key points are assigned medium importance/difficulty and important exam frequency;
+previews count and badge those values as generated metadata. The web mirror repeats the default. Impact:
+old content appears to have priority and exam-frequency classifications that were never supplied. Fix: preserve
+absent metadata and omit badges/stat counts unless source values exist; keep placeholder copy out of export
+data.
+=====PAGE 5=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 5
+PART A / COMPANY REQUIREMENT 02
+Casting issues
+Reported issue: casting failures on a subset of TVs
+Requested focus: 3 confirmed code defects (2 P1, 1 P2). Protocol support and reconnect risks can explain
+some failures, but the actual affected TV models have not been tested.
+C-01 | P1 - iOS first-use Cast permission blocked
+Finding: A full-size custom Pressable intercepts native CastButton taps. The supplied library contract requires
+first-use native interaction on iOS 14+ before programmatic dialog calls succeed. iPhone/iPad affected; AirPlay
+is separate.
+Recommended action: Allow the native initial tap or the documented permission/intro flow.
+Verification: Fresh install: grant, deny and re-enable permission; verify discovery and playback.
+mobile/src/components/ott/OttCastButton.tsx:185-193,331-333; dialog:129-161. Library:
+react-native-google-cast.github.io/docs/api/classes/castcontext#showcastdialog
+C-02 | P1 - Offline TV stream can stop when phone player closes
+Finding: A phone-hosted LAN HTTP server serves the downloaded MP4; player unmount/dependency cleanup
+stops it even if a Cast receiver still needs the URL.
+Recommended action: Tie server lifetime to the remote session, release on disconnect/end.
+Verification: Cast offline MP4 on Android/iOS, navigate away, confirm TV continues and server is released
+after disconnect.
+mobile/src/components/ott/OttOfflineVideoPlayer.tsx:142-164; mobile/src/lib/ott-offline-cast.ts:59-131.
+C-03 | P2 - Receiver media load errors hidden
+Finding: Primary and fallback loadMedia failures reset an internal ref without visible error/retry. A connected
+TV may remain idle or black.
+Recommended action: Expose receiver status, safe diagnostic code and retry.
+Verification: Use invalid/unreachable URLs, expired test token and unsupported test media; verify recovery.
+mobile/src/components/ott/OttCastMediaLoader.tsx:49-62.
+S-01 | P2 - Miracast-only TVs not in Google Cast picker (compatibility requirement)
+Finding: Android opens Google Cast only; unused system-settings helper. Samsung Smart View/Miracast-only
+and LG Screen Share/Miracast-only models are not Google Cast receivers. Defect depends on promised
+support.
+Recommended action: Confirm TV models/protocols; document supported receivers or implement separate
+supported screen-mirroring handoff.
+Verification: Test Google TV/Chromecast, Samsung Smart View-only, LG Screen Share-only and iOS AirPlay
+separately.
+mobile/src/components/ott/OttCastButton.tsx:98-99,149-172; mobile/src/lib/ott-cast-permissions.ts:54-69.
+S-02 | P2 - Signed URL may expire before reconnect (suspected)
+Finding: Bunny URLs may expire after four hours; retry/reconnect reuses the resolved URL.
+Recommended action: Refresh signed session URL before retry/reconnect.
+Verification: Use short-lived test token; expire, reconnect and verify playback.
+backend/services/bunnyOttService.js:247-273; mobile/src/components/ott/OttCastMediaLoader.tsx:51-62.
+Additional web/Electron sender support observation S-03 is in Part B.
+=====PAGE 6=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 6
+PART A / COMPANY REQUIREMENT 03
+Volume and audio issues
+Reported issue: volume failures on selected TVs
+Requested focus: One confirmed implementation gap, not proof that remote volume keys fail. No
+source-level volume-key interception defect was identified.
+V-01 | P2 - Native OTT custom player lacks volume/mute controls
+Finding: Online/offline player disables native controls; custom controls have playback/seek/subtitles but no
+volume state or callback. Android/iOS and Android TV custom player affected. System controls remain
+available. Web/desktop and TV browser native video controls are platform-dependent.
+Recommended action: Add accessible volume/mute controls if required, or explicitly document
+hardware/system volume. For Cast, distinguish receiver from local volume.
+Verification: Verify volume/mute/restore on Android/iOS, Android TV remote keys and Cast receiver vs phone
+volume.
+mobile/src/components/ott/OttStreamPlayer.tsx:425-434; OttOfflineVideoPlayer.tsx:276-287; OttPlaybackControls.tsx:225-285;
+OttCastMediaLoader.tsx:16-35 (same directory).
+V-S03 | P2 - Cast receiver volume depends on OS/receiver routing (suspected)
+Finding: App loads media without remote-volume API. Android volume keys pass to the native system; OEM,
+Cast and CEC routing can differ.
+Recommended action: Keep native Cast controls available; add explicit receiver-control path if tests establish
+unreliable routing.
+Verification: Test phone hardware keys, TV remote, Cast dialog/notification, mute/unmute on Chromecast,
+Google TV and supported Samsung/LG Google Cast models.
+mobile/src/components/ott/OttCastMediaLoader.tsx:16-35; OttCastButton.tsx:184-193;
+mobile/android/app/src/main/java/com/akhilesh26/viswamlms/MainActivity.kt:42-72.
+Native video controls are present on web/desktop and TV browser stream/offline players. Their exact volume
+UI must be validated on the target browser/device. V-S01 and V-S02 are additional audio observations in Part
+B.
+Source: client/src/components/ott/OttStreamPlayerModal.tsx:277-283; OttOfflinePlayerModal.tsx:105-108;
+client/src/tv/components/TvStreamPlayer.tsx:44-51; TvOfflinePlayer.tsx:34-41.
+=====PAGE 7=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 7
+PART A / COMPANY REQUIREMENT 04
+Cursor / D-pad navigation
+Reported issue: remote directional navigation and focus behavior
+Requested focus: 5 confirmed source-code TV web navigation defects, all P2. Samsung Tizen and LG
+webOS are the main target platforms; actual device behavior remains untested.
+AUD-01 | P2 - OTT directional focus mismatches visible cards
+Finding: Fixed four-column, one-target-per-item focus model; responsive grid with up to three stacked action
+targets per card.
+Recommended action: Choose focus from visible element geometry or layout-aware action groups.
+Verification: All four directions, edge rows and each action at narrow/wide widths on Tizen/webOS.
+client/src/tv/pages/TvOttBrowse.tsx:52-53; client/src/tv/hooks/useTvFocus.ts:74-82.
+AUD-02 | P2 - Home/Downloads focus mismatches grid
+Finding: Fixed three-column movement; responsive one/two/three columns; download cards have two
+actions.
+Recommended action: Derive rows/columns from rendered bounds and group actions consistently.
+Verification: Test every tile and download action, direction and row boundary across breakpoints.
+client/src/tv/pages/TvHome.tsx:12,56; TvDownloads.tsx:25,99-118; client/src/tv/hooks/useTvFocus.ts:74-82.
+AUD-03 | P2 - Logout unreachable with D-pad
+Finding: Header Logout is outside the page focus container; direction key on Logout redirects to first page
+item.
+Recommended action: Include header actions and define transitions between header, content and bottom
+nav.
+Verification: Navigate Home to Logout and back to content using remote only.
+client/src/tv/pages/TvHome.tsx:46-54; client/src/tv/hooks/useTvFocus.ts:34-35,67-71,97-120.
+AUD-04 | P2 - Page focus remains active behind video player
+Finding: Page key handler captures directional keys while player controls lie outside its scope. Enter can
+activate underlying controls.
+Recommended action: Suspend page focus while overlay open; contain focus in modal and restore invoking
+card on close.
+Verification: Stream/offline video arrows/Enter only operate overlay; Back closes and restores focus.
+client/src/tv/hooks/useTvFocus.ts:34-35,97-121; client/src/tv/pages/TvOttBrowse.tsx:262-272; TvDownloads.tsx:125-127.
+AUD-05 | P2 - One Back press can trigger two callbacks
+Finding: Shell and player window-capture Back handlers both act without ownership arbitration.
+Recommended action: Topmost overlay consumes Back; disable/delegate shell handler when player open.
+Verification: Back closes stream/offline overlay only; underlying route remains.
+client/src/tv/components/TvShell.tsx:14-15; TvStreamPlayer.tsx:12-14; TvOfflinePlayer.tsx:12-19;
+client/src/tv/hooks/useTvRemote.ts:16-26.
+Runtime scope: Tizen/webOS physical devices and supported viewport widths; Android TV/Google TV native D-pad, focus, Back and
+center; Windows/web keyboard Tab/arrows, modal containment and Escape/Back. No additional suspected defects identified in
+source.
+=====PAGE 8=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 8
+PART A / COMPANY REQUIREMENT 05
+OMR scanning
+Reported issue: different scores from independent scans of the same sheet; 2-3 second detection and live
+green-dot UI
+Requested focus: Local same-sheet photo testing reproduced unstable answer extraction and roll
+identification. Fixed image bytes were deterministic. Geometry / sampled bubble placement is the
+dominant evidence-backed suspect; exact upstream subcause remains open.
+OMR-01 | P2 - Misleading capture-ready overlay
+Confirmed source defect: green fill and “Sheet locked - capturing...” depend on document visibility and a
+quadrilateral, not actual capture readiness. Separate sheet found/alignment/ready/capturing, and use green
+ready only when capture gates pass.
+Source: mobile/src/components/omr/scanner/OmrDocumentScanner.tsx:345-349,370-374; CaptureOverlay.tsx:51-56,92-95.
+Existing implementation and requested UI
+Live low-quality capture is resized to 960 px / JPEG 0.55 and uploaded to /api/teacher/omr/detect-live. Backend
+returns quadrilateral and 400-mark signature. Two stable ticks plus a 450 ms hold trigger a new full-quality
+photo; automatic scan does not receive live geometry. Backend then reruns localization, alignment and bubble
+reading. Teacher review/save precedes deterministic key comparison.
+Current UI draws four corner circles and sheet outline; no per-bubble tracking, smoothing or QR scanner call
+found. Assessment is selected by teacher; printed program/test bubbles serve as validation. Live polling
+includes a 400 ms delay; server timeout 4 s, client abort 4.5 s. A 2-3 second live-detection requirement needs
+measured device/network evidence.
+Baseline test evidence
+Measure Observed result
+Existing backend OMR tests 64 passed, 2 failed (missing images); 31.09 s
+Standalone regression runner 4 passed, 34 failed (missing image fixtures)
+Identical input, 20 repeats 20/20 matched; one unique answer map; median 6.69 s (6.00-8.28 s)
+31 photo variants, same sheet 31 distinct answer maps AND roll values; 36-100 answers detected
+Manual answer agreement (80 questions) 10%-100%; median 27.5%; not exam marks
+Confidence 0.78 on all 31 (low-resolution cap; does not differentiate results)
+Variant backend full scan 4.86-37.21 s; median 7.49 s
+No assessment answer key or marks configuration supplied, so exam grade variation cannot be quantified. Missing fixtures block
+full regression; no source fixes or phone/network tests performed.
+=====PAGE 9=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 9
+PART A / OMR / CONTROLLED EXPERIMENTS
+Root cause and remediation evidence
+Local fixtures and representative controlled comparisons
+Evidence: Corrected bubble sampling centers drifted by up to 20.57 px. Fixed-threshold sweeps did not
+repair the tested poor captures, and late ring-field alignment ablation changed at most one answer
+match.
+Experiment Result
+Photos #03/#06/#31, same physical sheet 80/80, 8/80, 25/80 agreement; detected answers 80, 52, 80; all
+document+corners.
+Fixed global thresholds 51, 80, 120 #06 stayed 8/80; #31 stayed 25/80. Threshold alone did not repair
+these failures.
+Disable late ring-field alignment 80 80, 8 7, 25 25; earlier rectification/preflight remained active.
+Corrected sample center drift Median 8.52 px; p90 14.05 px; max 20.57 px, on 1654 x 2339
+corrected pages.
+Roll-grid anchors Zero roll/field anchors across three captures despite
+align_trusted=true; roll 10, 50, 003.
+Interpretation: capture-dependent localization/rectification or distortion feeding the sample grid is the leading
+suspect. Three-capture experiment is not a full factorial. Threshold adaptation may matter on borderline
+marks elsewhere; do not tune it as the primary fix. Independent roll-grid registration and trustworthy fallback
+validation are needed.
+Full-scan timing profile: photo #19 (fresh 6.60 s, earlier 37.21 s outlier)
+Stage Time
+Load/template 0.021 s
+Normalization/localization 2.81 s
+Ring alignment 2.29 s
+Bubble measurement 0.85 s
+Answer interpretation 0.61 s
+Final assembly 0.01 s
+Source trace: backend/omr/scanner.py:186-259 (localization/orientation), 512-629 (ring fit/fallback), 721 (sparse roll warning),
+1355-1400 (centers/thresholds), 2031-2086 (answer decoding), 2288-2292 (confidence cap);
+backend/omr/confidence.py:44-51,237-271. Mobile scanner CameraEngine.ts:274-300; OmrDocumentScanner.tsx:259-271.
+Recommended remediation / acceptance
+1. Validate rectification and regional bubble-grid residuals against the template. Test independent captures
+with known ground truth, including angles, lighting, blur and wrinkles. 2. Independently align roll grid; if
+unreliable, flag it rather than confidently assigning the wrong student. 3. Calibrate confidence and marginal
+decisions only after geometry. 4. Implement truthful live detection cues and mapped green landmarks. 5.
+Profile cold/warm geometry stages and measure live detection p50/p95 on real phones.
+Acceptance: accepted readable scans should decode identical answers and correct roll/score against a known key. Report
+rejection/review rate and latency separately; do not manufacture a score for unreadable inputs. The 2-3 second live detection
+target is not the same as full-sheet grading time.
+=====PAGE 10=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 10
+PART B / ADDITIONAL OBSERVATIONS
+Additional issues register
+Not specially highlighted; technical severity retained as reported.
+UI classification summary
+Category Count
+Direct hardcoded data (Part A) 11
+Misleading UI / UX 15
+Incorrect calculations / logic 5
+API and storage error handling 63
+Security and authentication 7
+Confirmed-classified UI subtotal 101
+Suspected UI issues 7
+OTT tracking limitation (Part A) 1
+The following register contains the other 90 confirmed-classified UI findings and seven suspected UI findings.
+Source identifiers are preserved, including the original HUI-085 gap. HUI-103 is separately described in Part A.
+Prior findings are not counted again.
+Technical severity is separate from requested-scope emphasis. The original five P1 UI findings (HUI-018,
+HUI-020, HUI-021, HUI-022 and HUI-074) remain P1; actual production exposure/exploitability is unverified.
+Review privately with engineering.
+Other casting/audio findings
+S-03 | P2 - Web/Electron sender integration absent (suspected / requirement dependent)
+Finding: No Cast/AirPlay sender found in web/Electron; secure video sets noremoteplayback. Could be
+intentional.
+Recommended action: Add sender if required; otherwise document mobile-only casting.
+Verification: Verify Chrome/Electron discovery/playback and unsupported browser guidance if implemented.
+client/src/components/eduott/SecureStreamVideo.tsx:35; client/src/components/ott/OttStreamPlayerModal.tsx,
+OttOfflinePlayerModal.tsx.
+V-S01 | P2 - Abacus exclusive audio focus (suspected)
+Finding: Global doNotMix mode with cached effects at volume 1 can interrupt other audio, OS-dependent.
+Recommended action: Use appropriate mix/duck mode and scope/restore audio mode.
+Verification: Background audio during each bead tap and exit on Android/iOS; check OTT recovery.
+mobile/src/lib/abacus/bead-sounds.native.ts:26-34,61-76; mobile/src/components/abacus/InteractiveSoroban.tsx:196.
+V-S02 | P2 - Audio interruption/background policy implicit (suspected)
+Finding: Only playsInSilentMode configured; explicit interruption/focus behavior and background audio are
+not enabled by this screen. Requirement dependent.
+Recommended action: Define expected behavior; configure platform session if background listening is
+required or pause clearly.
+Verification: Incoming calls, alerts, silent mode, screen lock and switching apps on Android/iOS.
+mobile/src/components/ViswamAudioPlayer.tsx:22-29; mobile/app.config.ts:65,132-136. Supplied reference:
+docs.expo.dev/versions/v57.0.0/sdk/audio/.
+=====PAGE 11=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 11
+Misleading UI / UX (15)
+HUI-007 | OTT restriction save/reset
+Priority: P2; Platform / role: Web/Electron + mobile/Super Admin
+Source: client/src/components/super-admin/OttSchoolAccessPanel.tsx:383-388;
+mobile/src/components/super-admin/SuperAdminOttAccessManager.tsx:159
+message color is guessed from case-sensitive substrings. Backend can return “School not found”
+(backend/controllers/curriculumHubController.js:682) or custom messages (:743), which can be colored as success.
+Fix: carry explicit operation status.
+HUI-016 | School CSV import feedback
+Priority: P2; Platform / role: Android/iOS/Super Admin
+Source: mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx:654-687
+error type is inferred from lowercase substrings. The native helper passes server messages through
+(mobile/src/lib/super-admin/school-csv.ts:57-63); backend returns No file uploaded for a 400
+(superAdminController.js:621-624), which is styled as success. Fix: style from explicit operation status.
+HUI-023 | Browser zoom/accessibility
+Priority: P2; Platform / role: Web/mobile browser
+Source: client/index.html:13
+viewport disables zoom with maximum-scale=1,user-scalable=no. Impact: users cannot use browser pinch zoom to
+enlarge the interface. Fix: remove zoom restrictions and verify reflow/zoom.
+HUI-038 | Daily Dose rotation countdown
+Priority: P2; Platform / role: Web/Student, Teacher, Admin
+Source: client/src/components/daily-dose/DailyDoseCountdown.tsx:18-39
+a successful no-active-slot response supplies secondsUntilNext: 0 (backend/services/dailyDoseService.js:281-286);
+the component renders “Next rotation loading…” forever for that valid state. Impact: a missing schedule is presented
+as a pending load. Fix: pass schedule availability separately and show “No upcoming rotation” or hide the countdown
+when no next slot exists. Native extension: mobile/src/components/daily-dose/DailyDoseCountdown.tsx:16-36 maps
+zero (including a valid no-upcoming-slot response) to “Preparing the next rotation…” indefinitely.
+HUI-048 | OTT usage quota summary
+Priority: P2; Platform / role: Web/Electron/Mobile
+Source: client/src/components/ott/OttUsagePanel.tsx:93-106; contract client/src/lib/ott/quota-api.ts:599-618
+when a successful usage report has no quota (quota: null is allowed), the panel substitutes 0 and reports “0
+GB/month limit per user.” Backend represents quota separately and can return no configured quota; stream quota
+UI correctly treats null as unlimited. Impact: users are told they have a zero download allowance when no quota
+value is available. Fix: distinguish no quota from a numeric zero and render the actual policy/unavailable state.
+Native extension: mobile/src/components/admin/AdminOttGbPanel.tsx:23-25, 42-48;
+mobile/src/lib/ott-api.ts:585-593; non-OK fetches return null and the panel says to ask Super Admin to enable OTT,
+conflating a request failure with disabled access.
+HUI-057 | Super Admin top bar
+Priority: P2; Platform / role: Web/Super Admin desktop
+Source: client/src/components/super-admin/premium/SuperAdminTopBar.tsx:39-55; used by
+client/src/pages/super-admin-dashboard.tsx:1264
+a read-only search field advertises school/exam/user search and a notification button has no action. Impact: visible
+controls imply functionality that is not available. Fix: wire them to implemented actions or present them as
+non-interactive UI only when available.
+HUI-075 | Service-unavailable error
+Priority: P2; Platform / role: Web/Electron login
+Source: client/src/pages/auth/login.tsx:126-134; client/src/lib/api-config.ts:45-77
+non-JSON 502/503/504 failures show “the production API backend is not reachable,” although the same login page
+uses environment-dependent API targets including local development and desktop proxy. Impact: users receive a
+false production diagnosis in dev/other configured environments. Fix: use environment-neutral outage copy or
+derive accurate environment context.
+=====PAGE 12=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 12
+HUI-082 | App update notice
+Priority: P2; Platform / role: Android/iOS
+Source: mobile/src/components/AppUpdateGate.tsx:77-87, 110-117; platform contract mobile/src/lib/app-update.ts:18-25, 39-50
+update-required body fallback, action button and soft banner all say “Play Store,” even when check.platform is ios
+and the app opens the Apple App Store fallback. Impact: iOS users receive the wrong store instructions. Fix: derive
+store name/action copy from the release platform and configure the iOS listing URL.
+HUI-083 | Spreadsheet preview
+Priority: P2; Platform / role: Android/iOS
+Source: mobile/src/components/SpreadsheetPreviewView.tsx:63-72; source parser mobile/src/lib/spreadsheet-preview.ts:135-149
+a valid workbook with no sheets or no rows resolves to [], which enters the same branch as fetch failure and displays
+“Could not load spreadsheet preview” plus retry. Impact: valid blank workbooks are reported as failures. Fix:
+distinguish an empty parsed workbook from a rejected/invalid fetch and show a neutral empty-preview state.
+HUI-084 | Abacus About
+Priority: P2; Platform / role: Android/iOS/Admin
+Source: mobile/app/admin/abacus/about.tsx:7-11; shared mobile/src/components/abacus/AbacusAboutScreen.tsx:129-145
+the Admin route omits portalRole, and the shared screen defaults its header navigation to student. Impact: Admin
+users see Student Abacus role navigation on the Admin About page. Fix: pass an explicit Admin presentation or hide
+role navigation when unsupported.
+HUI-089 | OTT browse empty state
+Priority: P3; Platform / role: Android/iOS/Admin
+Source: mobile/src/components/ott/OttNativeApp.tsx:1315-1321; route mobile/app/admin/ott.tsx:9-19
+when the Admin catalog is validly empty, shared UI says “No videos for your class yet,” although this is the
+school-admin OTT route. Impact: Admins receive student/class-specific empty-state copy. Fix: branch the
+empty-state message by audience and use school-level wording for Admin.
+HUI-090 | Learn subject cards
+Priority: P2; Platform / role: Android/iOS/Student
+Source: mobile/src/components/student/StudentLearnScreen.tsx:77-86, 18-40; contract mobile/src/lib/student.ts:8-15, 17-28
+every subject card labels the student's overallProgress as that subject's “% complete,” but DashboardSubject has
+contentCount and no per-subject progress field. Impact: different subjects display the same misleading completion
+metric. Fix: remove the per-subject percentage or source a true subject-specific value.
+HUI-094 | AI Content Studio generated records
+Priority: P2; Platform / role: Android/iOS/Super Admin
+Source: mobile/src/components/super-admin/SuperAdminAiContentStudioManager.tsx:234-239, 753-774; contract
+backend/controllers/aiContentStudioController.js:301-306; mobile/src/lib/ai-content-studio-api.ts:131-138
+the UI labels the section “All saved content” and requests page 1 with limit 500, but backend clamps page size to 50
+and returns total/hasMore; UI ignores pagination. Impact: records beyond the first 50 are hidden while the UI
+implies the full saved catalog is shown. Fix: consume pagination until complete or add paging and accurate copy.
+HUI-101 | Offline downloads
+Priority: P3; Platform / role: Android/iOS/Student, Admin, Teacher
+Source: mobile/src/lib/ott-offline.ts:653-673, 728-763, 813-819; display mobile/src/components/ott/OttDownloadsLibrary.tsx:72-83,
+803
+when disk recovery rebuilds an index row with no prior metadata, it sets downloadedAt to the current time; the
+Downloads screen sorts by and formats this value as the saved date. Impact: recovered older downloads appear
+newly saved and can be misordered. Fix: preserve the original file timestamp when available, otherwise label the
+date unknown instead of using recovery time.
+=====PAGE 13=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 13
+HUI-102 | Student TV home “Continue Watching” and “Recently Added” rows
+Priority: P2; Platform / role: Android TV/Student
+Source: mobile/src/components/student/StudentTvHomeScreen.tsx:57-64; caller StudentDashboardScreen.tsx:70-85; helper
+mobile/src/lib/ott.ts:44-55, 70-74; backend catalog order backend/routes/student.js:1717-18, 1801
+“Continue Watching” is the first eight catalog videos, not videos with watch progress; “Recently Added” is the
+reversed same list, which is ordered by catalog order, and the OttVideo mapping drops timestamps. Impact: the TV
+dashboard presents catalog items as playback history and old items as recent. Fix: fetch progress IDs for Continue
+Watching and sort on creation timestamps for Recently Added, or label the rows as catalog collections.
+Incorrect calculations / logic (5)
+HUI-008 | OTT quota input
+Priority: P2; Platform / role: Web/Electron + mobile/Super Admin
+Source: client/src/components/super-admin/OttSchoolAccessPanel.tsx:553-561;
+mobile/src/components/super-admin/SuperAdminOttAccessManager.tsx:322-331
+inputs accept zero/negative GB; backend stores input (curriculumHubController.js:695-707) but resolves zero to 10
+GB and leaves negative values effective (ottDownloadService.js:81-93). Impact: displayed quota disagrees with
+enforcement or blocks downloads. Fix: define and enforce one valid range, handling zero explicitly.
+HUI-045 | Subject journey cards
+Priority: P2; Platform / role: Web/Student
+Source: client/src/components/learning-ecosystem/SubjectJourneyCard.tsx:20-23, 34-38; caller
+client/src/pages/learning-paths.tsx:619-628
+the page supplies no xpEarned, so the card substitutes Math.round(progress * 8) and labels the result as earned XP.
+This number is not sourced from the gamification API. Impact: students see invented subject XP as a real balance.
+Fix: pass a backend-derived subject XP value or omit XP when unavailable.
+HUI-046 | Gamification summary
+Priority: P2; Platform / role: Web/Student
+Source: client/src/lib/gamification/compute-profile.ts:39-55;
+client/src/components/learning-ecosystem/StudentEcosystemHeader.tsx:38-85; backend
+backend/services/gamificationService.js:28-48
+before/when the gamification endpoint is unavailable, the UI estimates XP from overall progress, streak, exam/quiz
+counts and study minutes; derives coins as XP/8; and derives level from that estimate. Backend stores/awards
+event-based XP and returns the persisted profile. Impact: displayed XP/coins/level can differ from the user’s account.
+Fix: show unavailable/loading for server-owned balances, or clearly distinguish a local estimate.
+HUI-047 | Achievement badges
+Priority: P2; Platform / role: Web/Student
+Source: client/src/lib/gamification/compute-profile.ts:60-65;
+client/src/components/learning-ecosystem/StudentEcosystemHeader.tsx:78-84; client/src/lib/gamification/constants.ts:18-22;
+backend backend/services/gamificationService.js:50-59
+locally calculated badges use different criteria from server award rules and are unioned with server badges; UI
+descriptions also advertise different thresholds. For example, client “Study Champion” uses 10 study hours while
+backend awards it at five passed quizzes; “Fast Learner” client rule differs from backend video count. Impact: users
+can see badges as unlocked when backend does not award them, with inconsistent explanations. Fix: use server
+badges as the source of truth and align descriptions with backend criteria.
+HUI-093 | Calendar month selection
+Priority: P3; Platform / role: Android/iOS/Super Admin
+Source: mobile/src/components/super-admin/SuperAdminCalendarManager.tsx:51, 117-120
+the displayed/requested current month is derived with UTC ISO date slicing, while date input and event presentation
+use local calendar dates. Around local midnight on month boundaries this can fetch/display the previous month.
+Impact: admins may see or create events under a month that differs from their local current month. Fix: derive
+YYYY-MM from local year/month or make the intended timezone explicit throughout.
+=====PAGE 14=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 14
+API & storage error handling (63)
+HUI-006 | OTT school picker
+Priority: P2; Platform / role: Web/Electron + mobile/Super Admin
+Source: client/src/lib/super-admin/ott-access.ts:31; mobile/src/lib/super-admin/ott.ts:23
+non-OK/network failures become []; screens then show “No schools with OTT access yet” and zero count
+(OttSchoolAccessPanel.tsx:337-341; SuperAdminOttAccessManager.tsx:171-173). Fix: preserve and display error
+separately from a true empty result.
+HUI-009 | Admin dashboard
+Priority: P2; Platform / role: Web/Electron/Admin
+Source: client/src/components/admin/AdminHome.tsx:73-80
+stats update only for an OK response; request failure leaves initial student/teacher/class counts at zero (:50), while
+metrics render at :197-198, :223-234. Fix: separate loading/error from valid zero counts.
+HUI-010 | School workspace
+Priority: P2; Platform / role: Web/Electron + Android/iOS/Super Admin
+Source: client/src/lib/school-workspace-api.ts:99; mobile/src/lib/school-workspace-api.ts:94
+shared helpers return zero student/teacher counts for non-OK responses; web, Electron and native workspace show
+them as real totals (super-admin-school-workspace.tsx:201-205; SuperAdminSchoolWorkspaceDesktop.tsx:672-673;
+mobile SuperAdminSchoolWorkspace.tsx:454-455). Backend returns query counts (superAdminController.js:594). Fix:
+preserve request errors and render unavailable state.
+HUI-011 | Super Admin dashboard
+Priority: P2; Platform / role: Web/Electron/Super Admin
+Source: client/src/pages/super-admin-dashboard.tsx:136-153, 224-240
+stats initialize to zero; failed response shows a toast but ends loading and renders zero totals/rates/engagement via
+|| 0 (:327-349, :431-455). Fix: retain explicit error state and suppress metrics after failed fetch.
+HUI-017 | Downloads screen
+Priority: P2; Platform / role: Samsung/LG web TV
+Source: client/src/tv/pages/TvDownloads.tsx:27-34, 44-45, 85
+IndexedDB list/stats reads are awaited without catch/finally; store helpers reject on open/request failure
+(tv-offline-store.ts:17-40), skipping setLoading(false) and leaving “Loading…” indefinitely. Fix: catch errors, clear
+loading in finally, and show retry state.
+HUI-019 | Teacher dashboard overview
+Priority: P2; Platform / role: Web/Electron/Teacher
+Source: client/src/components/teacher/TeacherPortalHome.tsx:100-135, 391-396
+failed/non-OK /api/teacher/dashboard returns null (client/src/lib/teacher-api.ts:237-244); the page ends loading with
+null stats, then displays Students, Classes and Avg score as zero. Backend endpoint supplies actual counts/average
+(backend/routes/teacher.js:1696-1708). Fix: render error/unavailable instead of zeros.
+Native extension: mobile/src/components/teacher/TeacherDashboardScreen.tsx:360-378, 671-673; helper
+mobile/src/lib/teacher-api.ts:148-172 returns null on non-OK. Initial zero metrics/classes remain and the screen
+shows “No classes assigned yet” after load clears; preserve HUI-019 and report unavailable metrics/error instead.
+HUI-024 | Abacus video catalog
+Priority: P2; Platform / role: Web/student, teacher, admin
+Source: client/src/components/abacus/AbacusVideosContent.tsx:101-115, 181-194
+role-scoped path/catalog request failures are caught as empty arrays; the screen then says “No videos for Abacus
+yet.” (client/src/lib/abacus-api.ts:125-143, 455-458 confirms failed catalog requests throw). Impact: network/server
+failure appears as an empty catalog. Fix: track load errors separately from empty data.
+=====PAGE 15=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 15
+HUI-025 | Practice results
+Priority: P2; Platform / role: Web/Abacus learner
+Source: client/src/components/abacus/AbacusPracticeResultsSection.tsx:42-56, 72-79
+results fetch failure clears rows and renders “No results yet”; API helper throws on failed HTTP
+(client/src/lib/abacus-api.ts:125-143, 300-312). Impact: failed history load misstates the learner’s record. Fix: render
+an error/retry state separately. Native evidence:
+mobile/src/components/abacus/LmsAbacusPracticeResultsScreen.tsx:49-59, 107-112 silently clears on failure;
+mobile/src/components/abacus/AbacusResultsList.tsx:42-51, 78-82 shows an error alongside contradictory “No
+attempts yet.”
+HUI-026 | OTT analytics summaries
+Priority: P2; Platform / role: Web/Admin + Super Admin
+Source: client/src/components/admin/AdminOttAnalyticsPanel.tsx:19-37; client/src/pages/super-admin-analytics.tsx:62-64,
+193-212; client/src/lib/ott/api.ts:126-130, 151-157
+non-OK analytics responses become null; Admin hides the panel and Super Admin hides the platform OTT card
+without an error state. Impact: failed analytics reads silently remove the summary. Fix: retain a visible error/retry
+state separate from an empty or unavailable response.
+HUI-027 | Teacher daily work diary
+Priority: P2; Platform / role: Web/Admin
+Source: client/src/components/admin/AdminTeacherDailyDialog.tsx:126-145, 221-231
+failed/non-success responses and exceptions clear entries; dialog then says “No daily entries yet for this teacher.”
+Impact: service failure appears to be no diary data. Fix: track request error and render error/retry separately.
+HUI-028 | Learning paths/content
+Priority: P2; Platform / role: Web/Admin
+Source: client/src/components/admin/learning-paths.tsx:359-390, 463-467, 535-543
+non-OK subject/content responses are treated as empty arrays; rejected requests also clear results; screen renders
+“No learning content yet.” Impact: failed catalog/content load appears truly empty. Fix: check response status and
+preserve an error state.
+HUI-029 | Period management
+Priority: P2; Platform / role: Web/Admin
+Source: client/src/components/admin/PeriodManagement.tsx:33-44, 114-123; client/src/lib/periods.ts:73-80;
+client/src/lib/products.ts:437-445; client/src/components/super-admin/SuperAdminProductPeriods.tsx:187-199, 542-549;
+client/src/lib/product-periods.ts:60-68; mobile/src/components/PeriodDetailView.tsx:57-71, 149-157
+non-OK periods/products requests return []; UI shows “No periods configured” or “No periods for this product yet.”
+Impact: API failure is indistinguishable from a school with no periods. Fix: expose fetch errors and render a retry
+state. Native Admin list evidence: mobile/src/components/admin/AdminPeriodsScreen.tsx:43-49, 134-151;
+mobile/src/lib/periods.ts:28-53 maps non-OK reads to an empty period list and the screen says no periods for the
+product.
+Native extension: mobile/src/components/super-admin/SuperAdminPeriodsManager.tsx:119-126, 498-500;
+mobile/src/lib/super-admin/periods.ts:44-49 returns [] on non-OK. The editor then says “No periods for this product”;
+preserve request status and show retry. Native extension:
+mobile/src/components/teacher/TeacherPeriodsPanelNative.tsx:27-33, 78-82; mobile/src/lib/periods.ts maps
+non-OK teacher period responses to []. The view then reports no configured periods; distinguish request failure from
+an empty period list.
+HUI-030 | AI Content Studio dashboard
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/ai-content-studio/AiStudioDashboard.tsx:25-39, 76-85, 112-115
+when /api/super-admin/ai-studio/dashboard rejects, data is undefined and the component substitutes zero for every
+metric and an empty recentActivity; it then renders zero stats and “No generations yet.” The API helper throws on
+non-OK (client/src/lib/ai-content-studio-api.ts:3-8, 114), and the backend returns 500 on stats failure
+(backend/controllers/aiContentStudioController.js:57-64). Impact: outage appears as no usage/data. Fix: branch on
+query error and render an error/retry state; only show zeros/empty activity for a successful response.
+=====PAGE 16=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 16
+HUI-031 | AI prompt management
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/ai-content-studio/AiStudioPrompts.tsx:36-39, 89-91
+query errors default prompts to [], and every empty result renders “Loading prompts…” indefinitely. Impact: failure is
+mislabeled as loading and no recovery is offered. Fix: handle isError with a retry/error state; distinguish successful
+empty data from loading.
+HUI-032 | AI provider settings
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/ai-content-studio/AiStudioSettings.tsx:20-31, 57-74, 89-110
+failed settings query is not handled; settings?.providers || [] makes all supported providers render as if no keys are
+configured, with blank model fields, while save controls remain available. Impact: a load failure misrepresents saved
+configuration and may invite unintended edits. Fix: render query error/retry and gate settings controls until a
+successful response.
+HUI-034 | AI Content Studio generation wizard
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/ai-content-studio/AiStudioWizard.tsx:100-104, 113-123, 267-284, 459-477
+textbook and saved-record query failures yield undefined data; defaults turn them into empty arrays, and after
+loading the UI reports “No textbooks yet” and “No saved content yet.” The shared JSON helper throws on non-OK
+(client/src/lib/ai-content-studio-api.ts:3-8, 116-117, 161-165). Impact: outages appear as absent content and users
+may re-upload/regenerate unnecessarily. Fix: render query errors and retry controls separately from confirmed
+empty results.
+HUI-035 | AI Content Studio textbook library
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/ai-content-studio/TextbookLibrary.tsx:41-45, 188-194
+failed chunk-detail requests leave chunks at the default empty array after loading and the dialog says “No chunks
+indexed yet.” The API helper throws for failed HTTP (client/src/lib/ai-content-studio-api.ts:3-8, 158). Impact: chunk
+service failures appear as a book with no indexed text. Fix: render an error/retry state separately from successful
+empty results.
+HUI-037 | Daily Dose question reveal
+Priority: P2; Platform / role: Web/Student, Teacher, Admin
+Source: client/src/components/daily-dose/QuestionOfTheDayView.tsx:80-81, 215
+if the answer reveal request fails, the helper returns an error with no data; the code stores an empty answer and the
+view continues to say “Loading answer…” indefinitely. Impact: user cannot tell the answer failed to load or retry it.
+Fix: track the reveal request error/loading states and show a retry/error message. Native extension:
+mobile/src/components/daily-dose/QuestionOfTheDayScreen.tsx:125-127, 210-224 sets an empty answer on a null
+response, then remains on “Loading answer…” without retry/error.
+HUI-039 | Teachers mobile screen
+Priority: P2; Platform / role: Web/Electron/Admin
+Source: client/src/components/desktop/admin/AdminTeachersMobile.tsx:140-151, 181-198; client/src/lib/admin-teachers.ts:64-78
+a non-OK teachers request becomes []; after loading the page reports “No teachers yet.” The product workspace
+failure also defaults products to an empty list. Impact: service failure is mistaken for an empty school roster. Fix:
+propagate fetch errors and render retry/error states separately from confirmed no teachers. Native extension:
+mobile/src/components/admin/AdminTeachersScreen.tsx:25-40, 63-112; mobile/src/lib/admin-api.ts:327-336 maps
+non-OK responses to [], producing zero summary counts and “No teachers yet.”
+=====PAGE 17=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 17
+HUI-040 | My Programs streaming view
+Priority: P2; Platform / role: Web/Electron/Admin
+Source: client/src/components/desktop/admin/AdminLearningPathsStreaming.tsx:90-114, 181-196;
+client/src/lib/learning-paths-catalog.ts:197-220
+catalog failures/non-OK path fetches are converted to null/empty rows and applied with loading cleared; the browse
+screen receives an empty catalog without an error message. Impact: a failed licensed-program catalog appears to
+have no programs. Fix: retain fetch errors and show retry/error feedback instead of the normal empty catalog.
+Native extension: mobile/src/components/search/ProgramVideoSearchScreen.tsx:121-145, 364-380 uses this shared
+catalog path; Admin helpers return null/[] on non-OK responses and Teacher helpers return []; search then presents
+zero matches with no catalog error, while rejected cache hydration can leave loading unresolved. Preserve HUI-040;
+expose load errors separately from no matches.
+HUI-041 | Offline downloads library
+Priority: P2; Platform / role: Windows desktop/Admin, Teacher
+Source: client/src/components/desktop/DesktopDownloadsLibrary.tsx:122-171, 500-535
+any local/offline or server list exception clears the downloaded files and server count; the view then renders the
+standard empty/offline guidance. Impact: local storage or server failure is mistaken for no downloads and a zero
+account count. Fix: track refresh errors and preserve prior rows/count while offering retry.
+HUI-042 | Admin dashboard program rails
+Priority: P2; Platform / role: Web/Electron/Admin
+Source: client/src/components/desktop/admin/AdminHomeMobile.tsx:94-126, 160-200; client/src/lib/products.ts:509-551
+a non-OK product-workspace response becomes null, ends loading, and leaves the dashboard's licensed program
+rails empty without an error state. Impact: an outage looks like no licensed programs. Fix: represent workspace load
+errors separately from a successful empty assignment.
+Native extension: mobile/src/components/admin/AdminHomeHub.tsx:106-113, 183-193;
+mobile/src/lib/admin-api.ts:497-519; on non-OK workspace helper returns null and the shared ProgramRowRail
+hides empty data while loading is false.
+Native extension: mobile/src/components/super-admin/AddStudentModalNative.tsx:128-140, 258-265 and
+AddTeacherModalNative.tsx:98-112, 232-239 also show “No licensed products” after school-assignment helpers
+collapse non-OK workspace/detail/admin-list responses to empty assignments
+(mobile/src/lib/school-workspace-api.ts:86-132). These modals misreport service failure as an unlicensed school;
+expose the request failure and retry.
+HUI-043 | OTT school usage detail
+Priority: P2; Platform / role: Windows desktop/Super Admin
+Source: client/src/components/desktop/superadmin/SuperAdminAnalyticsMobile.tsx:596-605, 869-871;
+client/src/lib/super-admin/school-ott-analytics.ts:267-290
+failed watch-log retrieval is returned as null, replaced with [], and displayed as “No watch progress recorded.” (The
+report exports also receive this empty array.) Impact: missing service data looks like zero activity. Fix: retain a
+watch-log request error and show it separately from a successful empty log.
+HUI-044 | School management list
+Priority: P2; Platform / role: Windows desktop/Super Admin
+Source: client/src/components/desktop/superadmin/SuperAdminSchoolsMobile.tsx:133-145, 379-446
+the schools list does not check res.ok; HTTP failures and network exceptions become rows=[], then loading ends and
+the screen reports “No schools yet.” Impact: service failure appears to be an empty platform roster. Fix: preserve
+load errors and show an error/retry state separately from a successful empty list.
+Native extension: mobile/src/components/super-admin/SuperAdminExamCreateForm.tsx:139, 341-346 uses
+fetchSchoolAdmins() (mobile/src/lib/super-admin/admins.ts:62-65 maps non-OK responses to []); the form then
+states “No schools available.” A school-list outage therefore looks like an empty school catalog.
+Native extension: mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx:205-225, 1027-1035 and
+mobile/src/lib/super-admin/admins.ts:62-74 also map non-OK school-list responses to []; without a cached list, the
+screen says “No schools yet.” Separate the failed request from a valid empty roster.
+=====PAGE 18=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 18
+HUI-049 | Student periods
+Priority: P2; Platform / role: Web + Android/iOS/Student
+Source: client/src/components/student/StudentPeriodsPanel.tsx:43-46, 100-107; mobile/app/student/periods.tsx:14-17, 25-38;
+helpers client/src/lib/periods.ts:150-158, mobile/src/lib/periods.ts:28-53; mobile/src/components/PeriodDetailView.tsx:57-71,
+149-157
+period helpers map failed responses to []; web hides the panel, mobile list displays “No periods assigned yet,” and
+the shared detail screen reports “Period not found” when failed fetches leave no matching row. Impact: service
+failure hides or misstates assigned periods. Fix: preserve the error and render a retry/error state distinct from a
+successful empty schedule.
+HUI-050 | Teacher diary feed
+Priority: P2; Platform / role: Web/Student
+Source: client/src/components/student/StudentTeacherDiaryFeed.tsx:53-64, 81
+failed requests clear entries and the component returns null for an empty list. Impact: students cannot distinguish a
+failed teacher update request from no diary entries. Fix: retain a request error state and show it with retry separately
+from an empty feed.
+HUI-051 | Learning materials
+Priority: P2; Platform / role: Web + Android/iOS/Student
+Source: client/src/components/student/vishwam-edu-content.tsx:97-117, 274-283; mobile/app/student/subject/[id].tsx:47-59,
+74-101; helpers mobile/src/lib/student.ts:138-155, 204-213
+web filters can retain stale results and show “No Content Available Yet”; mobile subject fetches convert non-OK
+results to [] and display “No materials for this subject yet.” Impact: failures appear as no content or stale content
+under the selected subject/filters. Fix: track errors, clear stale rows on selection changes, and render
+loading/error/empty distinctly.
+HUI-052 | Class timetable
+Priority: P2; Platform / role: Web/Student
+Source: client/src/components/student/StudentTimetableView.tsx:41-44, 96-102; hook client/src/hooks/useTimetable.ts:21-31
+timetable query failures are ignored (isError is unused); default [] renders “No classes in your weekly timetable yet.”
+Impact: backend failures appear to be an empty schedule. Fix: render query errors and retry separately from
+confirmed zero entries.
+HUI-053 | Daily Dose management
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/super-admin/DailyDoseManagement.tsx:52-55, 370-371; client/src/lib/daily-dose-api.ts:71-76
+non-OK or unsuccessful list responses become [], then the screen says “No entries yet.” Impact: API failures look like
+an empty Daily Dose catalog. Fix: propagate list errors and show retry separately from an empty result.
+Native extension: mobile/src/components/super-admin/SuperAdminDailyDoseManager.tsx:38-57, 123, 205-216;
+helper mobile/src/lib/daily-dose-api.ts:71-76 maps non-OK list responses to []. The native manager renders its empty
+list as no entries; preserve the fetch error and show retry.
+HUI-054 | Dashboard banner management
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/super-admin/DashboardBannerManagement.tsx:69-72, 145-147;
+client/src/lib/dashboard-banners.ts:148-152
+failed list responses become null then [], and the panel shows its normal empty banner state. Impact: banner service
+failures appear as no configured banners. Fix: retain an error state and retry separately from empty.
+Native extension: mobile/src/components/super-admin/SuperAdminBannerManager.tsx:69-78, 220; helper
+mobile/src/lib/dashboard-banners.ts:165-170 returns [] on non-OK. The native manager therefore clears the banner
+list and offers add controls without distinguishing a failed load; show the error and preserve retry.
+=====PAGE 19=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 19
+HUI-055 | Product subject picker
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/super-admin/ProductSubjectPicker.tsx:193-203, 413-417; client/src/lib/abacus-api.ts:359-373,
+455-458
+Abacus catalog request errors are caught into []; the picker then says “No Abacus categories found.” Impact: API
+outage is presented as missing catalog configuration. Fix: preserve and display fetch error separately from a
+successful empty catalog.
+HUI-056 | OTT quota reset requests
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/super-admin/SuperAdminQuotaRequests.tsx:47-54, 122-132; client/src/lib/ott/quota-api.ts:701-710
+non-OK list responses become [], then display “No requests.” Impact: request service failure looks like no schools
+waiting for resets. Fix: return/report request errors and distinguish them from an empty list.
+HUI-058 | Subject management
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/super-admin/subject-management.tsx:54-76, 247-260
+changing the board refetches its subjects, but a non-OK response leaves the previous board's subjects in state
+without an error. Impact: stale subjects can be shown under the newly selected board. Fix: clear stale rows and show
+load errors separately.
+HUI-059 | Product curriculum
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/super-admin/product-curriculum-panel.tsx:204-242, 755-780, 874; client/src/lib/products.ts:170-182
+curriculum request failures return null, clear classes/subjects, and lead to normal “No … yet” guidance. Impact:
+outages look like unconfigured curriculum and can prompt unnecessary provisioning. Fix: propagate curriculum
+load errors and distinguish them from confirmed empty curriculum.
+HUI-060 | Teacher periods
+Priority: P2; Platform / role: Web/Teacher
+Source: client/src/components/teacher/TeacherPeriodsPanel.tsx:34-43, 84-95; client/src/pages/teacher/period-detail.tsx:38-50,
+103-115; client/src/lib/teacher-api.ts:301-311; mobile/src/components/PeriodDetailView.tsx:57-71, 149-157
+non-OK period responses become []; the panel says “No periods for your products yet,” while the detail route says
+“Period not found or not in your assignment”; mobile shared detail says “Period not found.” Impact: request failure
+looks like no assigned periods or a missing period. Fix: surface errors separately from an empty schedule/confirmed
+missing ID.
+HUI-061 | Teacher learning paths/materials
+Priority: P2; Platform / role: Web + Android/iOS/Teacher
+Source: client/src/components/teacher/TeacherLearningPathsPanel.tsx:53-59, 129-142;
+client/src/pages/teacher/subject-content.tsx:53-94, 105-138; mobile/app/teacher/subject/[id].tsx:47-74, 89-116; helpers
+client/src/lib/teacher-api.ts:258-270, mobile/src/lib/teacher-api.ts:175-202
+non-OK responses become []; web and native subject views then show “No learning content/materials for this
+subject yet.” Impact: service outages appear as no teacher content. Fix: preserve fetch errors and show retry/error
+feedback.
+HUI-062 | OTT Studio
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/super-admin/super-admin-ott-studio.tsx:230-257, 335-344, 1408-1410
+video and school load failures are ignored, leaving initial empty arrays; the studio presents “No OTT videos yet” or
+blank school choices. Abacus catalog failures also become []. Impact: backend outages look like empty catalogs and
+can block access setup. Fix: track errors per request and distinguish them from successful empty responses.
+=====PAGE 20=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 20
+HUI-063 | OTT catalog/library
+Priority: P2; Platform / role: Web/Teacher + Samsung/LG TV
+Source: client/src/components/teacher/TeacherOttPanel.tsx:115-135, 490; client/src/tv/pages/TvHome.tsx:14-24;
+client/src/lib/ott/quota-api.ts:413-430
+OTT catalog and saved-download failures can render “No OTT videos in your scope”; TV Home also silently omits
+catalog-derived subject tiles when its catalog helper returns []. Impact: failed reads look like no licensed
+content/downloads or silently remove category navigation. Fix: expose separate loading errors and retry states in
+each affected screen.
+HUI-064 | Teacher work diary
+Priority: P2; Platform / role: Web/Teacher
+Source: client/src/components/teacher/TeacherWorkDiaryPanel.tsx:119-137, 301-309
+unsuccessful HTTP/API responses clear diary entries without setting the error state; the screen then says “No diary
+entries yet.” Impact: failed diary reads appear empty. Fix: turn unsuccessful responses into an error state and render
+it separately from empty.
+HUI-065 | Teacher work diary class selector
+Priority: P2; Platform / role: Web/Teacher
+Source: client/src/components/teacher/TeacherWorkDiaryPanel.tsx:87-115, 225-231
+class API failure and exceptions set classes to [] without an error; UI says “No classes assigned yet.” Impact: load
+failure looks like missing teacher assignments. Fix: preserve class request errors and distinguish them from a
+genuinely empty assignment.
+HUI-066 | OTT home catalog
+Priority: P2; Platform / role: Web/OTT
+Source: client/src/components/viswam-ott/OttHome.tsx:33-49, 105-129; client/src/lib/ott/catalog.ts:76-96;
+client/src/lib/ott/api.ts:161-191
+the home waits for catalog and watch-progress hydration in one Promise.all; if hydration rejects, videos and the
+catalog error message are never set. It then renders “No videos here yet” despite a successful catalog response.
+Impact: a progress-service failure hides available OTT content. Fix: load catalog independently and treat progress
+hydration as optional, with separate error states.
+HUI-068 | My Programs folder browse
+Priority: P2; Platform / role: Web/Admin, Teacher, Student
+Source: client/src/lib/licensed-path-topic-folders.ts:15-35;
+client/src/components/super-admin/StreamingLearningPathsBrowse.tsx:433-444, 479-488
+folder API failures are converted to []; paths-only browse then returns [] when the folder list is empty, even if catalog
+items exist. Impact: licensed videos disappear and the browse can appear empty during folder service failure. Fix:
+propagate folder errors and keep them distinct from a successful folderless catalog.
+HUI-069 | OTT Continue Watching row
+Priority: P2; Platform / role: Web/Student
+Source: client/src/lib/ott/api.ts:70-76, 161-175; client/src/lib/ott/catalog.ts:123-127, 148-151;
+client/src/components/viswam-ott/OttHome.tsx:66-68, 90-98
+non-OK continue-watching retrieval becomes []; buildHomeSections then suppresses the row when no IDs are
+present, with no error state. Impact: the progress endpoint outage hides in-progress lessons as if none exist. Fix:
+return an explicit load state and preserve local progress when the server request fails.
+HUI-070 | Learning paths curriculum filters
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/components/super-admin/super-admin-learning-paths.tsx:211-228; client/src/lib/products.ts:182-192
+when the selected product changes, a failed curriculum request returns null and the component leaves prior product
+classes/subjects in state. Impact: filters/options can show one product's curriculum while another product is
+selected. Fix: clear dependent options on selection change, surface request errors and only display options for the
+current product.
+=====PAGE 21=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 21
+HUI-071 | Path topic folder manager
+Priority: P2; Platform / role: Windows desktop/Super Admin
+Source: client/src/lib/super-admin/path-topic-folders.ts:12-25;
+client/src/components/desktop/superadmin/SuperAdminPathsMobile.tsx:209-215, 234-245, 708-711
+list failures become []; folder manager renders “No folders yet” / “No active folders” and offers create/restore actions.
+Impact: a folder service outage looks like an unconfigured hierarchy. Fix: return a load error and distinguish it from
+an empty folder tree.
+Native extension: mobile/src/components/super-admin/SuperAdminPathsManager.tsx:161-180, 720-724 calls
+loadAllPathTopicFolders, whose helper mobile/src/lib/super-admin/path-topic-folders.ts:60-73 maps failed reads to
+[]; the folder pane then says “No folders yet” / “No active folders” without setting an error.
+HUI-072 | Path topic content catalog
+Priority: P2; Platform / role: Windows desktop/Super Admin
+Source: client/src/lib/super-admin/paths-catalog.ts:46-75;
+client/src/components/desktop/superadmin/SuperAdminPathsMobile.tsx:234-245;
+client/src/components/desktop/superadmin/TopicPathContentEditor.tsx:171-198
+initial loadBase stores catalog rows but ignores the helper’s returned errors; empty rows reach the editor’s “No
+content in this topic yet” / no-import-source copy. The manual reload path does surface catalog errors. Impact:
+first-open outages appear to be an empty content library. Fix: apply the initial catalog errors to the same visible error
+state used on reload.
+HUI-073 | Student dashboard activity metrics
+Priority: P2; Platform / role: Web + Android/iOS/Abacus student
+Source: client/src/pages/abacus/student-dashboard.tsx:49-67, 72-81, 142-153; mobile/app/abacus/student/index.tsx:30-44, 68-80;
+helpers client/src/lib/abacus-api.ts:300-312, mobile/src/lib/abacus/portal.ts:52-55
+practice-results fetch failure is caught as [] on both platforms; dashboards then display 0 attempts, 0 assessments
+and 0% average as if no activity exists. Impact: learners receive fabricated zero metrics during service failure. Fix:
+retain a result-load error and suppress/label these metrics until the request succeeds.
+HUI-076 | Profile overview metrics
+Priority: P2; Platform / role: Web/student
+Source: client/src/pages/profile.tsx:109-152, 199-209, 586-658; client/src/lib/profile-overview-stats.ts:74-105
+failed progress/profile requests clear data and set streak to zero; overview then renders zero questions/accuracy
+and zero weekly activity as real metrics. Impact: service failures erase or misstate student activity. Fix: retain
+per-request errors and distinguish unavailable metrics from successful zero values.
+HUI-077 | Quiz load
+Priority: P2; Platform / role: Web/student
+Source: client/src/pages/quiz.tsx:112-140, 244-269
+failed/non-OK quiz requests only toast an error; once loading ends with quiz unset, the screen asserts “Quiz Not
+Found” and says it does not exist or the student lacks access. Impact: API outages are reported as
+missing/inaccessible quizzes. Fix: store request error and render unavailable/retry separately from a confirmed
+404/403.
+HUI-078 | Exams tabs
+Priority: P2; Platform / role: Web/student
+Source: client/src/pages/student-exams.tsx:84-105, 255-334; client/src/lib/exam-api.ts:332-344, 375-377
+any one of the exam, result or ranking requests rejecting causes the shared load catch to leave empty arrays; after a
+generic toast, all tabs show “No exams available”, “haven't attempted” or “Complete an exam” empty states. Impact:
+a partial service failure is presented as empty student history/catalog. Fix: retain per-resource load errors and only
+display those empty states after successful responses.
+Native extension: mobile/src/lib/exam-api.ts:98-114, 141-144, 174-190 collapses non-OK exam, result, ranking reads
+into [] and caches the combined arrays as success. mobile/src/components/student/StudentExamsNative.tsx then
+shows no exams/no upcoming/attempt empty states. Extend HUI-078 to this caller; preserve per-resource request
+errors.
+=====PAGE 22=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 22
+HUI-079 | OMR papers and results
+Priority: P2; Platform / role: Web/desktop student
+Source: client/src/pages/student/omr-results.tsx:39-50, 108-174
+assessment and result request rejections are individually caught as empty arrays; the page then shows “No
+published OMR papers…” / “When your teacher scans…” as if both reads succeeded. Impact: service failures look like
+there are no papers or results. Fix: preserve per-request errors and distinguish them from successful empty
+responses. (OMR scanning logic remains excluded.) Native extension:
+mobile/src/components/omr/OmrResultsViews.tsx:563-600, 639-705 maps student assessment/result failures to
+empty lists and “No papers/results yet”; mobile/src/components/omr/OmrLeaderboardViews.tsx:282-296, 635-671
+clears assessment/leaderboard failures into empty states; Admin school summary failure also becomes “No results
+yet” (:632-676). OMR UI only; scanning logic excluded.
+HUI-080 | Platform analytics overview
+Priority: P2; Platform / role: Web/Super Admin
+Source: client/src/pages/super-admin-analytics.tsx:69-93, 178-186, 284-319
+non-OK admin/stats responses leave analytics state null; after loading, the page displays zero totals and “No schools
+registered yet.” Impact: platform analytics outages are misreported as no registered schools/zero activity. Fix: check
+each response and render request errors separately from a confirmed empty result.
+HUI-081 | OTT delivery controls
+Priority: P2; Platform / role: Samsung/LG TV
+Source: client/src/tv/lib/tv-ott.ts:47-68; client/src/tv/pages/TvOttBrowse.tsx:48-56, 195-202; client/src/lib/ott/quota-api.ts:181-185,
+406-412, 468-472; backend/constants/ottDelivery.js:3-5, 12-16; backend/services/ottRestrictionService.js:21-39
+TV quota reads return null on non-OK; resolveTvOttMode(null) defaults to hybrid, and both streaming/download
+controls stay enabled. Backend default mode is download and disables streaming. Impact: TV offers “Watch now” for
+a stream mode the school policy does not allow; the request is later rejected. Fix: treat a missing quota as
+unavailable, show its load error and gate actions on the resolved server policy; align any fallback with backend
+defaults.
+Native extension: mobile/src/components/ott/OttNativeApp.tsx:264-266, 321-323, 1427-1447; helper
+mobile/src/lib/ott-api.ts:220-248, 585-593. A failed/missing quota returns null and resolveOttMode(null) exposes
+streaming and download actions, while backend/constants/ottDelivery.js:4 and
+backend/services/ottRestrictionService.js:20-34 default to download-only; gate actions on a successful policy read.
+HUI-086 | Abacus Video Classes
+Priority: P2; Platform / role: Android/iOS/Student, Teacher, Admin
+Source: mobile/src/components/abacus/AbacusVideosScreen.tsx:68-84, 207-230, 270-285
+path and Abacus catalog fetch failures are caught as empty arrays; grouping then renders “No videos for Abacus yet”
+or an empty level. Impact: service failures hide available lessons as an empty catalog across all three roles. Fix:
+preserve independent request errors and show retry/error state separately from valid empty results.
+HUI-087 | Classes list
+Priority: P2; Platform / role: Android/iOS/Admin
+Source: mobile/src/components/admin/AdminClassesScreen.tsx:17-22, 26-44; helper mobile/src/lib/admin-api.ts:232-240
+fetchAdminClasses does not check response success and maps error/malformed bodies to []; the screen reports a
+class count of zero and “No classes yet.” Impact: server/network failures appear as an empty school roster. Fix:
+preserve fetch status and show retry/error separately from a valid empty result.
+HUI-088 | Daily Dose word/question
+Priority: P2; Platform / role: Android/iOS/Student, Teacher, Admin
+Source: mobile/src/components/daily-dose/QuestionOfTheDayScreen.tsx:94-100, 154-162;
+mobile/src/components/daily-dose/WordOfTheDayScreen.tsx:32-38, 54-64; helper mobile/src/lib/daily-dose-api.ts:28-42
+the helper returns null for non-OK responses; both screens map null to no scheduled content and show “No
+question/word scheduled right now.” Rejected fetches have no catch/finally, so loading can persist. Impact: request
+failures are reported as no schedule or an indefinite load. Fix: expose fetch error separately from a valid no-slot
+response and add a retry state.
+=====PAGE 23=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 23
+HUI-091 | Learn subjects empty state
+Priority: P2; Platform / role: Android/iOS/Student
+Source: mobile/src/components/student/StudentLearnScreen.tsx:54-68, 121-141; helper mobile/src/lib/student.ts:138-158
+dashboard bootstrap returns null on a non-OK response; the screen stores null, clears loading, then renders “No
+subjects assigned yet.” Impact: a dashboard service failure appears as an unassigned student. Fix: distinguish fetch
+failure from a successful empty subject list and show retry/error feedback.
+HUI-092 | Calendar events
+Priority: P2; Platform / role: Android/iOS/Super Admin
+Source: mobile/src/components/super-admin/SuperAdminCalendarManager.tsx:51-54, 160; helper
+mobile/src/lib/super-admin/calendar.ts:12-18
+a non-OK events response becomes [], then the screen states “No events this month.” Impact: a failed calendar
+request appears to confirm there are no events. Fix: preserve the fetch error and render retry separately from an
+empty month.
+HUI-095 | Exams and exam questions
+Priority: P2; Platform / role: Android/iOS/Super Admin
+Source: mobile/src/components/super-admin/SuperAdminExamsManager.tsx:19-30, 72-86;
+mobile/src/components/super-admin/SuperAdminExamQuestionsScreen.tsx:60-72, 143, 218-222
+both screens catch API failures and show an error message but leave their initial arrays empty; the list still displays
+“No exams yet” or “No questions yet” alongside the failure. Impact: admins see contradictory empty-state copy after
+a failed read. Fix: suppress empty-state rows when load failed and provide retry.
+HUI-096 | Content Studio product selector
+Priority: P2; Platform / role: Android/iOS/Super Admin
+Source: mobile/src/components/super-admin/SuperAdminContentStudioManager.tsx:191-207, 670-728; helper
+mobile/src/lib/super-admin/products.ts:255-263
+non-OK product catalog responses become []; the selector then renders no product chips and prompts “Choose a
+product,” with no fetch error. Impact: catalog outages appear to be missing product configuration. Fix: return
+request status and show an error/retry state separately from a valid empty catalog.
+Native extension: mobile/src/components/super-admin/SuperAdminOmrManager.tsx:356-369 swallows
+fetchProducts failure as [], then withCbaProgramme injects CBA and selects it as the initial product; on catalog
+failure the OMR form can offer only this synthetic choice without a catalog error.
+Native extensions: SuperAdminProductsManager.tsx:134-156, 845 and
+SuperAdminProgramCoversManager.tsx:33-45 also rely on fetchProducts, which maps non-OK responses to []
+(mobile/src/lib/super-admin/products.ts:255-263); the product manager can show “No products yet” after a catalog
+failure. Native extensions include SuperAdminSchoolsManager.tsx:219-225 and
+SuperAdminContentStudioManager.tsx:191-207; both use mobile/src/lib/super-admin/products.ts:255-263, which
+maps non-OK catalog responses to []. These setup screens then omit product choices without displaying a load error.
+HUI-097 | OTT quota reset requests
+Priority: P2; Platform / role: Android/iOS/Super Admin
+Source: mobile/src/components/super-admin/SuperAdminQuotaRequestsManager.tsx:31-38, 94-117; helper
+mobile/src/lib/super-admin/quota-requests.ts:17-24
+non-OK responses become []; the screen then says “No pending requests” (or the selected status) without error
+feedback. Impact: pending quota requests can be hidden during service failure. Fix: preserve response errors and
+separate them from a valid empty result.
+HUI-098 | OMR assessment list
+Priority: P2; Platform / role: Android/iOS/Super Admin
+Source: mobile/src/components/super-admin/SuperAdminOmrManager.tsx:358-376, 996-998; helper
+mobile/src/lib/omr-api.ts:501-522
+the failed assessment request triggers an alert but leaves initial rows empty, so the list also displays “No OMR
+assessments yet.” Impact: a request failure appears to confirm no assessments exist. Fix: retain load-error state and
+suppress the empty copy until a successful response.
+=====PAGE 24=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 24
+HUI-100 | My Programs catalog
+Priority: P2; Platform / role: Android/iOS/Student
+Source: mobile/src/lib/learning-paths-catalog.ts:402-411; mobile/src/lib/student.ts:311-335;
+mobile/src/components/learning-paths/StreamingLearningPathsScreen.tsx:1864-1871
+when the primary student learning-path request fails, the fallback turns non-OK learning-path and OTT responses
+into []; catalog loading treats that as a successful empty result, and the screen renders “No products licensed for
+your school yet.” Impact: an API outage is presented as missing school licensing. Fix: return fallback request status
+and surface a retry/error state when both sources fail.
+Security & authentication (7)
+HUI-012 | Dashboard identity/role
+Priority: P2; Platform / role: Web/Electron/Super Admin
+Source: client/src/pages/super-admin-dashboard.tsx:118-132
+dashboard forces role super-admin, uses a fixed fallback identity/email, and writes userRole=super-admin; route is
+registered directly (App.tsx:240) and the global gate allows no-token visits and stored non-student roles
+(StudentProfileGate.tsx:23-30). Module checks then consume the forced role (:187-195). Backend authorization is a
+separate barrier for protected API calls. Fix: use verified role/identity and require role authorization at route entry.
+HUI-014 | Super Admin school; Admin student/teacher imports
+Priority: P2; Platform / role: Web/Electron + Android/iOS
+Source: client/src/lib/{school,student,teacher}-csv.ts:7-8; mobile/src/lib/{super-admin/school,student,teacher}-csv.ts:8-9
+downloadable CSV templates contain realistic names/identities and fixed passwords ([three fixed example
+passwords omitted in this report]). Import services accept and hash these as real credentials
+(studentCsvImport.js:267-342; teacherCsvImport.js:285-357; schoolCsvImport.js:200-221). Impact: uploading an
+unedited template creates accounts with known passwords and fictitious profiles. Fix: remove credential-bearing
+sample rows/use invalid placeholders and reject unchanged examples.
+HUI-018 | Electron API connection
+Priority: P1; Platform / role: Windows desktop
+Source: viswam-desktop/config.default.json:8; viswam-desktop/electron/main.cjs:13-14, 35-50, 113-130
+packaged default target is a public IP over HTTP; proxy forwards request headers/bodies over that transport.
+Packaged build includes the default config (viswam-desktop/package.json:38-42). Impact: credentials/tokens/data
+traverse without TLS. Fix: require HTTPS in packaged production; reject plain HTTP outside local development.
+HUI-020 | Smart TV API configuration
+Priority: P1; Platform / role: Samsung/LG TV
+Source: client/vite.tv.config.ts:8-26; client/src/lib/api-config.ts:59-64
+packaged Tizen/webOS builds embed default http://68.183.90.4:5000 and call the direct API. Impact: TV login
+credentials and API traffic use plaintext HTTP. Fix: require an HTTPS origin for production TV builds.
+Native extension: mobile/src/lib/api.ts:9-18 and mobile/app.config.ts:14-18 declare the same HTTP production API
+origin used by store builds; mobile/src/lib/youtube-embed.ts:5-8 uses the configured Web app origin with the same
+Vercel URL fallback.
+Native extension: mobile/src/lib/api.ts:10-24 uses http://68.183.90.4:5000 as the fallback production API;
+mobile/eas.json:45-54 explicitly injects the same HTTP URL into the store production profile, and
+mobile/app.config.ts:3-20 allows cleartext traffic to that host. The app sends authenticated API requests through this
+base (mobile/src/lib/api.ts:402-460).
+HUI-021 | Native API transport
+Priority: P1; Platform / role: Android/iOS + Android TV
+Source: mobile/src/lib/api.ts:9-23; mobile/eas.json:43-50; mobile/app.config.ts:3-24, 169-175;
+mobile/android/app/src/main/AndroidManifest.xml:31
+production/TV profiles set the public API to HTTP; app config repeats the host, opts iOS ATS into insecure loads, and
+enables Android cleartext. Impact: credentials/tokens/data can be intercepted. Fix: move to HTTPS and remove
+production cleartext exceptions; keep local HTTP for dev only.
+=====PAGE 25=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 25
+HUI-022 | Production API proxy
+Priority: P1; Platform / role: Web + desktop/browser
+Source: client/vercel.json:7-14
+production API and upload rewrites target the public IP over HTTP. Impact: API traffic leaves the HTTPS frontend for
+a plaintext origin connection. Fix: use a TLS-protected origin.
+HUI-074 | Account creation role selector
+Priority: P1; Platform / role: Web/unauthenticated registration
+Source: client/src/pages/auth/register.tsx:22, 123-129; backend/index.js:1436-1461; backend/models/User.js:28
+public registration submits caller-selected student or admin; the unauthenticated backend registration route accepts
+and saves the role, and the User schema permits admin. Impact: anyone reaching registration can create an admin
+account and obtain admin-role access. Fix: remove privileged roles from public self-registration and enforce
+server-side role allowlisting/invitation or provisioning.
+Suspected UI findings (7)
+HUI-S01 | Dashboard subject journey
+Priority: Suspected; Platform / role: Web/student
+Source: client/src/components/learning-ecosystem/StudentEcosystemHeader.tsx:88-100; client/src/pages/dashboard.tsx:594-649
+when browser-stored completion IDs are absent, subject journey cards show 0% although saved server
+overallProgress can be nonzero. Impact: migrated/new-device students may see inconsistent progress. Fix: confirm
+progress authority; fetch per-subject server progress or avoid asserting zero while unavailable.
+HUI-S02 | Electron launch window
+Priority: Suspected; Platform / role: Windows desktop
+Source: viswam-desktop/electron/main.cjs:265-270
+fixed 1366×900 initial size and 1024×640 minimum are not bounded to display work area in the inspected
+constructor. Impact: possible clipping on low-resolution/high-DPI screens. Fix: bound to work area; verify those
+display configurations.
+HUI-S03 | Local study-time fallback
+Priority: Suspected; Platform / role: Web/student dashboard
+Source: client/src/utils/studyTimeTracker.ts:14-50; caller client/src/pages/dashboard.tsx:112-116, 773, 882-889
+if both JWT/user identity lookups fail, tracking falls back to the shared studyTimeData key; the source itself warns
+that data may be shared across users. Impact: users on an identity-less/stale session could see another account's
+locally stored study time. Fix: avoid shared fallback for dashboard display and scope storage to a confirmed
+authenticated identity. Needs verification whether any supported authenticated token lacks the expected ID claims.
+HUI-S04 | Offline watch deep link
+Priority: Suspected; Platform / role: Android/iOS/Student
+Source: mobile/app/student/watch/[id].tsx:18-28; helper mobile/src/lib/ott-offline.ts:903-930
+an exception from getOfflineFile() bypasses setChecking(false) because the async effect has no catch/finally, leaving
+“Opening download…” indefinitely. Impact: local storage/index errors can trap the learner on the loading view. Fix:
+catch the lookup error and show a recoverable message/redirect. Verify against file-system/index failure conditions.
+The same persisted-store failure path may affect mobile/src/components/ott/OttDownloadsLibrary.tsx:135-175,
+197-208, 788: listOfflineFiles/listPendingOttDownloads can reject; initial load clears the loading flag in finally without
+an error state, so the untouched empty list can render “No downloads yet.” Verify with local-store read failures; show
+a recoverable error instead of the empty state.
+HUI-S05 | Abacus About marketing claim
+Priority: P2; Platform / role: Android/iOS
+Source: mobile/src/components/abacus/AbacusAboutScreen.tsx:190-192
+the static text claims “100% speed & accuracy”; no measurement source or qualification is present in the inspected
+UI/data path. Impact: users may interpret the absolute percentage as a guaranteed product outcome. Fix:
+substantiate and qualify the claim or replace it with non-quantified copy.
+=====PAGE 26=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 26
+HUI-S06 | Create school Abacus capacity
+Priority: Suspected; Platform / role: Android/iOS/Super Admin
+Source: mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx:351-355; helper
+mobile/src/lib/school-abacus.ts:148-172
+if Abacus is enabled without an entered “Default max students” value, create silently assigns maxStrength 40 to
+every generated Abacus class slot. The UI labels the field optional and does not disclose this fallback. Impact: a
+school receives an undisclosed 40-student cap per class. Fix: disclose the default or require/set an explicit capacity.
+Verify whether 40 is the intended product default.
+Native extension mobile/src/lib/school-product-assignments.ts:164-175 and caller
+mobile/src/components/super-admin/SuperAdminSchoolsManager.tsx:332, 921: saving assignments with the
+optional default field blank fills every enabled class slot (not only Abacus) with maxStrength 40. Verify that this
+undisclosed limit is the intended default for every product.
+HUI-S07 | OMR result and leaderboard class folders
+Priority: Suspected; Platform / role: Android/iOS/Admin/Teacher
+Source: mobile/src/lib/omr-browse-folders.ts:55-60; consumers mobile/src/components/omr/OmrResultsViews.tsx:626, 670 and
+OmrLeaderboardViews.tsx:381, 419
+when API data omits classNumber, fallback parses the first 1-2 digit number anywhere in assessment name as the
+class (e.g. an OT-1 label may become Class 1). Impact: assessments can be grouped under an unrelated class. Verify:
+inspect supported legacy assessment-name formats and confirm whether classNumber is guaranteed; if not, parse
+explicit class/grade markers or use “Unknown class.”
+=====PAGE 27=====
+Confidential | SkillHour V2 | QA audit and local test evidence Page 27
+APPENDIX / VERIFICATION AND HANDOVER
+Evidence, limitations and next steps
+Evidence status
+Scope is the supplied Codex audits, local fixture results and user screenshot from the authorized fork. The
+private repository was not independently re-opened for this compilation. File references correspond to the
+audited snapshot. UI checklist was marked fully reviewed; three reviewed rows had no review note
+(SuperAdminOttAccessMobile.tsx, mobile/app/super-admin/ott-access.tsx,
+mobile/src/components/OttSchoolAccessEditor.tsx). Functional coverage is not established by static coverage.
+OMR missing fixture examples: backend/scripts/omr/_test_fixtures/user_sheets/sheet_arjun_42.jpg and
+sheet_yashodha_49.jpg; other direct/photo/short_roll/multimark/no_program fixtures missing. Prior fixes
+ec1b9bdb, 1058d9dc, 323fb914, 98dbdee0 inspected. Baseline environment Python 3.12.10 using local
+.omr-test-deps. Generated caches restored; worktree reported clean.
+Recommended handover
+Area Verification before remediation sign-off
+Hardcoded UI and quota Mock fetch success, empty, failure and retry; compare actual data. Validate
+quota policy in staging.
+Casting / Volume Obtain affected TV models, sender OS, exact symptoms and supported receiver
+protocols; physical tests.
+Navigation Run remote tests for all five IDs plus keyboard/Back/focus restoration on
+intended platforms.
+OMR Restore missing fixtures, known answer key/roll and multiple physical sheets;
+compare independent captures, confidence, grade and device latency.
+Additional findings Engineering triage; retain original security priority; confirm suspected items
+before treating as confirmed.
+Source materials
+Application-wide UI audit and checklist; OTT quota follow-up source trace and screenshot; Casting Audit;
+Volume and Audio Audit; Navigation Audit; OMR Scanning Audit; OMR Baseline Test Report; OMR Root Cause
+Report. All supplied in the project conversation. Recommendations and test plans are proposed, not
+implemented.
+The company determines remediation authorization and acceptance criteria. Continue on the authorized fork/branch without
+production changes or upstream pushes.

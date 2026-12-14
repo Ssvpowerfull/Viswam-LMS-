@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How YouTube Casting Works — Research for SkillHour (13 Dec 2026)</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  :root { --ink:#1b1f24; --muted:#5b6470; --line:#d9dee4; --soft:#f4f6f8; --accent:#c2410c; --ok:#15803d; --warn:#b45309; }
+  * { box-sizing: border-box; }
+  body { font: 10.5pt/1.5 "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--ink); margin: 0; }
+  h1 { font-size: 22pt; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 14.5pt; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--ink); break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 16px 0 6px; break-after: avoid; }
+  p { margin: 0 0 8px; }
+  ul, ol { margin: 0 0 8px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  code { font: 9pt/1.3 Consolas, "Courier New", monospace; background: var(--soft); padding: 1px 4px; border-radius: 3px; }
+  pre { font: 8.8pt/1.45 Consolas, "Courier New", monospace; background: var(--soft); border: 1px solid var(--line); padding: 8px 10px; border-radius: 4px; white-space: pre-wrap; break-inside: avoid; margin: 6px 0 10px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; font-size: 9.5pt; break-inside: auto; }
+  th, td { border: 1px solid var(--line); padding: 5px 7px; vertical-align: top; text-align: left; }
+  th { background: var(--soft); font-weight: 600; }
+  tr { break-inside: avoid; }
+  .meta { color: var(--muted); margin-bottom: 14px; }
+  .box { border: 1px solid var(--line); border-left: 4px solid var(--ink); background: #fff; padding: 10px 12px; margin: 10px 0 12px; break-inside: avoid; }
+  .box.note { border-left-color: var(--warn); }
+  .box.key { border-left-color: var(--accent); }
+  .tag { display: inline-block; font-size: 8pt; font-weight: 600; padding: 0 6px; border-radius: 3px; border: 1px solid currentColor; white-space: nowrap; }
+  .off { color: var(--ok); } .com { color: var(--warn); } .inf { color: #6d28d9; }
+  .toc { columns: 2; column-gap: 24px; margin: 6px 0 0; padding-left: 18px; }
+  .page-break { break-before: page; }
+  .small { font-size: 9pt; color: var(--muted); }
+  .flow { font: 9pt/1.5 Consolas, "Courier New", monospace; background: var(--soft); border: 1px solid var(--line); padding: 10px 12px; border-radius: 4px; white-space: pre; break-inside: avoid; overflow: hidden; }
+</style>
+</head>
+<body>
+
+<h1>How YouTube Casting Works</h1>
+<div class="meta">Research for SkillHour casting (NEW-CAST-01) · 13 December 2026 · Viswam LMS, branch v2-testing</div>
+
+<div class="box key">
+  <strong>In one paragraph.</strong> When you cast from YouTube, your phone does <em>not</em> send the video to the TV. It finds the TV on the Wi-Fi, tells it <em>which</em> video to play and <em>from which second</em>, and from then on the TV downloads and plays the video itself from YouTube's servers. Your phone becomes a remote control: every play, pause or seek is a small message to the TV, and the TV tells every connected phone what it is doing, so all their screens stay in step. Because the TV owns the playback, you can lock the phone, leave the room or let its battery die and the video keeps playing.
+</div>
+
+<p><strong>How sure is each fact?</strong> Every claim is tagged with where it comes from:</p>
+<ul>
+  <li><span class="tag off">Official</span> Google or YouTube's own documentation or help pages.</li>
+  <li><span class="tag com">Community</span> open-source projects that reverse-engineered the protocol. Google does not document these and can change them at any time.</li>
+  <li><span class="tag inf">Inference</span> my reading of how the pieces fit together, not stated in a source.</li>
+</ul>
+
+<h2>Contents</h2>
+<ol class="toc">
+  <li>The three ways YouTube reaches a TV</li>
+  <li>Step 1: Finding the TV (discovery)</li>
+  <li>Step 2: Connecting to the TV</li>
+  <li>Step 3: Starting the YouTube app on the TV</li>
+  <li>Step 4: Playing the video (who streams it)</li>
+  <li>Step 5: Remote control messages</li>
+  <li>Step 6: Keeping phone and TV in sync</li>
+  <li>Step 7: Disconnect, stop, and resume</li>
+  <li>"Link with TV code" and companion mode</li>
+  <li>The YouTube Lounge (the cloud remote)</li>
+  <li>DIAL, the older method</li>
+  <li>Android TV apps (Cast Connect)</li>
+  <li>Google's rules for the sender's screen</li>
+  <li>Security notes</li>
+  <li>SkillHour vs YouTube: what we match, what is missing</li>
+  <li>Sources</li>
+</ol>
+
+<h2>1. The three ways YouTube reaches a TV</h2>
+<table>
+  <tr><th style="width:22%">Method</th><th>How the phone finds the TV</th><th>Needs the same Wi-Fi?</th><th>Status</th></tr>
+  <tr><td><strong>Google Cast</strong> (the Cast button)</td><td>Looks for TVs on the local network (mDNS), then connects directly to the TV.</td><td>Yes</td><td><span class="tag off">Official</span> The main method today.</td></tr>
+  <tr><td><strong>Link with TV code</strong></td><td>You type a number the TV shows; YouTube's servers pair the two devices.</td><td>No</td><td><span class="tag off">Official</span> Help page describes it; the protocol behind it is not documented.</td></tr>
+  <tr><td><strong>Companion mode</strong></td><td>Phone and TV are signed in to the same Google account; YouTube offers the pairing.</td><td>No (account-based)</td><td><span class="tag off">Official</span></td></tr>
+  <tr><td><strong>DIAL</strong></td><td>Older Netflix/YouTube standard that looked for TVs with SSDP and started the YouTube app on them.</td><td>Yes</td><td><span class="tag off">Official</span> (Wikipedia): Chromecast used it at launch in 2013 and has since moved to mDNS.</td></tr>
+</table>
+<p>SkillHour uses <strong>Google Cast</strong> only, which is the right choice: it works on Chromecast, Google TV and Android TV, and our TV is an Android TV.</p>
+
+<h2>2. Step 1: Finding the TV (discovery)</h2>
+<ul>
+  <li>Every Cast TV announces itself on the local network with <strong>mDNS</strong> (multicast DNS, the same system printers use), under the service name <code>_googlecast._tcp</code>. <span class="tag com">Community</span> (castv2 projects; matches Google's Bonjour setup for iOS apps)</li>
+  <li>The announcement carries the TV's friendly name (for example "Android TV"), an id, and the port, normally <strong>8009</strong>. <span class="tag com">Community</span></li>
+  <li>The phone app listens for these announcements and lists every TV it hears. This is why phone and TV must be on the <strong>same Wi-Fi</strong>: mDNS messages do not cross routers. <span class="tag off">Official</span> (YouTube help: same Wi-Fi required for Cast)</li>
+  <li>iPhones must declare the service in the app (<code>NSBonjourServices</code>) and ask for local-network permission, or they see no TVs. <span class="tag off">Official</span> (Google Cast iOS setup)</li>
+</ul>
+<div class="box note">
+  <strong>What we learned the hard way.</strong> Some networks drop mDNS: phone hotspots, guest Wi-Fi with "client isolation", and WSL on Windows, which sits behind its own virtual network. On 13 Dec our laptop could reach the TV directly (port 8009 open) while three mDNS searches in a row found nothing. YouTube hides this because the TV is usually already linked to your account or a TV code (section 9), which goes through YouTube's servers, not mDNS. <span class="tag inf">Inference</span> Our app now remembers TVs it has found once and connects to them directly when a search finds nothing.
+</div>
+
+<h2>3. Step 2: Connecting to the TV</h2>
+<ul>
+  <li>The phone opens a TCP connection to the TV on port 8009 and wraps it in <strong>TLS</strong> (encryption). <span class="tag com">Community</span></li>
+  <li>Every message is a small binary packet: a 4-byte length, then a <code>CastMessage</code> (Google protobuf) holding a source id, a destination id, a <em>namespace</em> (which "channel" the message is for) and a JSON text body. The schema file is <code>cast_channel.proto</code> in Chromium, now in Google's Open Screen library. <span class="tag com">Community</span></li>
+  <li>The phone calls itself <code>sender-0</code>; the TV's system is <code>receiver-0</code>. <span class="tag com">Community</span></li>
+  <li>The phone can check the TV is a genuine Cast device using a certificate the TV presents (device authentication). <span class="tag com">Community</span></li>
+</ul>
+<table>
+  <tr><th>Namespace (channel)</th><th>What it is for</th></tr>
+  <tr><td><code>urn:x-cast:com.google.cast.tp.connection</code></td><td>Open (<code>CONNECT</code>) and close (<code>CLOSE</code>) a virtual connection to the TV or to an app on it.</td></tr>
+  <tr><td><code>urn:x-cast:com.google.cast.tp.heartbeat</code></td><td><code>PING</code> / <code>PONG</code> about every 5 seconds. If pings stop, the TV drops the connection.</td></tr>
+  <tr><td><code>urn:x-cast:com.google.cast.receiver</code></td><td>Launch or stop an app on the TV (<code>LAUNCH</code>, <code>STOP</code>), read device status and volume.</td></tr>
+  <tr><td><code>urn:x-cast:com.google.cast.media</code></td><td>Media control: load, play, pause, seek, stop, and status. <span class="tag off">Official</span></td></tr>
+</table>
+
+<h2>4. Step 3: Starting the YouTube app on the TV</h2>
+<ul>
+  <li>The phone sends <code>LAUNCH</code> with an <strong>app id</strong>. The TV starts that receiver app and replies with a session id and a "transport id" for talking to the app. <span class="tag com">Community</span></li>
+  <li>Google offers a ready-made <strong>Default Media Receiver</strong>, app id <code>CC1AD845</code>, for apps that just want to play a video link. <span class="tag off">Official</span></li>
+  <li>YouTube does not use the default receiver. It has its <strong>own receiver app</strong> (the YouTube TV interface, called "Leanback"), which is the same YouTube you see when you open the app with the TV remote. On Android TV and Google TV the cast lands in the installed YouTube app. <span class="tag inf">Inference</span> (Google does not publish YouTube's receiver details)</li>
+  <li>SkillHour uses the Default Media Receiver <code>CC1AD845</code> on both desktop and phone. That is the standard choice for apps without their own TV receiver.</li>
+</ul>
+
+<h2>5. Step 4: Playing the video: who streams it?</h2>
+<div class="flow">Phone/laptop ──"play video X from 1:23"──▶ TV
+TV ──────────── downloads video X ──────────▶ YouTube / CDN servers
+Phone/laptop ◀──── "playing, at 1:24, 10:05 long" ──── TV</div>
+<ul>
+  <li>The phone sends <strong>which</strong> video to play, not the video itself. With the default receiver this is a <code>LOAD</code> message carrying the video's web address (<code>contentId</code>), its type (<code>contentType</code>, for example <code>video/mp4</code> or an HLS playlist), <code>streamType</code> (<code>BUFFERED</code> for normal videos, <code>LIVE</code> for live), a title and poster, <code>autoplay</code>, and <strong><code>currentTime</code></strong>: the second to start from. <span class="tag off">Official</span> (media messages reference)</li>
+  <li>YouTube's own receiver receives a YouTube <strong>video id</strong> and the playlist, then plays it exactly as if you had picked it with the TV remote, including choosing the quality for the TV's screen and connection. <span class="tag com">Community</span> (Lounge API: <code>setPlaylist</code> carries <code>videoIds</code>, <code>currentIndex</code>, <code>currentTime</code>)</li>
+  <li>The TV downloads the video straight from the servers, so the phone's battery, screen and Wi-Fi speed do not matter once it starts. <span class="tag off">Official</span> (sender checklist: after a phone drops, casting continues on the TV)</li>
+  <li><strong>Start position:</strong> YouTube starts the TV at the second you were watching on the phone. <span class="tag off">Official</span> (Cast codelab: playback continues from the local position)</li>
+</ul>
+<div class="box">
+  <strong>What this means for a paid or private video service like SkillHour.</strong> The TV fetches the video itself, so the address we hand it must work <em>for the TV</em>: no login cookie, no app-only header. We give the TV a short-lived signed link from our video host (Bunny). The TV never has the student's login. If a signed link expires during a long video, the phone asks our server for a fresh one (fix S-02).
+</div>
+
+<h2>6. Step 5: Remote control messages</h2>
+<p>All on the media channel <code>urn:x-cast:com.google.cast.media</code>, as JSON. <span class="tag off">Official</span></p>
+<table>
+  <tr><th style="width:18%">Message</th><th>Fields</th><th>What the TV does</th></tr>
+  <tr><td><code>LOAD</code></td><td><code>media</code> (address, type, stream type, title…), <code>autoplay</code> (default true), <code>currentTime</code></td><td>Loads the video and starts at <code>currentTime</code>. Errors: <code>LOAD_FAILED</code>, <code>LOAD_CANCELLED</code>, <code>INVALID_PLAYER_STATE</code>.</td></tr>
+  <tr><td><code>PLAY</code></td><td><code>mediaSessionId</code></td><td>Resumes.</td></tr>
+  <tr><td><code>PAUSE</code></td><td><code>mediaSessionId</code></td><td>Pauses.</td></tr>
+  <tr><td><code>SEEK</code></td><td><code>mediaSessionId</code>, <code>currentTime</code>, optional <code>resumeState</code> (<code>PLAYBACK_START</code> / <code>PLAYBACK_PAUSE</code>)</td><td>Jumps to the second given; can also play or pause after the jump.</td></tr>
+  <tr><td><code>STOP</code></td><td><code>mediaSessionId</code></td><td>Stops and ends that media session.</td></tr>
+  <tr><td><code>GET_STATUS</code></td><td>optional <code>mediaSessionId</code></td><td>Replies with the current status, to the asking phone only.</td></tr>
+  <tr><td>Volume</td><td><code>volume.level</code> (0.0–1.0), <code>volume.muted</code></td><td>Sets the video's own volume. TV/device volume is a separate message on the receiver channel.</td></tr>
+</table>
+<p>Every request carries a <code>requestId</code> so the phone can match the reply. The <code>mediaSessionId</code> comes from the TV's status after <code>LOAD</code>.</p>
+
+<h2>7. Step 6: Keeping phone and TV in sync</h2>
+<p>This is the part that was broken in SkillHour (NEW-CAST-01) and is the heart of how YouTube feels.</p>
+<ul>
+  <li>The TV is the <strong>single source of truth</strong>. The phone never assumes; it shows what the TV reports. <span class="tag off">Official</span></li>
+  <li>After every <code>LOAD</code>, <code>PLAY</code>, <code>PAUSE</code>, <code>SEEK</code>, <code>STOP</code> or volume change, the TV <strong>broadcasts</strong> a <code>MEDIA_STATUS</code> message to <em>every</em> connected phone. If the TV changes by itself (the video ends, buffering, someone uses the TV remote), it also broadcasts, with <code>requestId</code> 0. <span class="tag off">Official</span></li>
+  <li><code>MEDIA_STATUS</code> holds: <code>mediaSessionId</code>, <code>playerState</code> (<code>IDLE</code>, <code>PLAYING</code>, <code>PAUSED</code>, <code>BUFFERING</code>), <code>idleReason</code> (<code>FINISHED</code>, <code>CANCELLED</code>, <code>INTERRUPTED</code>, <code>ERROR</code>), <code>currentTime</code> in seconds, <code>playbackRate</code>, <code>volume</code>, <code>supportedMediaCommands</code> (pause, seek, volume, mute…), and <code>media</code> (including <code>duration</code>) when it changed. Only changed fields are sent. <span class="tag off">Official</span></li>
+  <li>Between messages, the phone's progress bar moves on by itself: last reported time plus the seconds passed while playing. Google's phone libraries do this for you (for example <code>getApproximateStreamPosition</code>). <span class="tag off">Official</span></li>
+  <li>Google's checklist <strong>requires</strong> the phone's controls to follow changes made elsewhere: another phone, the TV remote, or buttons on the device. <span class="tag off">Official</span></li>
+</ul>
+<div class="box key">
+  <strong>The sync rule in one line:</strong> one player at a time. While casting, the phone's own player is paused and hidden, the phone's controls send messages to the TV, and the time and bar on the phone come from the TV. That is what SkillHour now does on desktop (tested on your Android TV) and on the phone (code done, device test Monday).
+</div>
+
+<h2>8. Step 7: Disconnect, stop, and resume</h2>
+<table>
+  <tr><th style="width:26%">Situation</th><th>What should happen <span class="tag off">Official</span> (sender checklist)</th></tr>
+  <tr><td>User taps <strong>Stop casting</strong></td><td>The TV stops. Our addition: the phone continues the video locally from where the TV was.</td></tr>
+  <tr><td>Several phones connected, one leaves</td><td>That phone shows <strong>Disconnect</strong>, not Stop; the TV and the other phones keep going.</td></tr>
+  <tr><td>Phone loses Wi-Fi, sleeps, or its battery dies</td><td>Nothing happens on the TV: it keeps playing. The phone removes its cast controls.</td></tr>
+  <tr><td>User reopens the app later</td><td>If the TV is still playing that session, the phone <strong>reconnects automatically</strong>, the Cast button shows "connected", and the controls come back.</td></tr>
+  <tr><td>User navigates away inside the app</td><td>Casting must <strong>not</strong> stop. A small "mini controller" bar stays at the bottom of every screen.</td></tr>
+  <tr><td>TV crashes or loses power</td><td>Treated as a normal end of session.</td></tr>
+  <tr><td>Phone casts something new</td><td>It replaces what is playing (<code>idleReason: INTERRUPTED</code> for the old one).</td></tr>
+</table>
+
+<h2>9. "Link with TV code" and companion mode</h2>
+<p><span class="tag off">Official</span> (YouTube Help, "Watch YouTube on your smart TV")</p>
+<ul>
+  <li><strong>Cast</strong> needs phone and TV on the same Wi-Fi and the YouTube app open on the TV.</li>
+  <li><strong>TV code</strong> is for when they are on <em>different</em> networks: on the TV open YouTube → Settings → "Link with TV code" (newer versions: "Add a device"). A number appears. On the phone: Cast → "Link with TV code", type the number, Link. Codes are numbers only. Not available from computers.</li>
+  <li><strong>Companion mode</strong>: TV and phone signed in to the same Google account; the phone offers to connect and shows what is playing.</li>
+  <li>A linked TV stays linked until you unlink it, from the TV (Settings → Linked devices → Unlink all) or from the phone. Unlinking removes all linked devices; you need a new code to link again.</li>
+  <li>The phone can act as a full remote (Cast → Remote); the TV's own remote keeps working through HDMI-CEC.</li>
+</ul>
+
+<h2>10. The YouTube Lounge (the cloud remote behind "Play on TV")</h2>
+<p><span class="tag com">Community</span> Google does not document this. The open-source <em>ytlounge</em> project states plainly that it "can change at any time". Summarised here because it explains why YouTube casting is so reliable.</p>
+<ul>
+  <li>A TV running YouTube has a permanent <strong><code>screen_id</code></strong>. It survives the TV being switched off.</li>
+  <li><strong>Pairing with a TV code:</strong> the phone sends the code to <code>/api/lounge/pairing/get_screen</code> and gets back the TV's <code>screen_id</code>.</li>
+  <li><strong>Lounge token:</strong> the phone exchanges the <code>screen_id</code> for a <code>lounge_token</code> (<code>/api/lounge/pairing/get_lounge_token_batch</code>), valid about 13 days and refreshed as needed.</li>
+  <li><strong>Session:</strong> the phone opens a long-lived connection to YouTube's servers (<code>/api/lounge/bc/bind</code>) as a "remote control". Messages come back as length-prefixed JSON frames: the first ones give a session id and the current queue (<code>playlistModified</code> with the video ids).</li>
+  <li><strong>Commands</strong> go through YouTube's servers to the TV: <code>setPlaylist</code> (video ids, which one, start time), <code>addVideo</code>, <code>insertVideo</code> (play next), <code>removeVideo</code>, <code>clearPlaylist</code>. Other open-source clients also send play, pause and seek this way, but this README does not list them.</li>
+</ul>
+<div class="box">
+  <strong>Why this matters</strong> <span class="tag inf">Inference</span>: even when you "cast" on the same Wi-Fi, the YouTube TV app also joins this cloud "lounge". So the phone and TV can keep talking through YouTube's servers even if the local network is flaky, several phones can share one TV queue ("Add to TV queue"), and the TV stays findable after the first pairing. SkillHour has no such cloud channel; our phone talks to the TV only over the local network. Building one would be a big project and is not needed for school use on one Wi-Fi.
+</div>
+
+<h2>11. DIAL, the older method</h2>
+<ul>
+  <li>DIAL ("DIscovery And Launch") was made by <strong>Netflix and YouTube</strong> with help from Sony and Samsung. <span class="tag off">Official</span> (Wikipedia)</li>
+  <li>It uses UPnP/SSDP to find TVs on the same network and a small HTTP (REST) service on the TV to <strong>start, check and stop</strong> an app such as YouTube. No pairing needed. <span class="tag off">Official</span></li>
+  <li>DIAL only <em>starts</em> the TV app; the app then handles the video itself (for YouTube, via the Lounge above). <span class="tag inf">Inference</span></li>
+  <li>The first Chromecast (July 2013) used DIAL; Chromecast now uses mDNS. Some smart TVs still support DIAL for the YouTube and Netflix apps. <span class="tag off">Official</span></li>
+  <li>Not verified: exact SSDP search string, header names and launch URLs. The official DIAL specification page sits behind a Google sign-in, so I could not read it.</li>
+</ul>
+
+<h2>12. Android TV apps (Cast Connect)</h2>
+<p><span class="tag off">Official</span> (Google Cast, Android TV Receiver overview)</p>
+<ul>
+  <li>A normal phone Cast button can start a <strong>native Android TV app</strong> instead of a web receiver, using Google's Cast Connect library on the TV side.</li>
+  <li>The TV app then sends media status back to the phones, accepts their play/pause/seek, supports queues, tracks, and the TV's hardware remote, as if it were a web receiver.</li>
+  <li>For SkillHour this is the path if we ever want the cast to open <strong>our own SkillHour TV app</strong> (with its login and protections) instead of Google's plain video player. Optional; not needed now.</li>
+</ul>
+
+<h2>13. Google's rules for the sender's screen (design checklist)</h2>
+<p><span class="tag off">Official</span> These are the things a casting app must show on the phone or computer.</p>
+<table>
+  <tr><th style="width:24%">Area</th><th>Rule</th></tr>
+  <tr><td>Where controls appear</td><td>Cast dialog, volume controls, expanded controller, mini controller, notification, lock screen.</td></tr>
+  <tr><td>Media messages</td><td>Use the standard media channel to control playback.</td></tr>
+  <tr><td>Sync</td><td>Controls follow every change on the TV, even ones the phone did not make.</td></tr>
+  <tr><td>Expanded controller</td><td>Title or artwork; a loading indicator before playback starts; the TV's state; the right controls only; <strong>current time left of the seek bar, total length on the right</strong> (unless live); an easy way back to it.</td></tr>
+  <tr><td>Mini controller</td><td>A bar near the bottom on every screen except the expanded controller; tapping it opens the expanded controller.</td></tr>
+  <tr><td>Navigating away</td><td>Must not stop or disconnect casting.</td></tr>
+  <tr><td>Volume</td><td>Phone volume buttons and/or a slider (Android needs both); slider inside the Cast dialog; follows volume changes from elsewhere; never set a volume by itself; steps of 5% for video devices.</td></tr>
+  <tr><td>Notification (Android)</td><td>App icon, the video and TV name, basic controls, an "X" to stop casting; tapping opens the expanded controller.</td></tr>
+  <tr><td>Lock screen (Android)</td><td>Video and TV name, play controls, and the hardware volume buttons work while locked.</td></tr>
+  <tr><td>Reopen after a drop</td><td>Reconnect to the still-running TV session automatically.</td></tr>
+  <tr><td>Several phones</td><td>Show "Disconnect" (leave) rather than "Stop casting" (stop for everyone).</td></tr>
+</table>
+
+<h2>14. Security notes</h2>
+<ul>
+  <li>The phone-to-TV link is encrypted (TLS), but anyone on the same Wi-Fi can find and talk to a Cast TV. That is by design: casting has no password. <span class="tag com">Community</span></li>
+  <li>Whatever address the phone sends to the TV can be fetched by the TV without a login. So: <strong>send short-lived signed links</strong>, never a permanent public link to a paid video. SkillHour does this. <span class="tag inf">Inference</span></li>
+  <li>Screen-protection schools: casting is turned off in SkillHour when the school has screen protection on, because a TV can be filmed or captured. <span class="tag inf">Our policy</span></li>
+  <li>The YouTube lounge token works like a password for the TV link: anyone with it can control the TV until it expires. <span class="tag com">Community</span></li>
+</ul>
+
+<h2 class="page-break">15. SkillHour vs YouTube: what we match, what is missing</h2>
+<table>
+  <tr><th style="width:30%">Behaviour</th><th style="width:12%">YouTube</th><th style="width:16%">SkillHour desktop</th><th style="width:16%">SkillHour phone</th><th>Note</th></tr>
+  <tr><td>Find TVs on the same Wi-Fi (mDNS)</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Windows app only; WSL cannot see the Wi-Fi.</td></tr>
+  <tr><td>Find a TV when mDNS is blocked</td><td>Yes (cloud lounge)</td><td>Partly: remembers TVs found once</td><td>No</td><td>A TV never found before still needs one successful search.</td></tr>
+  <tr><td>TV streams the video itself</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Signed Bunny link; fresh link on expiry.</td></tr>
+  <tr><td>Start the TV where you were</td><td>Same second</td><td>5 s earlier</td><td>5 s earlier</td><td>Our choice so nothing is missed. One number to change if you want the exact second.</td></tr>
+  <tr><td>Pause the local player while casting</td><td>Yes</td><td>Yes</td><td>Yes (not in the web-page player)</td><td></td></tr>
+  <tr><td>Controls drive the TV</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Play/pause, seek bar, 10 s buttons.</td></tr>
+  <tr><td>Time and bar follow the TV, including TV-remote changes</td><td>Yes</td><td>Yes (within 5 s)</td><td>Yes</td><td>Desktop also asks the TV every 5 s.</td></tr>
+  <tr><td>Stop casting → continue on the device</td><td>Stops on TV; resuming on the phone is not documented</td><td>Yes, 5 s earlier</td><td>Yes, 5 s earlier</td><td>We do more than YouTube here.</td></tr>
+  <tr><td>Keep casting when you leave the video screen</td><td>Yes (mini controller)</td><td>No: closing the player ends casting</td><td>No</td><td><strong>Gap.</strong></td></tr>
+  <tr><td>Reconnect when the app reopens</td><td>Yes</td><td>No</td><td>Partly (Google's phone library keeps the session)</td><td><strong>Gap.</strong></td></tr>
+  <tr><td>Notification and lock-screen controls</td><td>Yes</td><td>n/a</td><td>No</td><td><strong>Gap</strong> (Android).</td></tr>
+  <tr><td>TV volume slider in the app</td><td>Yes</td><td>No</td><td>Phone volume buttons only</td><td><strong>Gap.</strong></td></tr>
+  <tr><td>TV queue / play next</td><td>Yes</td><td>No</td><td>No</td><td>Not needed for lessons.</td></tr>
+  <tr><td>Link with TV code (different networks)</td><td>Yes</td><td>No</td><td>No</td><td>Would need our own TV app and a cloud channel.</td></tr>
+  <tr><td>Open our own TV app (Cast Connect)</td><td>YouTube app opens</td><td>Google's player</td><td>Google's player</td><td>Optional future step.</td></tr>
+</table>
+<p><strong>Suggested next steps, in order of value for classrooms:</strong></p>
+<ol>
+  <li>Keep casting when the student closes or leaves the video screen, with a small "Playing on TV" bar to come back (mini controller).</li>
+  <li>Reconnect to the TV when the app is reopened, instead of losing control of a video that is still playing.</li>
+  <li>A TV volume slider in the cast controls.</li>
+  <li>On Android: notification and lock-screen controls.</li>
+</ol>
+<p class="small">None of these are started. Each needs your approval first.</p>
+
+<h2>16. Sources</h2>
+<p class="small">Read in full on 13 Dec 2026 unless marked.</p>
+<ul class="small">
+  <li>Google Cast: Sender design checklist — developers.google.com/cast/docs/design_checklist/sender <span class="tag off">Official</span></li>
+  <li>Google Cast: Media playback messages — developers.google.com/cast/docs/media/messages <span class="tag off">Official</span></li>
+  <li>Google Cast: Android TV Receiver overview (Cast Connect) — developers.google.com/cast/docs/android_tv_receiver <span class="tag off">Official</span></li>
+  <li>Google Cast codelab: Cast-enable an Android app — developers.google.com/cast/codelabs/cast-videos-android <span class="tag off">Official</span> (search summary)</li>
+  <li>YouTube Help: Watch YouTube on your smart TV — support.google.com/youtube/answer/6035697 <span class="tag off">Official</span></li>
+  <li>Chromecast Help: Cast from the YouTube app and YouTube.com — support.google.com/chromecast/answer/2995235 <span class="tag off">Official</span> (search summary)</li>
+  <li>Google Cast autoplay / "Up next" UX guidelines (PDF) — developers.google.com/cast/downloads/GoogleCastAutoplayUXGuidelines.pdf <span class="tag off">Official</span> (search summary)</li>
+  <li>Wikipedia: Discovery and Launch (DIAL) — en.wikipedia.org/wiki/Discovery_and_Launch</li>
+  <li>DIAL specification — sites.google.com/a/dial-multiscreen.org/dial (not readable: behind a Google sign-in)</li>
+  <li>ytlounge (YouTube Lounge API client) — github.com/desvaters/ytlounge <span class="tag com">Community</span></li>
+  <li>castv2 protocol notes — github.com/dylanmckay/gcast/blob/master/PROTOCOL.md; npmjs.com/package/castv2; github.com/adipose/castv2-mock-device <span class="tag com">Community</span> (search summaries)</li>
+  <li>SkillHour code: viswam-desktop/electron/cast-sender.cjs, client/src/components/ott/DesktopCastControl.tsx, mobile/src/components/ott/OttCastMediaLoader.tsx (commits 7d0e752, 536deb3)</li>
+</ul>
+
+</body>
+</html>

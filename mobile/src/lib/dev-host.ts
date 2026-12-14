@@ -112,8 +112,14 @@ export function resolveDevBaseUrl(
     return `http://127.0.0.1:${defaultPort}`;
   }
 
-  if (trimmed) return trimmed;
-  return fallback.replace(/\/$/, '');
+  // HUI-021: release builds talk to the API over HTTPS only; a plain-HTTP value falls back to the HTTPS default.
+  const releaseUrl = trimmed || fallback.replace(/\/$/, '');
+  if (!releaseUrl.startsWith('https://') && fallback.startsWith('https://')) {
+    // eslint-disable-next-line no-console
+    console.error(`[api] Refusing non-HTTPS API URL in a release build: ${releaseUrl}`);
+    return fallback.replace(/\/$/, '');
+  }
+  return releaseUrl;
 }
 
 /**

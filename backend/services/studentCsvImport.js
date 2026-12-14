@@ -11,6 +11,7 @@ import {
   resolvePrimaryProductCode,
 } from '../constants/products.js';
 import { assertCanEnrollStudentInClass } from './productLicenseService.js';
+import { isPublishedSamplePassword, PUBLISHED_SAMPLE_PASSWORD_ERROR } from '../utils/samplePasswords.js';
 
 import {
   buildAccountLookupFilter,
@@ -22,11 +23,9 @@ import {
 export const STUDENT_CSV_HEADERS =
   'name,username,password,classnumber,section,productcode,phone,email,rollnumber';
 
-export const STUDENT_CSV_EXAMPLE_ROW =
-  'John Doe,johndoe,MyPass123,7,A,VISWAM_PRIME,9876543210,john@school.com,101';
 
 export function buildStudentCsvTemplateContent() {
-  return `${STUDENT_CSV_HEADERS}\n${STUDENT_CSV_EXAMPLE_ROW}\n`;
+  return `${STUDENT_CSV_HEADERS}\n`;
 }
 
 const HEADER_ALIASES = {
@@ -277,6 +276,10 @@ export async function processStudentCsvUpload(fileBuffer, originalName, adminId)
 
       if (!plainPassword || plainPassword.length < 6) {
         errors.push(`Row ${i + 1}: password is required (min 6 characters)`);
+        continue;
+      }
+      if (isPublishedSamplePassword(plainPassword)) {
+        errors.push(`Row ${i + 1}: ${PUBLISHED_SAMPLE_PASSWORD_ERROR}`);
         continue;
       }
 

@@ -1,12 +1,14 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import * as Linking from 'expo-linking';
 import { Ionicons } from '@expo/vector-icons';
 import { LoadingView } from '@/src/components/LoadingView';
 import { SaButton, SaField, SaMessage } from '@/src/components/super-admin/form-ui';
 import { SaPanel } from '@/src/components/super-admin/premium-ui';
 import { API_BASE_URL, getToken } from '@/src/lib/api';
 import { pickSpreadsheetFile, uploadMultipartFile } from '@/src/lib/upload-csv-native';
+import { saveCsvToDevice } from '@/src/lib/save-csv-download';
 import {
   addDoseDays,
   DAILY_DOSE_ADVANCE_DAYS,
@@ -37,9 +39,18 @@ export function SuperAdminDailyDoseManager() {
   const [thinkSeconds, setThinkSeconds] = useState('30');
   const [isActive, setIsActive] = useState(true);
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
-    const rows = await listDailyDoseEntries(tab);
+    let rows: DailyDoseEntry[];
+    try {
+      rows = await listDailyDoseEntries(tab);
+    } catch (err) {
+      setLoadError(loadErrorMessage(err, 'Daily Dose entries'));
+      setLoading(false);
+      return;
+    }
+    setLoadError('');
     setEntries(rows);
     const hit = rows.find((r) => r.publishDate === publishDate);
     if (tab === 'word') {
@@ -93,9 +104,18 @@ export function SuperAdminDailyDoseManager() {
     }
   };
 
-  const downloadTemplate = () => {
-    const url = `${API_BASE_URL}/api/super-admin/daily-dose/csv-template?type=${tab}&token=${encodeURIComponent(getToken() || '')}`;
-    void Linking.openURL(url);
+  const downloadTemplate = async () => {
+    setMsg('');
+    try {
+      const token = await getToken();
+      const res = await fetch(`${API_BASE_URL}/api/super-admin/daily-dose/csv-template?type=${tab}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Could not download template (HTTP ${res.status})`);
+      await saveCsvToDevice(`daily-dose-${tab}-template.csv`, await res.text(), 'Save template', 'share');
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : 'Could not download template');
+    }
   };
 
   const uploadCsv = async () => {
@@ -104,17 +124,12 @@ export function SuperAdminDailyDoseManager() {
     setUploading(true);
     setMsg('');
     try {
-      const res = await uploadMultipartFile(
-        `/api/super-admin/daily-dose/upload-csv?type=${tab}`,
-        file,
-        'file',
-      );
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json.success) {
-        setMsg(json.message || 'CSV upload failed');
+      const res = await uploadMultipartFile(`/api/super-admin/daily-dose/upload-csv?type=${tab}`, file);
+      if (!res.ok) {
+        setMsg(res.message || 'Could not import CSV');
         return;
       }
-      setMsg(json.message || 'CSV imported');
+      setMsg(res.message || 'CSV imported');
       void load();
     } catch {
       setMsg('CSV upload failed');
@@ -142,7 +157,7 @@ export function SuperAdminDailyDoseManager() {
       </View>
 
       <View style={styles.csvRow}>
-        <SaButton label="Download CSV template" onPress={downloadTemplate} variant="secondary" />
+        <SaButton label="Download CSV template" onPress={downloadTemplate} variant="outline" />
         <SaButton
           label={uploading ? 'Uploading…' : 'Upload next 15 days'}
           onPress={() => void uploadCsv()}
@@ -223,10 +238,11 @@ export function SuperAdminDailyDoseManager() {
         )}
 
         <SaButton label={saving ? 'Saving…' : 'Save'} onPress={() => void save()} loading={saving} />
-        <SaMessage text={msg} type={msg.includes('Could') ? 'error' : 'success'} />
+        <SaMessage text={msg} type={msg.includes('Could') ? 'error' : 'info'} />
       </SaPanel>
 
       <SaPanel title="Next 15 days">
+        {loadError ? <LoadErrorView message={loadError} onRetry={() => void load()} /> : null}
         {[...entries]
           .filter((row) => row.publishDate >= todayDateKey() && row.publishDate <= addDoseDays(todayDateKey(), DAILY_DOSE_ADVANCE_DAYS - 1))
           .sort((a, b) => a.publishDate.localeCompare(b.publishDate))

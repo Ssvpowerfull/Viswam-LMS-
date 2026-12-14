@@ -1,0 +1,32 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Backend (port 5001)",
+      "type": "shell",
+      "command": "npm start",
+      "options": { "cwd": "${workspaceFolder}/backend", "env": { "PORT": "5001" } },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "panel": "dedicated", "group": "demo" }
+    },
+    {
+      "label": "Web app (port 5174)",
+      "type": "shell",
+      "command": "npm run dev -- --port 5174 --strictPort",
+      "options": {
+        "cwd": "${workspaceFolder}/client",
+        "env": { "VITE_API_URL": "http://localhost:5001", "VITE_BACKEND_URL": "http://localhost:5001" }
+      },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "panel": "dedicated", "group": "demo" }
+    },
+    {
+      "label": "Start demo",
+      "dependsOn": ["Backend (port 5001)", "Web app (port 5174)"],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    }
+  ]
+}

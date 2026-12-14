@@ -1,3 +1,4 @@
+import { loadFailed } from '@/src/lib/http-error';
 import { saFetch } from './fetch';
 import { createListCache } from './list-cache';
 
@@ -61,7 +62,8 @@ export function clearSchoolAdminsCache(): void {
 
 export async function fetchSchoolAdmins(): Promise<SchoolAdmin[]> {
   const res = await saFetch<SchoolAdmin[]>('/api/super-admin/admins');
-  if (!res.ok || !Array.isArray(res.data)) return [];
+  if (!res.ok) throw loadFailed(res, 'schools');
+  if (!Array.isArray(res.data)) return [];
   const rows = res.data.map((a) => ({
     ...a,
     _id: String(a._id || (a as { id?: string }).id || ''),
@@ -106,12 +108,24 @@ export async function createSchoolAdmin(payload: Record<string, unknown>): Promi
 export async function updateSchoolAdmin(
   id: string,
   payload: Record<string, unknown>,
-): Promise<{ ok: boolean; message?: string }> {
-  const res = await saFetch(`/api/super-admin/admins/${id}`, {
+): Promise<{
+  ok: boolean;
+  message?: string;
+  duplicateField?: string;
+  duplicateValue?: string;
+  data?: { id?: string; _id?: string };
+}> {
+  const res = await saFetch<{ id?: string; _id?: string }>(`/api/super-admin/admins/${id}`, {
     method: 'PUT',
     body: JSON.stringify(payload),
   });
-  return { ok: res.ok, message: res.message };
+  return {
+    ok: res.ok,
+    message: res.message,
+    duplicateField: res.duplicateField,
+    duplicateValue: res.duplicateValue,
+    data: res.data,
+  };
 }
 
 export async function deleteSchoolAdmin(id: string): Promise<{ ok: boolean; message?: string }> {

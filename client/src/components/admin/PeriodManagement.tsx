@@ -1,3 +1,5 @@
+import { LoadError } from '@/components/LoadError';
+import { loadErrorMessage } from '@/lib/http-error';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'wouter';
 import { Label } from '@/components/ui/label';
@@ -10,7 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { fetchAdminPeriods, restudyAdminPeriod, type SchoolPeriod } from '@/lib/periods';
-import { fetchProducts, productLabel, type Product } from '@/lib/products';
+import { fetchSchoolAdminProducts, productLabel, type Product } from '@/lib/products';
 import { AdminPageShell, AdminPanel, adminPremiumOutlineBtn } from '@/components/admin/admin-ui';
 import { SuperAdminEmptyState } from '@/components/super-admin/premium';
 import { useToast } from '@/hooks/use-toast';
@@ -30,15 +32,20 @@ export default function PeriodManagement({ readOnly = false }: Props = {}) {
   const [productFilter, setProductFilter] = useState('all');
   const [restudyBusyId, setRestudyBusyId] = useState<string | null>(null);
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const [p, prods] = await Promise.all([
         fetchAdminPeriods(undefined, productFilter === 'all' ? undefined : productFilter),
-        fetchProducts(),
+        fetchSchoolAdminProducts(),
       ]);
       setPeriods(p);
       setProducts(prods);
+    } catch (err) {
+      setPeriods([]);
+      setLoadError(loadErrorMessage(err, 'periods'));
     } finally {
       setLoading(false);
     }
@@ -113,8 +120,10 @@ export default function PeriodManagement({ readOnly = false }: Props = {}) {
 
       {loading ? (
         <div className="flex justify-center py-16">
-          <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald)]" />
+          <Loader2 className="h-8 w-8 animate-spin text-[var(--brand-emerald-strong)]" />
         </div>
+      ) : loadError ? (
+        <LoadError message={loadError} onRetry={() => void load()} />
       ) : periods.length === 0 ? (
         <AdminPanel variant="premium">
           <SuperAdminEmptyState

@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,10 +15,17 @@ export function AdminClassesScreen() {
   const [loading, setLoading] = useState(true);
   const [classes, setClasses] = useState<AdminClassRow[]>([]);
 
+  const [loadError, setLoadError] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
-    setClasses(await fetchAdminClasses());
-    setLoading(false);
+    setLoadError('');
+    try {
+      setClasses(await fetchAdminClasses());
+    } catch (err) {
+      setLoadError(loadErrorMessage(err, 'classes'));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -30,7 +39,7 @@ export function AdminClassesScreen() {
       <View style={styles.header}>
         <DsText variant="h1">Classes</DsText>
         <DsText variant="body" color="muted">
-          {classes.length} class{classes.length === 1 ? '' : 'es'} in your school
+          {loadError ? 'Classes could not be loaded' : `${classes.length} class${classes.length === 1 ? '' : 'es'} in your school`}
         </DsText>
       </View>
       <FlatList
@@ -38,9 +47,13 @@ export function AdminClassesScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         ListEmptyComponent={
-          <DsText variant="body" color="muted" style={styles.empty}>
-            No classes yet. Add classes from the web admin if needed.
-          </DsText>
+          loadError ? (
+            <LoadErrorView message={loadError} onRetry={() => void load()} />
+          ) : (
+            <DsText variant="body" color="muted" style={styles.empty}>
+              No classes yet. Add classes from the web admin if needed.
+            </DsText>
+          )
         }
         renderItem={({ item }) => (
           <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>

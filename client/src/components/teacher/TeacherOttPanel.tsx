@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Download,
@@ -17,6 +19,7 @@ import { OttMonthlyQuotaCard } from "@/components/ott/OttMonthlyQuotaCard";
 import { OttUsagePanel } from "@/components/ott/OttUsagePanel";
 import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
+import { pickDesktopCastUrls } from "@/lib/desktop-cast";
 import { OttActiveDownloadsBanner } from "@/components/ott/OttActiveDownloadsBanner";
 import { formatFileSize } from "@/lib/format-bytes";
 import {
@@ -117,13 +120,21 @@ export function TeacherOttPanel({
     [localFiles],
   );
 
+  const [catalogError, setCatalogError] = useState("");
   const loadAll = useCallback(async () => {
     setLoading(true);
     setQuotaLoading(true);
+    setCatalogError("");
     const [q, catalog, saved, desktop, local] = await Promise.all([
       fetchTeacherOttQuota(),
-      fetchTeacherOttCatalog(),
-      fetchTeacherOttDownloads(),
+      fetchTeacherOttCatalog().catch((err) => {
+        setCatalogError(loadErrorMessage(err, "OTT videos"));
+        return [];
+      }),
+      fetchTeacherOttDownloads().catch((err) => {
+        setCatalogError(loadErrorMessage(err, "saved downloads"));
+        return [];
+      }),
       desktopApp ? Promise.resolve(null) : fetchDesktopAppInfo(),
       desktopApp ? listDesktopOfflineOtt("teacher") : Promise.resolve([]),
     ]);
@@ -254,8 +265,9 @@ export function TeacherOttPanel({
 
         await refreshAppStorage();
         notifyDesktopOttOfflineChanged("teacher");
-        const saved = await fetchTeacherOttDownloads();
-        setDownloads(saved);
+        // the save already succeeded; a failed list refresh must not be reported as "Save failed"
+        const saved = await fetchTeacherOttDownloads().catch(() => null);
+        if (saved) setDownloads(saved);
         const q = await fetchTeacherOttQuota();
         setQuota(q);
 
@@ -491,7 +503,9 @@ export function TeacherOttPanel({
         <OttActiveDownloadsBanner items={activeDownloads} onCancel={cancelActiveDownload} />
       ) : null}
 
-      {filteredBrowse.length === 0 ? (
+      {catalogError ? <LoadError message={catalogError} onRetry={() => void loadAll()} /> : null}
+
+      {catalogError && filteredBrowse.length === 0 ? null : filteredBrowse.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-12 text-center">
           <Tv className="mx-auto mb-4 h-12 w-12 text-slate-300" />
           <h3 className="text-lg font-semibold text-slate-700">No OTT videos in your scope</h3>
@@ -654,6 +668,7 @@ export function TeacherOttPanel({
         onClose={() => setStreaming(null)}
         contentId={streaming?.contentId}
         audience="teacher"
+        castUrls={pickDesktopCastUrls(streaming)}
         onPlaybackStarted={() => {
           const contentId = streaming?.contentId;
           if (!contentId) return;

@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/LoadError';
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { CalendarDays } from 'lucide-react';
@@ -38,10 +39,13 @@ export default function StudentTimetableView({
   isLoading: isLoadingProp,
   schoolName: schoolNameProp,
 }: Props) {
-  const { data: fetchedEntries = [], isLoading: fetchLoading } = useTimetableEntries(
+  const { data: fetchedData, isLoading: fetchLoading, isError: fetchFailed, refetch } = useTimetableEntries(
     {},
     { enabled: !entriesProp }
   );
+  const fetchedEntries = fetchedData ?? [];
+  // v5 keeps cached data on a failed refetch, so only a failure with nothing cached replaces the grid (HUI-052)
+  const loadFailed = !entriesProp && fetchFailed && fetchedData === undefined;
 
   const rawEntries = entriesProp ?? fetchedEntries;
   const isLoading = isLoadingProp ?? (entriesProp ? false : fetchLoading);
@@ -92,6 +96,10 @@ export default function StudentTimetableView({
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="h-14 bg-gray-100 animate-pulse rounded-xl" />
               ))}
+            </div>
+          ) : loadFailed ? (
+            <div className="p-4">
+              <LoadError message="Could not load your timetable." onRetry={() => void refetch()} />
             </div>
           ) : (
             <div className="p-3 sm:p-4">

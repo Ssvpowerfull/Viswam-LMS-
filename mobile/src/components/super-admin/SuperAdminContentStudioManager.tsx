@@ -1,3 +1,5 @@
+import { LoadErrorView } from '@/src/components/LoadErrorView';
+import { loadErrorMessage } from '@/src/lib/http-error';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -187,8 +189,11 @@ export function SuperAdminContentStudioManager() {
     [items, previewContentId],
   );
 
+  // A failed product read must not look like "no product lines" (HUI-096).
+  const [productsError, setProductsError] = useState('');
   const loadBase = useCallback(async () => {
     setBootLoading(true);
+    setProductsError('');
     try {
       // Cached products render instantly and let the curriculum fetch start
       // right away instead of waiting for the products round trip.
@@ -198,8 +203,11 @@ export function SuperAdminContentStudioManager() {
         setProductCode((prev) => prev || cached[0]?.code || '');
         setBootLoading(false);
       }
-      const prods = await fetchProducts();
-      if (prods.length) {
+      const prods = await fetchProducts({ strict: true }).catch((err: unknown) => {
+        setProductsError(loadErrorMessage(err, 'products'));
+        return null;
+      });
+      if (prods?.length) {
         setProducts(prods);
         setProductCode((prev) => prev || prods[0]?.code || '');
       }
@@ -704,6 +712,7 @@ export function SuperAdminContentStudioManager() {
       />
 
       <SaPanel title="Product line" subtitle="Choose a product to upload curriculum">
+        {productsError ? <LoadErrorView message={productsError} onRetry={() => void loadBase()} /> : null}
         <ChipRow items={productChips} selected={productCode} onSelect={handleProductChange} />
         {productCode && selectedProduct ? (
           curriculumLoading || provisioning ? (

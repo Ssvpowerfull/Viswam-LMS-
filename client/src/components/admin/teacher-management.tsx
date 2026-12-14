@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { HttpError } from "@/lib/http-error";
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,7 +18,6 @@ import { schoolAdminApiUrl } from '@/lib/school-admin-api';
 import { downloadTeacherCsvTemplate, uploadTeachersCsv } from '@/lib/teacher-csv';
 import {
   fetchAdminProductWorkspace,
-  fetchProducts,
   fetchSchoolLicenseAssignments,
   productLabel,
   type Product,
@@ -337,6 +338,7 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
   const uiVariant = schoolAdminId ? ('premium' as const) : ('default' as const);
   const adminApi = (path: string) => schoolAdminApiUrl(path, schoolAdminId);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [teachersLoadError, setTeachersLoadError] = useState("");
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classes, setClasses] = useState<Class[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -390,13 +392,14 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
     }
     setLoadingLicenses(true);
     try {
-      const [workspace, products, licenses] = await Promise.all([
+      const [workspace, licenses] = await Promise.all([
         fetchAdminProductWorkspace(schoolAdminId, { force: true }),
-        fetchProducts(),
         fetchSchoolLicenseAssignments(schoolAdminId),
       ]);
       setProductWorkspace(workspace);
-      const catalog = workspace?.products?.length ? workspace.products : products;
+      // the school's own products; the full catalog route is super-admin only
+      const products = workspace?.products || [];
+      const catalog = products;
       setCatalogProducts(catalog);
       const rows =
         licenses.length > 0
@@ -454,6 +457,7 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
   };
 
   const fetchTeachers = async () => {
+    setTeachersLoadError("");
     try {
       const token = localStorage.getItem('authToken');
       const response = await fetch(`${adminApi('')}/teachers`, {
@@ -464,7 +468,7 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
       });
       
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        throw new HttpError(response.status, "Could not load teachers.");
       }
       
       const data = await response.json();
@@ -491,38 +495,9 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
       setTeachers(mappedTeachers);
     } catch (error) {
       console.error('Failed to fetch teachers:', error);
-      // Set mock data for development
-      setTeachers([
-        {
-          id: '1',
-          fullName: 'Dr. Sarah Johnson',
-          username: 'sarah.johnson',
-          email: 'sarah.johnson@school.edu',
-          phone: '+1234567890',
-          department: 'Mathematics',
-          qualifications: 'PhD in Mathematics',
-          subjects: [
-            { id: '1', name: 'Calculus', code: 'MATH101' },
-            { id: '2', name: 'Algebra', code: 'MATH102' }
-          ],
-          isActive: true,
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: '2',
-          fullName: 'Prof. Michael Brown',
-          username: 'michael.brown',
-          email: 'michael.brown@school.edu',
-          phone: '+1234567891',
-          department: 'Physics',
-          qualifications: 'PhD in Physics',
-          subjects: [
-            { id: '3', name: 'Mechanics', code: 'PHYS101' }
-          ],
-          isActive: true,
-          createdAt: new Date().toISOString()
-        }
-      ]);
+      setTeachers([]);
+      // HttpError = the server answered with an error; anything else = the request never got there
+      setTeachersLoadError(error instanceof HttpError ? error.message : "Could not load teachers. Check your connection and try again.");
     }
   };
 
@@ -758,7 +733,7 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
         toast({
           title: 'Could not add teacher',
           description: legacyApi
-            ? `The server at ${API_BASE_URL} is running old backend code. Restart the backend after pulling latest code, or redeploy to production (206.189.179.75).`
+            ? `The server at ${API_BASE_URL} is running old backend code. Restart or redeploy the backend with the latest code.`
             : errorMsg,
           variant: 'destructive',
         });
@@ -1248,7 +1223,7 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
           : 'Add teachers and assign book products — pick classes or levels and subjects/categories from the school license.'
       }
     >
-      {!mobileParity ? (
+      {!mobileParity && !teachersLoadError ? (
       <AdminStatGrid
         variant={uiVariant}
         stats={[
@@ -1905,7 +1880,9 @@ const TeacherManagement = ({ schoolAdminId, mobileParity = false }: TeacherManag
           })}
         </div>
 
-        {filteredTeachers.length === 0 && (
+        {teachersLoadError ? (
+          <LoadError className="py-16" message={teachersLoadError} onRetry={() => void fetchTeachers()} />
+        ) : filteredTeachers.length === 0 && (
           <div className="text-center py-16">
             <div className="w-24 h-24 bg-gradient-to-r from-orange-500 to-orange-400 rounded-full flex items-center justify-center mx-auto mb-6 shadow-xl">
               <Users className="w-12 h-12 text-white" />

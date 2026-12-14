@@ -1,3 +1,4 @@
+import { loadFailed } from '../http-error';
 import { saFetch } from './fetch';
 
 export type PeriodContentItem = {
@@ -45,7 +46,8 @@ export async function fetchProductPeriods(productCode: string): Promise<ProductP
   const res = await saFetch<ProductPeriod[]>(
     `/api/super-admin/periods?productCode=${encodeURIComponent(productCode)}`,
   );
-  return res.ok && Array.isArray(res.data) ? res.data : [];
+  if (!res.ok) throw loadFailed(res, 'periods');
+  return Array.isArray(res.data) ? res.data : [];
 }
 
 export async function searchPeriodContentOptions(

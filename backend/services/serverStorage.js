@@ -40,8 +40,8 @@ async function readVolume(targetPath) {
   const usedBytes = Math.max(0, totalBytes - freeBytes);
   const usedDenom = usedBytes + availableBytes;
   const usedPercent = usedDenom > 0 ? (usedBytes / usedDenom) * 100 : 0;
+  // No folder path in the reply: the server's directory layout is not for the apps to show.
   return {
-    path: targetPath,
     totalBytes,
     usedBytes,
     freeBytes,
@@ -56,7 +56,7 @@ export async function readServerStorage() {
   const volumes = [
     {
       id: 'uploads',
-      label: 'Upload storage',
+      label: 'Upload disk',
       ...uploads,
     },
   ];
@@ -76,7 +76,7 @@ export async function readServerStorage() {
           ...system,
         });
       } else {
-        volumes[0].label = 'Server storage';
+        volumes[0].label = 'Server disk';
       }
     } catch {
       /* uploads disk alone is still the disk videos write to */

@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, Trash2, Upload, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -50,9 +52,18 @@ export default function DailyDoseManagement() {
   const [wordForm, setWordForm] = useState(() => emptyWordForm(todayDateKey()));
   const [questionForm, setQuestionForm] = useState(() => emptyQuestionForm(todayDateKey()));
 
+  const [loadError, setLoadError] = useState("");
   const load = useCallback(async () => {
     setLoading(true);
-    const rows = await listDailyDoseEntries(tab);
+    let rows: DailyDoseEntry[];
+    try {
+      rows = await listDailyDoseEntries(tab);
+    } catch (err) {
+      setLoadError(loadErrorMessage(err, "Daily Dose entries"));
+      setLoading(false);
+      return;
+    }
+    setLoadError("");
     setEntries(rows);
     const selectedDate = tab === "word" ? wordForm.publishDate : questionForm.publishDate;
     const match = rows.find((r) => r.publishDate === selectedDate);
@@ -400,6 +411,8 @@ export default function DailyDoseManagement() {
           <div className="flex justify-center py-6">
             <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
           </div>
+        ) : loadError ? (
+          <LoadError message={loadError} onRetry={() => void load()} />
         ) : recent.length === 0 ? (
           <p className="text-sm text-muted-foreground">No entries yet.</p>
         ) : (

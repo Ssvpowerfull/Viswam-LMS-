@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/LoadError";
+import { loadErrorMessage } from "@/lib/http-error";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BookOpen, Layers, PersonStanding, School, Users } from "lucide-react";
 import { fetchAdminProductWorkspace } from "@/lib/products";
@@ -138,16 +140,22 @@ export default function AdminTeachersMobile() {
     { code?: string; name?: string; structureType?: string }[]
   >([]);
 
+  const [loadError, setLoadError] = useState("");
+  // a failed first load must not show 0 teachers; after a failed refresh the last good counts stay
+  const countsUnknown = Boolean(loadError) && teachers.length === 0;
   const load = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
     else setLoading(true);
 
-    const [rows, workspace] = await Promise.all([
+    setLoadError("");
+    const [rows, workspace] = await Promise.allSettled([
       fetchAdminTeachers(),
       fetchAdminProductWorkspace(),
     ]);
-    setTeachers(rows);
-    setProductCatalog(workspace?.products || []);
+    if (rows.status === "fulfilled") setTeachers(rows.value);
+    else setLoadError(loadErrorMessage(rows.reason, "teachers"));
+    // null workspace = failed read; keep the current product names rather than blanking them
+    if (workspace.status === "fulfilled" && workspace.value) setProductCatalog(workspace.value.products || []);
     setLoading(false);
     setRefreshing(false);
   }, []);
@@ -182,17 +190,25 @@ export default function AdminTeachersMobile() {
     <VdPage className="pt-4">
       <VdPageHeader
         title="Teachers"
-        subtitle={`${summary.assigned} assigned · ${summary.withProducts} with products · ${summary.totalTeachingClasses} classes teaching`}
+        subtitle={
+          countsUnknown
+            ? "Teacher counts unavailable"
+            : `${summary.assigned} assigned · ${summary.withProducts} with products · ${summary.totalTeachingClasses} classes teaching`
+        }
         size="md"
       />
+      {countsUnknown ? null : (
       <div className="mb-4 flex gap-2">
         <SummaryChip label="Assigned" value={summary.assigned} icon={Users} />
         <SummaryChip label="With products" value={summary.withProducts} icon={Layers} />
         <SummaryChip label="Classes" value={summary.totalTeachingClasses} icon={School} />
       </div>
+      )}
 
       <div className="space-y-2.5">
-        {teachers.length === 0 ? (
+        {loadError ? (
+          <LoadError message={loadError} onRetry={() => void load(true)} />
+        ) : teachers.length === 0 ? (
           <VdEmptyState
             icon={Users}
             message="No teachers yet. Ask your platform administrator to add teacher accounts."

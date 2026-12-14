@@ -2559,10 +2559,10 @@ export async function processTeacherOmrSheet(req, res) {
         normalizeTestNameLabel(detectedTestName) !== assessmentTestName,
     );
     const rollNeedsReview = Boolean(
-      scan.rollNumberComplete &&
-        scan.rollNumber &&
-        Number.isFinite(Number(scan.rollNumberConfidence)) &&
-        Number(scan.rollNumberConfidence) < 0.72,
+      !scan.rollNumberComplete ||
+        (scan.rollNumber &&
+          Number.isFinite(Number(scan.rollNumberConfidence)) &&
+          Number(scan.rollNumberConfidence) < 0.72),
     );
 
     let studentFound = null;

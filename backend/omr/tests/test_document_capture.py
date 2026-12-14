@@ -34,6 +34,49 @@ def test_complete_omr_is_ready(processor, sheet, tmp_path):
     assert len(result['markSignature']) == 400
 
 
+@pytest.mark.parametrize(('marks', 'statuses', 'roll', 'answer_marked'), [
+    ([(8, 4), (9, 7)], ['confident', 'confident'], '47', True),
+    ([(9, 7)], ['unmarked', 'confident'], '7', True),
+    ([(8, 4)], ['confident', 'unmarked'], '4', True),
+    ([(8, 4), (9, 3), (9, 7)], ['confident', 'ambiguous'], '4', True),
+    ([], ['unmarked', 'unmarked'], '', False),
+])
+def test_configured_roll_review_keeps_readable_answers(
+    processor, sheet, tmp_path, marks, statuses, roll, answer_marked,
+):
+    page = sheet.copy()
+    h, w = page.shape[:2]
+    template = processor.live_template
+
+    def fill(option):
+        center = (round(option['x'] * w), round(option['y'] * h))
+        cv2.circle(page, center, 10, (0, 0, 0), -1)
+
+    if answer_marked:
+        fill(template['questions'][0]['options'][0])
+    for column, digit in marks:
+        fill(template['rollNumber'][column]['options'][digit])
+
+    path = tmp_path / 'marked-sheet.png'
+    assert cv2.imwrite(str(path), page)
+    result = processor.process(
+        str(path), str(ROOT / 'scripts/omr/omr_template.json'),
+        expected_roll_length=2, roll_alignment='right',
+    )
+
+    assert result['ok'], result
+    assert result['answers']['1'] == (['A'] if answer_marked else [])
+    assert result['answeredCount'] == int(answer_marked)
+    assert result['rollNumber'] == roll
+    assert [digit['status'] for digit in result['rollNumberDigits']] == statuses
+    assert result['rollNumberAmbiguousPositions'] == [
+        i for i, status in enumerate(statuses, 1) if status == 'ambiguous'
+    ]
+    complete = all(status == 'confident' for status in statuses)
+    assert result['rollNumberComplete'] is complete
+    assert ('roll-number-incomplete-teacher-may-edit' in result['warnings']) is not complete
+
+
 def test_live_signature_distinguishes_marks_but_not_exposure(processor, sheet, tmp_path):
     pages = []
     h, w = sheet.shape[:2]

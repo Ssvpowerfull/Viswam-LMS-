@@ -1623,17 +1623,16 @@ def scan(
     # pen-only micro-search as a mostly-filled one. Still never run on soft
     # fallbacks / blank sheets — micro-search would hit printed glyphs.
     # Also skip when roll ring anchors are sparse — recovery invents digits
-    # from the neighboring row (verified on latest_test.jpg).
+    # from the neighboring row (verified on latest_test.jpg). For configured
+    # lengths, leave unmarked required columns for the teacher to review.
     filled_n = sum(1 for d in roll_digits if d != '_')
-    short_roll_recovery = bool(
-        expected_roll_length and expected_roll_length <= 4 and filled_n >= 1
-    )
     if (
         (not soft_fallback)
         and (not roll_use_zone_offset)
-        and (filled_n >= 3 or short_roll_recovery)
+        and expected_roll_length is None
+        and filled_n >= 3
         and '_' in roll_digits
-        and warp_lock >= (0.65 if short_roll_recovery and filled_n < 3 else 0.55)
+        and warp_lock >= 0.55
     ):
         for idx, pos in enumerate(roll_template_positions):
             if roll_digits[idx] != '_':
@@ -1643,8 +1642,7 @@ def scan(
                 fr, d, lc = header_metrics(opt['x'], opt['y'], search=16, position=pos['position'])
                 opts.append((str(opt['digit']), float(header_ink_score(fr, d, lc))))
             label, conf, ambiguous = pick_single(opts, min(header_threshold, 58.0))
-            recovery_floor = 0.80 if short_roll_recovery and filled_n < 3 else 0.70
-            if label is not None and not ambiguous and conf >= recovery_floor:
+            if label is not None and not ambiguous and conf >= 0.70:
                 # Never invent a weak leading/trailing 0 into a blank column.
                 if label == '0' and conf < 0.85:
                     continue
@@ -1659,6 +1657,7 @@ def scan(
     if (
         (not soft_fallback)
         and (not roll_use_zone_offset)
+        and expected_roll_length is None
         and 7 <= filled_n < 10
         and warp_lock >= 0.55
     ):
@@ -1737,7 +1736,7 @@ def scan(
     # roll from the un-warped template position instead: on a hard photo
     # that's sometimes the closer guess. Keep it only if it actually reads
     # a complete roll, since an incomplete retry is no improvement.
-    if not roll_number_complete and align_field is not None:
+    if not roll_number_complete and align_field is not None and not roll_ambiguous_positions:
         raw_positions = []
         for pos in roll_template_positions:
             opts = []
@@ -1799,6 +1798,13 @@ def scan(
                 'roll-number-untrusted:' + ('mostly-zero' if mostly_zero else 'low-confidence')
             )
 
+    # A configured roll uses every selected column. The variable-length
+    # decoder trims edge blanks, so enforce the configured length after
+    # choosing the final read, including the authoritative circle grid.
+    if expected_roll_length and len(roll_number) != expected_roll_length:
+        roll_number_complete = False
+        warnings.append(f'roll-number-expected-length:{expected_roll_length}')
+
     # Per-position detail for the mobile digit-verification UI: what was
     # read at each of the 10 roll columns, its own confidence, and whether
     # it needs teacher attention. `status` lets the client highlight only
@@ -1812,10 +1818,10 @@ def scan(
     for idx, d in enumerate(roll_digits):
         position = idx + 1
         conf = float(roll_confidences[idx]) if idx < len(roll_confidences) else 0.0
-        if d == '_':
+        if position in roll_ambiguous_set:
+            status, digit = 'ambiguous', None if d == '_' else d
+        elif d == '_':
             status, digit = 'unmarked', None
-        elif position in roll_ambiguous_set:
-            status, digit = 'ambiguous', d
         elif conf < MIN_ROLL_CONFIDENCE:
             status, digit = 'low-confidence', d
         else:
@@ -1827,8 +1833,6 @@ def scan(
             'status': status,
         })
 
-    # Defer hard reject until after answer decode — short/unclear roll can still
-    # keep answer bubbles for the teacher to attach a typed roll number.
     header_field_recovery = bool(
         roll_use_zone_offset or program_use_zone_offset or low_res_input or warp_lock < 0.92
     )
@@ -2283,7 +2287,6 @@ def scan(
         overall_confidence = float(min(1.0, max(overall_confidence, 0.97)))
 
     answered_n = len([1 for a in answers.values() if a])
-    total_q = max(len(answers), 1)
 
     # Phone / Expo Go stills under ~2200px long edge — soft warn + confidence
     # cap only. Never hard-reject (in-app scanner + gallery must still work).
@@ -2329,44 +2332,6 @@ def scan(
             'localizationMethod': method,
             'warpLock': round(warp_lock, 3),
             'cornersVerified': False,
-            'blurVariance': round(blur_var, 1),
-            'threshold': round(float(threshold), 2),
-            'qualityScore': round(qscore, 1),
-            'qualityChecks': quality_report.get('checks'),
-            'correctedImageSaved': bool(save_corrected_path) and os.path.exists(save_corrected_path or ''),
-        }
-
-    # Blank / unreadable roll with no salvageable answers → reject.
-    # Incomplete roll WITH enough answers → keep sheet; teacher types roll in the app.
-    # Ignore a few phantom marks on blank reference sheets.
-    min_answers_to_keep = max(3, int(total_q * 0.04))
-    if not roll_number_complete and answered_n < min_answers_to_keep:
-        hint = roll_info.get('display') or roll_number or '__________'
-        reason = roll_info.get('reason') or 'empty'
-        detail = {
-            'empty': 'No roll-number bubbles detected.',
-            'gaps': 'Roll has gaps — fill digits left-to-right with no blank columns in between.',
-            'ambiguous': 'Some roll columns have more than one bubble filled.',
-            'low-confidence': 'Roll bubbles are too light or unclear.',
-        }.get(reason, 'Roll number not clear.')
-        print(
-            f'[omr-debug] FAILURE_REASON=roll-unreadable reason={reason} rollNumberComplete={roll_number_complete} '
-            f'answeredCount={answered_n} minAnswersToKeep={min_answers_to_keep}',
-            file=sys.stderr,
-            flush=True,
-        )
-        return {
-            'ok': False,
-            'error': f'{detail} Read: {hint}. Fill all used roll columns clearly (left to right).',
-            'rollNumber': roll_number,
-            'rollNumberComplete': False,
-            'rollNumberConfidence': round(roll_mean_conf, 3),
-            'rollNumberAmbiguousPositions': roll_ambiguous_positions,
-            'rollNumberDigits': roll_number_digits,
-            'warnings': warnings,
-            'aligned': aligned,
-            'localizationMethod': method,
-            'cornersVerified': True,
             'blurVariance': round(blur_var, 1),
             'threshold': round(float(threshold), 2),
             'qualityScore': round(qscore, 1),

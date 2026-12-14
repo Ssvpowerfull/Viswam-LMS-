@@ -100,7 +100,7 @@ export function OmrDocumentScanner({
           discarded: job.discarded,
           error: job.error,
           sheetNumber: job.discarded ? 0 : sheetNumber,
-          rollNumber: job.result?.rollNumber,
+          rollNumber: job.result?.rollNumberComplete ? job.result.rollNumber : undefined,
         };
       }),
     );
@@ -133,9 +133,9 @@ export function OmrDocumentScanner({
 
     for (const job of batch.jobs) {
       if (job.discarded || job.delivered || !job.result || committing.current.has(job.captureId)) continue;
-      // Only add sheets that actually have bubbled answers. Empty failed reads
-      // used to land in Captured as blank A/B/C/D and looked like “nothing recorded”.
-      const usable = hasAnswers(job.result);
+      // A readable sheet with an incomplete roll still belongs in Captured
+      // for manual review, even if the student left every answer blank.
+      const usable = hasAnswers(job.result) || (job.result.ok && job.result.rollNumberComplete === false);
       const canDeliver =
         usable &&
         (job.state === 'COMPLETED' || job.state === 'NEEDS_REVIEW' || job.state === 'FAILED');
@@ -172,7 +172,7 @@ export function OmrDocumentScanner({
     for (const job of batch.jobs) {
       if (job.discarded || !job.delivered || !job.result) continue;
       const roll = String(job.result.rollNumber || '').trim().toUpperCase();
-      if (roll && alreadySubmitted.has(roll)) continue;
+      if (job.result.rollNumberComplete && roll && alreadySubmitted.has(roll)) continue;
       onScanned(job.result, job.uri);
     }
   }, [batch, visible, queueSig, onScanned, existingScannedRolls]);
@@ -186,7 +186,7 @@ export function OmrDocumentScanner({
     );
     const uris = batch.jobs
       .filter((job) => {
-        if (job.discarded) return false;
+        if (job.discarded || !job.result?.rollNumberComplete) return false;
         const roll = String(job.result?.rollNumber || '').trim().toUpperCase();
         return Boolean(roll && submitted.has(roll) && !stillWorking.has(roll));
       })

@@ -670,6 +670,9 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
         selected={productCode}
         onSelect={(code) => {
           setProductCode(code);
+          // Drop the old program's lists now; otherwise Class/Subject show (and save) them until the new ones load.
+          setClasses([]);
+          setSubjects([]);
           setClassNum("");
           setSubjectId("");
           setAbacusCategory("");

@@ -103,7 +103,7 @@ export function signedLinkExpiresSoon(url: string | null | undefined, now = Date
 /** Same short codes and wording as mobile (C-03), plus the Windows-only scan/firewall case. */
 export const DESKTOP_CAST_ERROR_TEXT: Record<string, string> = {
   NO_DEVICES:
-    'No TV found. Check that the TV (Chromecast or Google TV) is on the same Wi‑Fi as this PC, and allow SkillHour through Windows Firewall when asked.',
+    'No TV found. Check that the TV (smart TV, Chromecast or Google TV) is switched on and on the same Wi‑Fi as this PC, and allow SkillHour through Windows Firewall when asked.',
   DISCOVERY_FAILED:
     "Couldn't search for TVs. Allow SkillHour through Windows Firewall (private networks), then try again.",
   CONNECT_FAILED: "Couldn't connect to the TV. Check that the TV and this PC are on the same Wi‑Fi.",

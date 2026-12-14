@@ -3,7 +3,8 @@ const fs = require('fs');
 const http = require('http');
 const { app, BrowserWindow, Menu, shell, dialog, session, ipcMain, screen } = require('electron');
 const ottOffline = require('./ott-offline.cjs');
-const { registerCastIpc, createRememberingDiscovery, discoverCastDevices } = require('./cast-sender.cjs');
+const { registerCastIpc, createRememberingDiscovery, discoverCastDevices, combineTvDiscovery } = require('./cast-sender.cjs');
+const { discoverDlnaRenderers } = require('./dlna-sender.cjs');
 
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
@@ -778,10 +779,13 @@ if (!gotLock) {
     registerOttOfflineIpc();
     castIpc = registerCastIpc({
       ipcMain,
-      discover: createRememberingDiscovery({
-        discover: () => discoverCastDevices(),
-        file: path.join(app.getPath('userData'), 'cast-tvs.json'),
-      }),
+      discover: combineTvDiscovery(
+        createRememberingDiscovery({
+          discover: () => discoverCastDevices(),
+          file: path.join(app.getPath('userData'), 'cast-tvs.json'),
+        }),
+        () => discoverDlnaRenderers(),
+      ),
     });
 
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, callback) => {

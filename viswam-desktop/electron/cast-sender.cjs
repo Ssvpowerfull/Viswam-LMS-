@@ -7,6 +7,7 @@ const tls = require('tls');
 const os = require('os');
 const { EventEmitter } = require('events');
 const { NS, encodeMessage, frame, createFrameParser } = require('./cast-protocol.cjs');
+const { DlnaSession } = require('./dlna-sender.cjs');
 
 const SERVICE = '_googlecast._tcp.local';
 const DEFAULT_MEDIA_RECEIVER = 'CC1AD845';
@@ -428,11 +429,26 @@ function createRememberingDiscovery({ discover, file, fs = require('fs'), reach 
   };
 }
 
+/**
+ * Chromecast and DLNA scans side by side. One failing scan must not hide the other's TVs;
+ * a TV that speaks both is listed once, as Chromecast (richer controls).
+ */
+function combineTvDiscovery(cast, dlna) {
+  return async () => {
+    const [c, d] = await Promise.allSettled([cast(), dlna()]);
+    if (c.status === 'rejected' && d.status === 'rejected') throw c.reason;
+    const castTvs = c.status === 'fulfilled' ? c.value : [];
+    const castHosts = new Set(castTvs.map((t) => t.host));
+    const dlnaTvs = d.status === 'fulfilled' ? d.value.filter((t) => !castHosts.has(t.host)) : [];
+    return [...castTvs, ...dlnaTvs];
+  };
+}
+
 /** IPC surface used by preload.cjs. One TV session at a time. */
 function registerCastIpc({
   ipcMain,
   discover = discoverCastDevices,
-  createSession = (device) => new CastSession(device),
+  createSession = (device) => (device.kind === 'dlna' ? new DlnaSession(device) : new CastSession(device)),
 }) {
   const devices = new Map();
   let active = null;
@@ -465,7 +481,7 @@ function registerCastIpc({
     if (!isHttpsUrl(url) || (fallbackUrl && !isHttpsUrl(fallbackUrl))) return { ok: false, code: 'BAD_MEDIA_URL' };
 
     await stopActive();
-    const session = createSession({ host: device.host, port: device.port });
+    const session = createSession(device);
     active = session;
     const sender = event.sender;
     const notify = (payload) => {
@@ -527,5 +543,6 @@ module.exports = {
   CastSession,
   canReachCastDevice,
   createRememberingDiscovery,
+  combineTvDiscovery,
   registerCastIpc,
 };

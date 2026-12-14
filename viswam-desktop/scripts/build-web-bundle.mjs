@@ -22,7 +22,7 @@ const env = {
   VITE_MEDIA_BASE_URL:
     process.env.VITE_MEDIA_BASE_URL ||
     process.env.VISWAM_API_URL?.replace(/\/$/, '') ||
-    'https://api.your-domain.com', // HUI-018: HTTPS only; real domain pending (B1)
+    'https://skillhour-api-production.up.railway.app', // HUI-018: HTTPS only; real domain pending (B1)
 };
 
 function run(cmd, args, cwd) {

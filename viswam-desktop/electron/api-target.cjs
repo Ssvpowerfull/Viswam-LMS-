@@ -4,7 +4,7 @@
  * HUI-018: production API origin. Placeholder until the real HTTPS API domain exists (blocker B1) —
  * a packaged build then fails closed (cannot connect) instead of sending tokens over plain HTTP.
  */
-const PRODUCTION_API_URL = 'https://api.your-domain.com';
+const PRODUCTION_API_URL = 'https://skillhour-api-production.up.railway.app';
 const LOCAL_API_URL = 'http://localhost:5000';
 
 function isPrivateLanApi(url) {

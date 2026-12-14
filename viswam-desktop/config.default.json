@@ -5,5 +5,5 @@
   "useBundledWeb": true,
   "bundledWebPort": 4173,
   "openDevToolsOnStart": false,
-  "apiProxyTarget": "https://api.your-domain.com"
+  "apiProxyTarget": "https://skillhour-api-production.up.railway.app"
 }

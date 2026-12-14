@@ -17,7 +17,7 @@ const INSECURE_HTTP_HOSTS = [
 ] as const;
 
 const PRODUCTION_URLS = {
-  API: 'https://api.your-domain.com', // keep in sync with src/lib/api.ts; real domain pending (B1)
+  API: 'https://skillhour-api-production.up.railway.app', // keep in sync with src/lib/api.ts; real domain pending (B1)
   WEB_APP: 'https://viswam-lms-frontend.vercel.app',
 } as const;
 

@@ -8,7 +8,7 @@ import { isPrivateLanHost, resolveDevBaseUrl, resolveWebAppBaseUrl } from '@/src
 
 export const PRODUCTION_URLS = {
   /** LMS backend (login, periods, super-admin, uploads, abacus). HUI-021: HTTPS only; real domain pending (B1). */
-  API: 'https://api.your-domain.com',
+  API: 'https://skillhour-api-production.up.railway.app',
   /** Web client loaded in WebView */
   WEB_APP: 'https://viswam-lms-frontend.vercel.app',
 } as const;

@@ -104,7 +104,7 @@ async function main() {
     VITE_MEDIA_BASE_URL:
       storeEnv.VITE_MEDIA_BASE_URL ||
       process.env.VITE_MEDIA_BASE_URL ||
-      'https://api.your-domain.com', // HUI-018: HTTPS only; real domain pending (B1)
+      'https://skillhour-api-production.up.railway.app', // HUI-018: HTTPS only; real domain pending (B1)
   };
 
   console.log('\nStep 1/3: Generate app icon…');

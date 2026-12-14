@@ -11,7 +11,7 @@ Write-Host 'Generating SkillHour app icon...' -ForegroundColor Cyan
 npm run generate-icon
 
 Write-Host 'Building web bundle for desktop (same-origin /api proxy to production VPS)...' -ForegroundColor Cyan
-$env:VITE_MEDIA_BASE_URL = 'https://api.your-domain.com'  # HUI-018: HTTPS only; real domain pending (B1)
+$env:VITE_MEDIA_BASE_URL = 'https://skillhour-api-production.up.railway.app'  # HUI-018: HTTPS only; real domain pending (B1)
 Remove-Item Env:VITE_API_URL_PROD -ErrorAction SilentlyContinue
 npm run build:client
 

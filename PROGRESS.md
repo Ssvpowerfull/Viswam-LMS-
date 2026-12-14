@@ -7,9 +7,9 @@ Updated as each step finishes. Branch: `release/viswam-final`, built on `origin/
 | # | Task | Status |
 |---|------|--------|
 | 1 | Final review of every flow against the QA audit PDF (OMR, casting, Spaces, Bunny) | Done; failures fixed below |
-| 2 | Build the SkillHour APK and the Windows EXE, check that both reach the backend | Waiting for the Railway URL |
+| 2 | Build the SkillHour APK and the Windows EXE, check that both reach the backend | EXE done and checked on Railway; APK building |
 | 3 | Copy the APK and the EXE to `C:\Users\LENOVO\Downloads\New folder (2)` | Pending |
-| 4 | Deploy the backend to Railway; push (PDFs we created left out); open the PR | Railway login needed from the user |
+| 4 | Deploy the backend to Railway; push (PDFs we created left out); open the PR | Railway live; push and PR pending |
 
 ## 1. Final review results (local backend + QA database)
 
@@ -45,3 +45,8 @@ Updated as each step finishes. Branch: `release/viswam-final`, built on `origin/
 - Tools checked: GitHub CLI logged in with write access. Android toolchain ready in `~/android-build` (JDK 17, SDK 36). Railway CLI installed, not logged in.
 - The local history (from a zip) shares no commits with `origin/main`, so the PR branch is `origin/main` plus our changes applied on top.
 - Fixes F1–F3 made and tested on the PR branch.
+- Railway: project `skillhour-backend`, service `skillhour-api`, https://skillhour-api-production.up.railway.app (Dockerfile with Python and OpenCV; volume at `/app/uploads`; QA Atlas database; Atlas access list opened to 0.0.0.0/0 with your OK). Health 200. On Railway: OMR end to end 12/12; read sweep 90 OK, 0 server errors.
+- Apps now point at Railway: the placeholder `api.your-domain.com` was replaced in the mobile and desktop config. The web `vercel.json` and the server nginx scripts are unchanged.
+- Windows EXE: `SkillHour-Setup-1.0.6.exe` (86 MB, unsigned). Linux needs Wine for the installer step, so it was packaged with Windows Node in `E:\SkillHour\build-final-14dec`. The walkthrough on Railway: 16 screens, all 4 roles, 0 failed API calls.
+- APK: release build signed with a new SkillHour key kept outside git (`~/viswam-lms/keys`, back it up).
+- Expo SDK 58: checked, not upgraded. See `docs/EXPO_SDK58_UPGRADE_CHECK.md`.

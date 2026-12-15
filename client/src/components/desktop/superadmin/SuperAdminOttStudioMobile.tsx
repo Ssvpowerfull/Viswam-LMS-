@@ -37,6 +37,7 @@ import {
   type Product,
 } from "@/lib/products";
 import { API_BASE_URL } from "@/lib/api-config";
+import { fetchPathTopicFolders, type PathTopicFolder } from "@/lib/super-admin/path-topic-folders";
 import {
   sortVideosByChapter,
   videoCatalogChapterLabel,
@@ -97,6 +98,8 @@ function authHeaders(): HeadersInit {
 }
 
 /** Desktop (.exe) OTT Studio — upload, school restrictions, and catalog (parity with mobile APK). */
+const NEW_CHAPTER = "__new__";
+
 export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => void }) {
   const { toast } = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -119,6 +122,9 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
   const [abacusLevel, setAbacusLevel] = useState("");
   const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
   const [chapter, setChapter] = useState("");
+  // Chapters (Paths folders) of the selected program; students see one folder per chapter.
+  const [chapterFolders, setChapterFolders] = useState<PathTopicFolder[]>([]);
+  const [chapterFolderId, setChapterFolderId] = useState(NEW_CHAPTER);
   const [title, setTitle] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileUrl, setFileUrl] = useState("");
@@ -152,6 +158,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
     () => isAbacusOttProduct(productCode, selectedProduct?.name),
     [productCode, selectedProduct?.name],
   );
+  const pickedChapter = isAbacusProduct ? null : chapterFolders.find((f) => f._id === chapterFolderId) ?? null;
 
   const levelBased = useMemo(
     () => isLevelBasedProduct(selectedProduct) && !isAbacusProduct,
@@ -198,6 +205,28 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
     void loadAbacusOttCatalog().then((catalog) => {
       if (!cancelled) setAbacusCatalog(catalog);
     });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAbacusProduct, productCode]);
+
+  useEffect(() => {
+    setChapterFolders([]);
+    setChapterFolderId(NEW_CHAPTER);
+    if (!productCode || isAbacusProduct) return;
+    let cancelled = false;
+    fetchPathTopicFolders(productCode)
+      .then((rows) => {
+        if (cancelled) return;
+        const active = rows
+          .filter((f) => f.isActive !== false)
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name));
+        setChapterFolders(active);
+        if (active.length) setChapterFolderId(active[0]._id);
+      })
+      .catch(() => {
+        /* no list: the Chapter name box below still works */
+      });
     return () => {
       cancelled = true;
     };
@@ -510,7 +539,8 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
         classNumber: saveClassNum,
         abacusCategory: isAbacusProduct ? abacusCategory : "",
         abacusLevel: isAbacusProduct ? abacusLevel : "",
-        chapter: chapter.trim(),
+        chapter: pickedChapter ? pickedChapter.name : chapter.trim(),
+        ...(pickedChapter ? { pathTopicFolderId: pickedChapter._id } : {}),
         title: title.trim(),
         fileUrl,
         size: fileSize,
@@ -761,12 +791,25 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
                   this stays more than a few seconds.
                 </p>
               ) : null}
-              <SaField
-                label="Chapter name"
-                value={chapter}
-                onChange={setChapter}
-                placeholder="e.g. Chapter 1 — Introduction"
-              />
+              {!isAbacusProduct && chapterFolders.length ? (
+                <SaFilterDropdown
+                  label="Chapter"
+                  value={chapterFolderId}
+                  options={[
+                    ...chapterFolders.map((f) => ({ value: f._id, label: f.name })),
+                    { value: NEW_CHAPTER, label: "+ New chapter" },
+                  ]}
+                  onChange={setChapterFolderId}
+                />
+              ) : null}
+              {!pickedChapter ? (
+                <SaField
+                  label={chapterFolders.length ? "New chapter name" : "Chapter name"}
+                  value={chapter}
+                  onChange={setChapter}
+                  placeholder="e.g. Chapter 1 — Introduction"
+                />
+              ) : null}
               <SaField label="Video title" value={title} onChange={setTitle} placeholder="Enter video title" />
               <div className="mb-1 text-[11px] font-bold" style={{ color: "var(--m-text-muted)" }}>
                 Video file

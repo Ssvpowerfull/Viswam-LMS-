@@ -16,6 +16,8 @@ import type { CastTvListener } from '@/src/lib/ott-cast-handoff';
 import { ensureOttCastDiscovery, refreshOttCastDiscovery } from '@/src/lib/ott-cast-discovery';
 import { isCastableStreamUrl, isGoogleCastNativeAvailable } from '@/src/lib/ott-cast-media';
 import { ensureOttCastPermissions } from '@/src/lib/ott-cast-permissions';
+import { useOttDlnaCast } from '@/src/components/ott/useOttDlnaCast';
+import type { DlnaTv } from '@/src/lib/dlna/dlna-session';
 
 type Props = {
   visible?: boolean;
@@ -57,8 +59,9 @@ function castHelpMessage(
   return (
     'Phone and TV must be on the same Wi‑Fi (not guest / isolated Wi‑Fi). ' +
     'Allow Nearby devices when asked. ' +
-    'Only Chromecast / Google Cast TVs appear in this list. ' +
-    'Samsung and LG: open the SkillHour TV app on the TV instead. ' +
+    (Platform.OS === 'android'
+      ? 'Chromecast / Google TV and smart TVs (Samsung, LG and others) on the same Wi‑Fi appear here. '
+      : 'Only Chromecast / Google Cast TVs appear in this list. Samsung and LG: open the SkillHour TV app on the TV instead. ') +
     'Any other TV: plug in a Chromecast or Google TV stick.'
   );
 }
@@ -131,6 +134,26 @@ function GoogleCastControl({
 }) {
   const castState = useCastState();
   const devices = useDevices();
+  const dlna = useOttDlnaCast({ mediaUrl: castUrl, fallbackUrl, title, posterUrl, refreshUrls, getStartTime, onTvState });
+
+  const castToDlna = (tv: DlnaTv) => {
+    dlna.castTo(tv).catch((error: unknown) => {
+      Alert.alert(
+        'Cast to TV',
+        `Could not play on ${tv.name}. Check that the TV is on and on the same Wi‑Fi, then try again.` +
+          (error instanceof Error && error.message ? `\n\n${error.message}` : ''),
+      );
+    });
+  };
+
+  /** Smart TVs (DLNA) plus the Chromecast list; Android alerts fit three buttons. */
+  const offerTvs = (tvs: DlnaTv[]) => {
+    const buttons: { text: string; onPress: () => void }[] = tvs
+      .slice(0, 2)
+      .map((tv) => ({ text: tv.name, onPress: () => castToDlna(tv) }));
+    buttons.push({ text: 'Chromecast list', onPress: () => void GoogleCast.showCastDialog().catch(() => undefined) });
+    Alert.alert('Cast to TV', 'Choose your TV.', buttons, { cancelable: true });
+  };
 
   useEffect(() => {
     void (async () => {
@@ -145,8 +168,26 @@ function GoogleCastControl({
   }, []);
 
   const openCastPicker = async () => {
+    if (dlna.activeName) {
+      Alert.alert(`Playing on ${dlna.activeName}`, 'Stop playing on the TV and continue on this phone?', [
+        { text: 'Keep playing', style: 'cancel' },
+        { text: 'Stop casting', style: 'destructive', onPress: dlna.stop },
+      ]);
+      return;
+    }
     const granted = await ensureOttCastPermissions();
     await refreshOttCastDiscovery();
+
+    if (dlna.canCast) {
+      // A TV with Chromecast built in is cast through Chromecast, not listed twice.
+      const castIps = new Set(devices.map((d) => d.ipAddress));
+      const smartTvs = (await dlna.currentTvs()).filter((tv) => !castIps.has(tv.host));
+      if (smartTvs.length) {
+        offerTvs(smartTvs);
+        return;
+      }
+      void dlna.scan(); // TV switched on after the player opened: found on the next tap
+    }
 
     if (!granted && Platform.OS === 'android') {
       Alert.alert(
@@ -186,7 +227,7 @@ function GoogleCastControl({
       noChromecast
         ? 'No Chromecast / Google Cast device found on this Wi‑Fi yet.\n\n' +
             'Connect a Chromecast or Google TV to the same Wi‑Fi, allow Nearby devices, then try again.\n\n' +
-            'Samsung and LG: open the SkillHour TV app on the TV instead. Screen mirroring shows a black screen for protected videos.'
+            'Samsung, LG and other smart TVs: switch the TV on, join the same Wi‑Fi, then tap Cast again. Screen mirroring shows a black screen for protected videos.'
         : 'Could not open the Chromecast device list. Check Wi‑Fi and Nearby devices permission, then try again.',
     );
   };

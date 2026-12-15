@@ -1,0 +1,7 @@
+expo.modules.skillhourdlna.skillhour-dlna-pngs-0 /home/yashwanth/viswam-lms/viswam-pr/mobile/modules/skillhour-dlna/android/build/generated/res/pngs/release
+expo.modules.skillhourdlna.skillhour-dlna-resValues-1 /home/yashwanth/viswam-lms/viswam-pr/mobile/modules/skillhour-dlna/android/build/generated/res/resValues/release
+expo.modules.skillhourdlna.skillhour-dlna-mergeReleaseResources-2 /home/yashwanth/viswam-lms/viswam-pr/mobile/modules/skillhour-dlna/android/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
+expo.modules.skillhourdlna.skillhour-dlna-mergeReleaseResources-3 /home/yashwanth/viswam-lms/viswam-pr/mobile/modules/skillhour-dlna/android/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
+expo.modules.skillhourdlna.skillhour-dlna-release-4 /home/yashwanth/viswam-lms/viswam-pr/mobile/modules/skillhour-dlna/android/build/intermediates/merged_res/release/mergeReleaseResources
+expo.modules.skillhourdlna.skillhour-dlna-main-5 /home/yashwanth/viswam-lms/viswam-pr/mobile/modules/skillhour-dlna/android/src/main/res
+expo.modules.skillhourdlna.skillhour-dlna-release-6 /home/yashwanth/viswam-lms/viswam-pr/mobile/modules/skillhour-dlna/android/src/release/res

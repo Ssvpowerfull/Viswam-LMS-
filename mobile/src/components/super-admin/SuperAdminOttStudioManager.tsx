@@ -70,6 +70,9 @@ import {
 } from '@/src/lib/super-admin/abacus-ott-slots';
 import type { AbacusCategory } from '@/src/lib/abacus/types';
 import { OTT_MAX_QUALITY_OPTIONS } from '@/src/lib/school-form-options';
+import { fetchPathTopicFolders, type PathTopicFolder } from '@/src/lib/super-admin/path-topic-folders';
+
+const NEW_CHAPTER = '__new__';
 import { SaPanel, SaCatalogRow, SaLinkTile } from '@/src/components/super-admin/premium-ui';
 import { colors, spacing } from '@/src/theme';
 import { findProductByCode, mergeListOnRefresh, sameProductCode } from '@/src/lib/super-admin/product-code';
@@ -90,6 +93,9 @@ export function SuperAdminOttStudioManager() {
   const [abacusLevel, setAbacusLevel] = useState('');
   const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
   const [chapter, setChapter] = useState('');
+  // Chapters (Paths folders) of the selected program; students see one folder per chapter.
+  const [chapterFolders, setChapterFolders] = useState<PathTopicFolder[]>([]);
+  const [chapterFolderId, setChapterFolderId] = useState(NEW_CHAPTER);
   const [title, setTitle] = useState('');
   const [fileUrl, setFileUrl] = useState('');
   const [fileSize, setFileSize] = useState(0);
@@ -124,6 +130,30 @@ export function SuperAdminOttStudioManager() {
     () => isAbacusOttProduct(productCode, selectedProduct?.name),
     [productCode, selectedProduct?.name],
   );
+
+  const pickedChapter = isAbacusProduct ? null : chapterFolders.find((f) => f._id === chapterFolderId) ?? null;
+
+  useEffect(() => {
+    setChapterFolders([]);
+    setChapterFolderId(NEW_CHAPTER);
+    if (!productCode || isAbacusProduct) return;
+    let cancelled = false;
+    fetchPathTopicFolders(productCode)
+      .then((rows) => {
+        if (cancelled) return;
+        const active = rows
+          .filter((f) => f.isActive !== false)
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name));
+        setChapterFolders(active);
+        if (active.length) setChapterFolderId(active[0]._id);
+      })
+      .catch(() => {
+        /* no list: the Chapter name box still works */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAbacusProduct, productCode]);
 
   const levelBased = useMemo(
     () => isLevelBasedProduct(selectedProduct) && !isAbacusProduct,
@@ -688,7 +718,8 @@ export function SuperAdminOttStudioManager() {
       classNumber: saveClassNum,
       abacusCategory: isAbacusProduct ? abacusCategory : '',
       abacusLevel: isAbacusProduct ? abacusLevel : '',
-      chapter: chapter.trim(),
+      chapter: pickedChapter ? pickedChapter.name : chapter.trim(),
+      ...(pickedChapter ? { pathTopicFolderId: pickedChapter._id } : {}),
       title: title.trim(),
       fileUrl,
       size: fileSize,
@@ -836,12 +867,25 @@ export function SuperAdminOttStudioManager() {
             stays more than a few seconds.
           </Text>
         ) : null}
-        <SaField
-          label="Chapter name"
-          value={chapter}
-          onChangeText={setChapter}
-          placeholder="e.g. Chapter 1 - Introduction"
-        />
+        {!isAbacusProduct && chapterFolders.length ? (
+          <OttFilterDropdown
+            label="Chapter"
+            value={chapterFolderId}
+            options={[
+              ...chapterFolders.map((f) => ({ value: f._id, label: f.name })),
+              { value: NEW_CHAPTER, label: '+ New chapter' },
+            ]}
+            onChange={setChapterFolderId}
+          />
+        ) : null}
+        {!pickedChapter ? (
+          <SaField
+            label={chapterFolders.length ? 'New chapter name' : 'Chapter name'}
+            value={chapter}
+            onChangeText={setChapter}
+            placeholder="e.g. Chapter 1 - Introduction"
+          />
+        ) : null}
         <SaField label="Video title" value={title} onChangeText={setTitle} />
         <OttFilterDropdown
           label="Max quality"

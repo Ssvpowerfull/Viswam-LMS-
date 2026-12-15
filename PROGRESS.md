@@ -51,3 +51,7 @@ Updated as each step finishes. Branch: `release/viswam-final`, built on `origin/
 - APK: release build signed with a new SkillHour key kept outside git (`~/viswam-lms/keys`, back it up).
 - Expo SDK 58: checked, not upgraded. See `docs/EXPO_SDK58_UPGRADE_CHECK.md`.
 - 14 Dec: Bunny downloads CDN live on Railway; APK signed and checked; both apps copied to New folder (2). Not done: APK login on a phone/emulator, casting on a real TV.
+- 14–15 Dec, Samsung TV (no Chromecast): Windows app casts over DLNA (SSDP scan + AVTransport). A local relay adds the DLNA headers Samsung needs for pause/seek. Tested on the real TV: play, pause, seek, stop, volume, end detection. Windows 1.0.7 copied to New folder (2).
+- 15 Dec, OTT upload: switching program clears the old program's Class/Subject (web + phone). A video with a Chapter name now goes into that chapter's Paths folder (found by name, else created), so students see it; same when the chapter is renamed. Deployed to Railway. PubG and dde moved into "Viswam" and "Testing"; sri_student2 sees 3 folders.
+- 15 Dec, phone: APK 1.1.13 (upload fix) in New folder (2). 1.1.14 adds Samsung/LG casting on Android through a local Expo module (`mobile/modules/skillhour-dlna`: SSDP scan, LAN-only HTTP, relay). Not yet tested on a phone with the TV.
+- 15 Dec: overnight the internet dropped to ~5 KB/s, so Railway deploys failed and the TV showed "check your internet connection" (it pulls the video through the PC). Both worked again once the speed returned.

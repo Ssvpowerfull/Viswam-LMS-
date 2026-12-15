@@ -13,3 +13,12 @@ test('student list hides OTT scheduled for later, keeps live and non-OTT rows', 
   ];
   assert.deepEqual(filterOttByPublishSchedule(rows, now).map((r) => r.title), ['live', 'no schedule', 'path pdf']);
 });
+
+test('filter refuses a Promise (callers must await the assignment filter first)', async () => {
+  // Regression: passing the un-awaited assignment filter result emptied every student's My Programs list.
+  const { filterContentForStudentAssignments } = await import('../utils/studentAssignedContent.js');
+  assert.equal(filterContentForStudentAssignments.constructor.name, 'AsyncFunction');
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../utils/studentLearningPathContent.js', import.meta.url), 'utf8');
+  assert.match(src, /filterOttByPublishSchedule\(\s*await filterContentForStudentAssignments/);
+});

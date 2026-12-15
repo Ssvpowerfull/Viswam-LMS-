@@ -60,6 +60,6 @@ export async function loadStudentLearningPathContents(userId) {
 
   // Scheduled OTT videos stay hidden from students until their publish window.
   return filterOttByPublishSchedule(
-    filterContentForStudentAssignments(rows, student, studentClassDoc, assignments),
+    await filterContentForStudentAssignments(rows, student, studentClassDoc, assignments),
   );
 }

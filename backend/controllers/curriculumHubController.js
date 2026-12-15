@@ -286,6 +286,19 @@ export async function createChannelContentHandler(req, res) {
       }
     }
 
+    const chapter =
+      req.body.chapter !== undefined || req.body.chapterName !== undefined
+        ? String(req.body.chapter ?? req.body.chapterName ?? '').trim()
+        : '';
+    const abacusCategory = String(req.body.abacusCategory || '').trim().slice(0, 120);
+    const abacusLevel = String(req.body.abacusLevel || '').trim().slice(0, 80);
+
+    // OTT upload with a Chapter name but no folder: file it in that chapter's Paths folder so students see it.
+    if (channel === 'ott' && !pathTopicFolder && chapter && !abacusCategory) {
+      const { findOrCreateFolderForChapter } = await import('../services/pathTopicFolderService.js');
+      pathTopicFolder = await findOrCreateFolderForChapter(productCode || subject.productCode, chapter);
+    }
+
     const fileSize = Math.max(0, Number(req.body.size) || Number(req.body.fileSizeBytes) || 0);
     const { resolveCatalogOrderForCreate } = await import('../utils/catalogOrder.js');
     const catalogOrder = await resolveCatalogOrderForCreate({
@@ -296,13 +309,6 @@ export async function createChannelContentHandler(req, res) {
       pathTopicFolderId: pathTopicFolder?._id,
       replacesContentId: req.body.replacesContentId,
     });
-    const chapter =
-      req.body.chapter !== undefined || req.body.chapterName !== undefined
-        ? String(req.body.chapter ?? req.body.chapterName ?? '').trim()
-        : '';
-    const abacusCategory = String(req.body.abacusCategory || '').trim().slice(0, 120);
-    const abacusLevel = String(req.body.abacusLevel || '').trim().slice(0, 80);
-
     let publishSchedule = { mode: 'immediate' };
     if (channel === 'ott' && req.body.publishSchedule !== undefined) {
       publishSchedule = normalizePublishScheduleInput(req.body.publishSchedule);
@@ -477,6 +483,15 @@ export async function updateChannelContentHandler(req, res) {
 
     if (channel !== 'curriculum' && (req.body.chapter !== undefined || req.body.chapterName !== undefined)) {
       doc.chapter = String(req.body.chapter ?? req.body.chapterName ?? '').trim();
+      // Same rule as upload: an OTT video with no folder yet follows its chapter name into Paths.
+      if (channel === 'ott' && doc.chapter && !doc.pathTopicFolderId && !doc.abacusCategory && req.body.pathTopicFolderId === undefined) {
+        const { findOrCreateFolderForChapter } = await import('../services/pathTopicFolderService.js');
+        const folder = await findOrCreateFolderForChapter(doc.productCode, doc.chapter);
+        if (folder) {
+          doc.pathTopicFolderId = folder._id;
+          doc.topic = folder.name;
+        }
+      }
     }
 
     if (req.body.topic !== undefined) {

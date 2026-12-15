@@ -345,3 +345,25 @@ export async function syncPathTopicFoldersFromContent(productCode) {
 
   return { created, linked, products: topicsByProduct.size };
 }
+
+/**
+ * Folder an OTT upload goes into when the uploader typed a Chapter name but picked no folder:
+ * an existing folder of that name (any letter case, top level preferred), else a new top-level one.
+ * Without a folder students never see the video (My Programs lists folders only).
+ */
+export async function findOrCreateFolderForChapter(productCode, chapterName) {
+  const code = normalizeProductCode(productCode);
+  const name = String(chapterName || '').trim();
+  if (!code || !name) return null;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matches = await PathTopicFolder.find({
+    productCode: code,
+    isActive: { $ne: false },
+    name: { $regex: `^${escaped}$`, $options: 'i' },
+  })
+    .sort({ parentFolderId: 1, sortOrder: 1 })
+    .lean();
+  const existing = matches.find((f) => !f.parentFolderId) || matches[0];
+  if (existing) return existing;
+  return createPathTopicFolder({ productCode: code, name, parentFolderId: null });
+}

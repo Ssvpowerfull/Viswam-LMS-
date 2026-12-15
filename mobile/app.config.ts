@@ -34,7 +34,7 @@ export default ({ config }: ConfigContext) => ({
   name: 'SkillHour by Viswam Edutech',
   slug: 'viswam-lms',
   owner: 'amenityforge_2026',
-  version: '1.1.15',
+  version: '1.1.16',
   orientation: 'default',
   icon: './assets/images/icon.png',
   scheme: 'viswamlms',

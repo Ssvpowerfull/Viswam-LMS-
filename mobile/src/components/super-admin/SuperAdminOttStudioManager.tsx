@@ -175,6 +175,8 @@ export function SuperAdminOttStudioManager() {
     levelBased ? `Level ${classNumber}` : `Class ${classNumber}`;
 
   const handleProductChange = (code: string) => {
+    // Re-picking the current program must not clear its lists: they reload only when the program changes.
+    if (code === productCode) return;
     setProductCode(code);
     setClassNum('');
     setSubjectId('');

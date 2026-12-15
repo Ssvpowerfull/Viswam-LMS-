@@ -715,6 +715,8 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
         items={products.map((p) => ({ id: p.code, label: p.name }))}
         selected={productCode}
         onSelect={(code) => {
+          // Re-tapping the current program must not clear its lists: they reload only when the program changes.
+          if (code === productCode) return;
           setProductCode(code);
           // Drop the old program's lists now; otherwise Class/Subject show (and save) them until the new ones load.
           setClasses([]);

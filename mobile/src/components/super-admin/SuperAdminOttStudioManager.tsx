@@ -140,6 +140,9 @@ export function SuperAdminOttStudioManager() {
     setProductCode(code);
     setClassNum('');
     setSubjectId('');
+    // Drop the old program's lists now; otherwise Class/Subject show them until the new ones load.
+    setClasses([]);
+    setSubjects([]);
     setAbacusCategory('');
     setAbacusLevel('');
     setCatalogClassFilter('all');

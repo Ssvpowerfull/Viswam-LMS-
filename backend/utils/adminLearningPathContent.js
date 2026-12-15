@@ -66,7 +66,7 @@ function serializePathTopicFolderId(value) {
   return id || undefined;
 }
 
-/** Browse-path projection — drop description/storage/publishSchedule and other unused fields. */
+/** Browse-path projection — drop description/storage and other unused fields (publishSchedule is kept: students must not see scheduled OTT early). */
 const LEARNING_PATH_BROWSE_SELECT = [
   '_id',
   'title',
@@ -94,6 +94,7 @@ const LEARNING_PATH_BROWSE_SELECT = [
   'subject',
   'isActive',
   'board',
+  'publishSchedule',
 ].join(' ');
 
 const LEARNING_PATH_IDS_ONLY_SELECT =

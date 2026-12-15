@@ -18,6 +18,7 @@ import {
   AlertCircle,
   CheckCircle2,
   ChevronRight,
+  ListTree,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -53,6 +54,10 @@ type Props = {
   value: Partial<ProductSubjectSelection>;
   onChange: (next: ProductSubjectSelection | Partial<ProductSubjectSelection>) => void;
   className?: string;
+  /** Optional step 4 (OTT upload): the chapter picker, shown once the class is chosen. */
+  chapterStep?: React.ReactNode;
+  /** The chosen chapter, shown in the "Ready to publish" summary. */
+  chapterLabel?: string;
 };
 
 function subjectNameMatches(dbName: string, catalogName: string) {
@@ -139,7 +144,7 @@ function StepRow({
   );
 }
 
-export default function ProductSubjectPicker({ products, value, onChange, className }: Props) {
+export default function ProductSubjectPicker({ products, value, onChange, className, chapterStep, chapterLabel }: Props) {
   const [loading, setLoading] = useState(false);
   const [curriculum, setCurriculum] = useState<ProductCurriculum | null>(null);
   const [abacusCatalog, setAbacusCatalog] = useState<AbacusCategory[]>([]);
@@ -527,6 +532,18 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
         </StepRow>
       ) : null}
 
+      {chapterStep && productCode && !isAbacusProduct && catalogSubject && classNumber ? (
+        <StepRow
+          step={4}
+          label="Chapter"
+          icon={ListTree}
+          active={stepClassDone && !chapterLabel}
+          done={!!chapterLabel}
+        >
+          {chapterStep}
+        </StepRow>
+      ) : null}
+
       {(isAbacusProduct ? abacusCategory && abacusLevel : catalogSubject && classNumber) ? (
         <div
           className={cn(
@@ -568,6 +585,14 @@ export default function ProductSubjectPicker({ products, value, onChange, classN
                       <Badge className="bg-[var(--brand-gold)]/90 text-[var(--brand-navy)]">
                         Class {classNumber}
                       </Badge>
+                      {chapterLabel ? (
+                        <>
+                          <ChevronRight className="h-3 w-3 text-slate-400" />
+                          <Badge variant="outline" className="border-[var(--brand-navy)]/30 text-[var(--brand-navy)]">
+                            {chapterLabel}
+                          </Badge>
+                        </>
+                      ) : null}
                     </>
                   )}
                 </div>

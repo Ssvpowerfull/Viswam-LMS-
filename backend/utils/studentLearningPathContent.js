@@ -9,6 +9,7 @@ import {
 import { rowMatchesLicensedAssignments } from './licensedPathScope.js';
 import { getStudentProductAssignments } from '../services/studentAssignments.js';
 import { filterContentForStudentAssignments } from './studentAssignedContent.js';
+import { filterOttByPublishSchedule } from './ottPublishSchedule.js';
 
 async function resolveStudentClassDoc(student) {
   if (student.assignedClass) {
@@ -57,5 +58,8 @@ export async function loadStudentLearningPathContents(userId) {
     classNumberFilter: null,
   });
 
-  return filterContentForStudentAssignments(rows, student, studentClassDoc, assignments);
+  // Scheduled OTT videos stay hidden from students until their publish window.
+  return filterOttByPublishSchedule(
+    filterContentForStudentAssignments(rows, student, studentClassDoc, assignments),
+  );
 }

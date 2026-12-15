@@ -71,6 +71,13 @@ import {
 import type { AbacusCategory } from '@/src/lib/abacus/types';
 import { OTT_MAX_QUALITY_OPTIONS } from '@/src/lib/school-form-options';
 import { fetchPathTopicFolders, type PathTopicFolder } from '@/src/lib/super-admin/path-topic-folders';
+import { OttPublishScheduleFields } from '@/src/components/super-admin/OttPublishScheduleFields';
+import {
+  buildPublishSchedulePayload,
+  DEFAULT_OTT_PUBLISH_FORM,
+  validatePublishScheduleForm,
+  type OttPublishScheduleForm,
+} from '@/src/lib/ott-publish-schedule';
 
 const NEW_CHAPTER = '__new__';
 import { SaPanel, SaCatalogRow, SaLinkTile } from '@/src/components/super-admin/premium-ui';
@@ -100,6 +107,7 @@ export function SuperAdminOttStudioManager() {
   const [fileUrl, setFileUrl] = useState('');
   const [fileSize, setFileSize] = useState(0);
   const [maxStreamQuality, setMaxStreamQuality] = useState('720p');
+  const [schedule, setSchedule] = useState<OttPublishScheduleForm>({ ...DEFAULT_OTT_PUBLISH_FORM });
   const [catalogClassFilter, setCatalogClassFilter] = useState('all');
   const [catalogSubjectFilter, setCatalogSubjectFilter] = useState('all');
   const [catalogSearch, setCatalogSearch] = useState('');
@@ -710,6 +718,11 @@ export function SuperAdminOttStudioManager() {
       setMsg('OTT requires uploaded files, not YouTube links');
       return;
     }
+    const scheduleError = validatePublishScheduleForm(schedule);
+    if (scheduleError) {
+      setMsg(scheduleError);
+      return;
+    }
     setSaving(true);
     const res = await createChannelContent({
       contentChannel: 'ott',
@@ -724,11 +737,13 @@ export function SuperAdminOttStudioManager() {
       fileUrl,
       size: fileSize,
       maxStreamQuality,
+      publishSchedule: buildPublishSchedulePayload(schedule),
     });
     setSaving(false);
     if (res.ok) {
       setChapter('');
       setTitle('');
+      setSchedule({ ...DEFAULT_OTT_PUBLISH_FORM });
       setFileUrl('');
       setFileSize(0);
       setLocalPreviewUri(null);
@@ -905,6 +920,7 @@ export function SuperAdminOttStudioManager() {
             }}
           />
         ) : null}
+        <OttPublishScheduleFields value={schedule} onChange={setSchedule} />
         <SaButton
           label="Save to OTT catalog"
           onPress={() => void saveVideo()}

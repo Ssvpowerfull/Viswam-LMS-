@@ -38,6 +38,13 @@ import {
 } from "@/lib/products";
 import { API_BASE_URL } from "@/lib/api-config";
 import { fetchPathTopicFolders, type PathTopicFolder } from "@/lib/super-admin/path-topic-folders";
+import { OttPublishScheduleFields } from "@/components/super-admin/OttPublishScheduleFields";
+import {
+  buildPublishSchedulePayload,
+  DEFAULT_OTT_PUBLISH_FORM,
+  validatePublishScheduleForm,
+  type OttPublishScheduleForm,
+} from "@/lib/ott-publish-schedule";
 import {
   sortVideosByChapter,
   videoCatalogChapterLabel,
@@ -130,6 +137,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
   const [fileUrl, setFileUrl] = useState("");
   const [fileSize, setFileSize] = useState(0);
   const [maxStreamQuality, setMaxStreamQuality] = useState("720p");
+  const [schedule, setSchedule] = useState<OttPublishScheduleForm>({ ...DEFAULT_OTT_PUBLISH_FORM });
   const [catalogClassFilter, setCatalogClassFilter] = useState("all");
   const [catalogSubjectFilter, setCatalogSubjectFilter] = useState("all");
   const {
@@ -528,6 +536,12 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
       return;
     }
 
+    const scheduleError = validatePublishScheduleForm(schedule);
+    if (scheduleError) {
+      setMsg(scheduleError);
+      toast({ title: "Invalid schedule", description: scheduleError, variant: "destructive" });
+      return;
+    }
     setSaving(true);
     const res = await fetch(`${API_BASE_URL}/api/super-admin/curriculum/channel-content`, {
       method: "POST",
@@ -545,6 +559,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
         fileUrl,
         size: fileSize,
         maxStreamQuality,
+        publishSchedule: buildPublishSchedulePayload(schedule),
       }),
     });
     const json = await res.json().catch(() => ({}));
@@ -575,6 +590,7 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
       });
       setChapter("");
       setTitle("");
+      setSchedule({ ...DEFAULT_OTT_PUBLISH_FORM });
       setSelectedFile(null);
       setFileUrl("");
       setFileSize(0);
@@ -845,6 +861,9 @@ export default function SuperAdminOttStudioMobile({ onBack }: { onBack?: () => v
                 selected={maxStreamQuality}
                 onSelect={setMaxStreamQuality}
               />
+              <div className="mt-2">
+                <OttPublishScheduleFields value={schedule} onChange={setSchedule} disabled={saving} compact />
+              </div>
               <SaButton
                 label="Save to OTT catalog"
                 onClick={() => void saveVideo()}

@@ -970,29 +970,38 @@ export default function SuperAdminOttStudio() {
                 value={contentTarget}
                 onChange={setContentTarget}
                 className="ott-picker-mint"
+                chapterLabel={pickedChapter ? pickedChapter.name : form.chapter.trim()}
+                chapterStep={
+                  <div className="space-y-2">
+                    {chapterFolders.length ? (
+                      <Select value={chapterFolderId} onValueChange={setChapterFolderId}>
+                        <SelectTrigger className="h-11 bg-white border-slate-200 shadow-sm">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {chapterFolders.map((f) => (
+                            <SelectItem key={f._id} value={f._id}>
+                              {f.name}
+                            </SelectItem>
+                          ))}
+                          <SelectItem value={NEW_CHAPTER}>+ New chapter</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    ) : null}
+                    {!pickedChapter ? (
+                      <Input
+                        className="h-11 bg-white border-slate-200 shadow-sm"
+                        value={form.chapter}
+                        onChange={(e) => setForm((f) => ({ ...f, chapter: e.target.value }))}
+                        placeholder={chapterFolders.length ? "New chapter name" : "Chapter name, e.g. Chapter 1 — Introduction"}
+                      />
+                    ) : null}
+                  </div>
+                }
               />
-
-              {!uploadIsAbacus && chapterFolders.length ? (
+              {uploadIsAbacus ? (
                 <div className="viswam-ott-mint-field space-y-1">
-                  <Label>Chapter</Label>
-                  <Select value={chapterFolderId} onValueChange={setChapterFolderId}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {chapterFolders.map((f) => (
-                        <SelectItem key={f._id} value={f._id}>
-                          {f.name}
-                        </SelectItem>
-                      ))}
-                      <SelectItem value={NEW_CHAPTER}>+ New chapter</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              ) : null}
-              {!pickedChapter ? (
-                <div className="viswam-ott-mint-field space-y-1">
-                  <Label>{chapterFolders.length ? "New chapter name" : "Chapter name"}</Label>
+                  <Label>Chapter name</Label>
                   <Input
                     value={form.chapter}
                     onChange={(e) => setForm((f) => ({ ...f, chapter: e.target.value }))}

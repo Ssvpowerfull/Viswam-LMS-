@@ -52,6 +52,7 @@ import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
 import { useOttCatalogPreview } from "@/hooks/useOttCatalogPreview";
 import { fetchProducts, productLabel, isLevelBasedProduct, productStructureSlotLabel, type Product } from "@/lib/products";
 import { isAbacusProductRef } from "@/lib/abacus-product";
+import { fetchPathTopicFolders, type PathTopicFolder } from "@/lib/super-admin/path-topic-folders";
 import { fetchAbacusCatalog, sanitizeAbacusCatalog, type AbacusCategory } from "@/lib/abacus-api";
 import { abacusVideoSlotLabel, groupAbacusVideos, resolveAbacusVideoSlot } from "@/lib/abacus-video-groups";
 import {
@@ -134,6 +135,8 @@ const STATUSES = [
   { value: "throttled", label: "Throttled", className: "bg-amber-100 text-amber-800" },
   { value: "suspended", label: "Suspended", className: "bg-red-100 text-red-800" },
 ];
+
+const NEW_CHAPTER = "__new__";
 
 export default function SuperAdminOttStudio() {
   const { toast } = useToast();
@@ -220,6 +223,36 @@ export default function SuperAdminOttStudio() {
     setPreviewVideo,
   } = useOttCatalogPreview();
   const [contentTarget, setContentTarget] = useState<Partial<ProductSubjectSelection>>({});
+  const [chapterFolders, setChapterFolders] = useState<PathTopicFolder[]>([]);
+  const [chapterFolderId, setChapterFolderId] = useState(NEW_CHAPTER);
+  const uploadProductCode = contentTarget.productCode || "";
+  const uploadIsAbacus = isAbacusProductRef(
+    uploadProductCode,
+    products.find((p) => p.code === uploadProductCode)?.name,
+  );
+  const pickedChapter = uploadIsAbacus ? null : chapterFolders.find((f) => f._id === chapterFolderId) ?? null;
+  // Same as the Windows form: the program's Paths folders are its chapters.
+  useEffect(() => {
+    setChapterFolders([]);
+    setChapterFolderId(NEW_CHAPTER);
+    if (!uploadProductCode || uploadIsAbacus) return;
+    let cancelled = false;
+    fetchPathTopicFolders(uploadProductCode)
+      .then((rows) => {
+        if (cancelled) return;
+        const active = rows
+          .filter((f) => f.isActive !== false)
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name));
+        setChapterFolders(active);
+        if (active.length) setChapterFolderId(active[0]._id);
+      })
+      .catch(() => {
+        /* no list: the typed chapter name still works */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [uploadProductCode, uploadIsAbacus]);
   const [form, setForm] = useState({
     chapter: "",
     title: "",
@@ -737,7 +770,8 @@ export default function SuperAdminOttStudio() {
         classNumber: contentTarget.classNumber,
         abacusCategory: contentTarget.abacusCategory || "",
         abacusLevel: contentTarget.abacusLevel || "",
-        chapter: form.chapter.trim(),
+        chapter: pickedChapter ? pickedChapter.name : form.chapter.trim(),
+        ...(pickedChapter ? { pathTopicFolderId: pickedChapter._id } : {}),
         title: form.title,
         fileUrl,
         size: fileSizeBytes,
@@ -938,14 +972,34 @@ export default function SuperAdminOttStudio() {
                 className="ott-picker-mint"
               />
 
-              <div className="viswam-ott-mint-field space-y-1">
-                <Label>Chapter name</Label>
-                <Input
-                  value={form.chapter}
-                  onChange={(e) => setForm((f) => ({ ...f, chapter: e.target.value }))}
-                  placeholder="e.g. Chapter 1 — Introduction"
-                />
-              </div>
+              {!uploadIsAbacus && chapterFolders.length ? (
+                <div className="viswam-ott-mint-field space-y-1">
+                  <Label>Chapter</Label>
+                  <Select value={chapterFolderId} onValueChange={setChapterFolderId}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {chapterFolders.map((f) => (
+                        <SelectItem key={f._id} value={f._id}>
+                          {f.name}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value={NEW_CHAPTER}>+ New chapter</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+              {!pickedChapter ? (
+                <div className="viswam-ott-mint-field space-y-1">
+                  <Label>{chapterFolders.length ? "New chapter name" : "Chapter name"}</Label>
+                  <Input
+                    value={form.chapter}
+                    onChange={(e) => setForm((f) => ({ ...f, chapter: e.target.value }))}
+                    placeholder="e.g. Chapter 1 — Introduction"
+                  />
+                </div>
+              ) : null}
               <div className="viswam-ott-mint-field space-y-1">
                 <Label>Video title</Label>
                 <Input

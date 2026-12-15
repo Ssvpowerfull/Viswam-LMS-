@@ -49,6 +49,7 @@ async function pushExamNotice(exam, kind) {
         placeByAdmin.set(String(school.adminUserId), {
           state: school.schoolDetails?.state || '',
           zone: school.schoolDetails?.area || '',
+          district: school.schoolDetails?.district || '',
         });
       }
     }
@@ -68,6 +69,7 @@ async function pushExamNotice(exam, kind) {
         adminId: student.assignedAdmin,
         state: place.state,
         zone: place.zone,
+        district: place.district,
       });
     }).map((student) => String(student._id)),
   );

@@ -329,7 +329,7 @@ function ClassSubjectMultiSelect({
           className={cn(
             "h-9 w-full justify-between text-left font-normal text-xs",
             fieldClass,
-            selected.length === 0 && "text-slate-500 border-violet-200",
+            !selected?.length && "text-slate-500 border-violet-200",
           )}
         >
           <span className="flex items-center gap-1.5 truncate">

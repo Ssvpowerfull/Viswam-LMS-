@@ -19,6 +19,7 @@ declare global {
       isDesktopApp?: boolean;
       isLocalApi?: boolean;
       appVersion?: string;
+      ottOffline?: import('./desktop-ott-offline').DesktopOttOffline;
       setContentProtection?: (
         enabled: boolean,
       ) => Promise<{ ok: boolean; enabled?: boolean; message?: string }>;

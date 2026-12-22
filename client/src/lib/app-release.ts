@@ -30,14 +30,7 @@ export type AppReleaseConfig = {
   updatedAt?: string | null;
 };
 
-declare global {
-  interface Window {
-    viswamDesktop?: {
-      appVersion?: string;
-      isDesktopApp?: boolean;
-    };
-  }
-}
+
 
 export function getInstalledAppVersion(): string {
   if (isDesktopApp() && window.viswamDesktop?.appVersion) {

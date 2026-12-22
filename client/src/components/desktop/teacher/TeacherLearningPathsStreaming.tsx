@@ -111,7 +111,7 @@ export default function TeacherLearningPathsStreaming({
       includeAbacus,
     }).catch(() => null);
 
-    applyCatalog(catalog);
+    if (catalog) applyCatalog(catalog);
     setLoading(false);
   }, [applyCatalog, applyProducts, cachedRows?.length, includeAbacus, productScopeProp]);
 

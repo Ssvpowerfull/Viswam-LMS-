@@ -45,7 +45,7 @@ export function withLmsAbacusProductAssignments<T extends { productCode?: string
   if (abacusFromList) {
     return [abacusFromList, ...rest];
   }
-  return [LMS_ABACUS_ASSIGNED_PRODUCT as T, ...rest];
+  return [LMS_ABACUS_ASSIGNED_PRODUCT as unknown as T, ...rest];
 }
 
 export function filterOutAbacusProducts<T extends { productCode?: string; productName?: string }>(

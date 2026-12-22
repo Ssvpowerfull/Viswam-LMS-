@@ -31,7 +31,7 @@ export function isCdnHostedUrl(url: string): boolean {
   if (!isAbsoluteMediaUrl(url)) return false;
   try {
     const host = new URL(url.startsWith("//") ? `https:${url}` : url).hostname.toLowerCase();
-    if (CDN_HOST_ALLOWLIST.some((h) => host === h || host.endsWith(`.${h}`))) return true;
+    if (CDN_HOST_ALLOWLIST.some((h: string) => host === h || host.endsWith(`.${h}`))) return true;
     return DEFAULT_CDN_HOST_PATTERNS.some((p) => host === p || host.endsWith(`.${p}`));
   } catch {
     return false;

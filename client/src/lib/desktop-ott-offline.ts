@@ -33,30 +33,23 @@ export type OttDownloadProgress = {
   title?: string;
 };
 
-declare global {
-  interface Window {
-    viswamDesktop?: {
-      isDesktopApp?: boolean;
-      ottOffline?: {
-        list: (scope?: string) => Promise<DesktopOfflineOttFile[]>;
-        get: (scope: string, contentId: string) => Promise<DesktopOfflineOttFile | null>;
-        download: (
-          scope: string,
-          contentId: string,
-          remoteUrl: string,
-          title: string,
-          authToken: string,
-          meta?: DesktopDownloadMeta,
-        ) => Promise<DesktopOfflineOttFile>;
-        cancel: (scope: string, contentId: string) => Promise<boolean>;
-        getPlaybackUrl: (scope: string, contentId: string) => Promise<string | null>;
-        getStorageStats: (scope?: string) => Promise<{ count: number; bytes: number }>;
-        delete: (scope: string, contentId: string) => Promise<boolean>;
-        onProgress: (callback: (data: OttDownloadProgress) => void) => () => void;
-      };
-    };
-  }
-}
+export type DesktopOttOffline = {
+    list: (scope?: string) => Promise<DesktopOfflineOttFile[]>;
+    get: (scope: string, contentId: string) => Promise<DesktopOfflineOttFile | null>;
+    download: (
+      scope: string,
+      contentId: string,
+      remoteUrl: string,
+      title: string,
+      authToken: string,
+      meta?: DesktopDownloadMeta,
+    ) => Promise<DesktopOfflineOttFile>;
+    cancel: (scope: string, contentId: string) => Promise<boolean>;
+    getPlaybackUrl: (scope: string, contentId: string) => Promise<string | null>;
+    getStorageStats: (scope?: string) => Promise<{ count: number; bytes: number }>;
+    delete: (scope: string, contentId: string) => Promise<boolean>;
+    onProgress: (callback: (data: OttDownloadProgress) => void) => () => void;
+};
 
 export function isDesktopOttAvailable(): boolean {
   return Boolean(typeof window !== 'undefined' && window.viswamDesktop?.ottOffline);

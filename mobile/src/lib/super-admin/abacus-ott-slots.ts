@@ -1,3 +1,4 @@
+import type { AbacusCategory } from '@/src/lib/abacus/types';
 import { normalizeClassNumber } from '@/src/lib/super-admin/products';
 import { fetchAbacusCatalog, sanitizeAbacusCatalog } from '@/src/lib/abacus/admin';
 import { extractPlainSubjectName, resolveCatalogSubjectName } from '@/src/lib/subject-names';

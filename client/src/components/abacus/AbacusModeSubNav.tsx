@@ -6,7 +6,7 @@ type ModeNavItem = {
   id: string;
   label: string;
   icon: LucideIcon;
-  href: string;
+  href?: string;
 };
 
 type Props = {
@@ -23,6 +23,7 @@ export function AbacusModeSubNav({ items, activeId }: Props) {
     >
       <div className="flex gap-2">
         {items.map((item) => {
+          if (!item.href) return null;
           const Icon = item.icon;
           const isActive = activeId === item.id;
           return (

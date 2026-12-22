@@ -56,18 +56,20 @@ export function QuickPressable({
       disabled={disabled || busy}
       onPress={handlePress}
       android_ripple={Platform.OS === 'android' ? { color: 'rgba(11,31,58,0.12)' } : undefined}
-      style={({ pressed }) => [
-        typeof style === 'function' ? style({ pressed }) : style,
-        pressed && !busy && (pressedStyle || styles.pressed),
+      style={(state) => [
+        typeof style === 'function' ? style(state) : style,
+        state.pressed && !busy && (pressedStyle || styles.pressed),
         busy && styles.busy,
       ]}
     >
+      {state => <>
       {busy && showLoader ? (
         <View style={styles.loaderWrap}>
           <ActivityIndicator size="small" color={loaderColor} />
         </View>
       ) : null}
-      {children}
+      {typeof children === "function" ? children(state) : children}
+      </>}
     </Pressable>
   );
 }
@@ -76,7 +78,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.72 },
   busy: { opacity: 0.85 },
   loaderWrap: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 2,

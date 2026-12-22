@@ -1,4 +1,5 @@
-import { Redirect, useEffect, useMemo, useState } from 'react';
+import { Redirect } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AbacusPortalHeader } from '@/src/components/abacus/AbacusPortalHeader';

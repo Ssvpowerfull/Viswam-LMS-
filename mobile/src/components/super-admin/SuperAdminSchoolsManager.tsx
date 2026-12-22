@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,7 +11,6 @@ import {
   TextInput,
   View,
   type ScrollView,
-  type RefObject,
   type View as RNView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -143,7 +142,7 @@ export function SuperAdminSchoolsManager({
     const scroll = formScrollRef?.current;
     if (!target || !scroll) return;
     target.measureInWindow((_x, y) => {
-      scroll.measureInWindow((_sx, scrollY) => {
+      scroll.getNativeScrollRef()?.measureInWindow((_sx, scrollY) => {
         scroll.scrollTo({ y: Math.max(0, y - scrollY - 72), animated: true });
       });
     });
@@ -1059,7 +1058,7 @@ export function SuperAdminSchoolsManager({
         onRequestClose={closeSchoolMenu}
       >
         <View style={styles.sheetBackdrop}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={closeSchoolMenu} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={closeSchoolMenu} />
           {menuSchool ? (
             <View style={styles.sheet}>
               <View style={styles.sheetHandle} />

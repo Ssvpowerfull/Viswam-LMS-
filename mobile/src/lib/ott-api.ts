@@ -813,7 +813,7 @@ export async function postOttWatchProgress(
   const owner = capturedOwner === undefined ? await ottProgressOwner() : capturedOwner;
   if (owner && body.watchSessionId && body.sessionWatchSeconds !== undefined && body.watchedAt) {
     try {
-      await ottProgressOutbox.enqueue({ owner, audience, payload: body });
+      await ottProgressOutbox.enqueue({ owner, audience, payload: { ...body, watchSessionId: body.watchSessionId, watchedAt: body.watchedAt, sessionWatchSeconds: body.sessionWatchSeconds } });
       return;
     } catch (error) {
       // AsyncStorage unavailable: still deliver this heartbeat directly.

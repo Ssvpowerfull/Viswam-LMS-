@@ -11,22 +11,22 @@ export type PathFolderRef = {
   sortOrder?: number;
 };
 
-export function folderParentId(folder: PathTopicFolder): string | null {
+export function folderParentId(folder: Pick<PathTopicFolder, 'parentFolderId'>): string | null {
   const parent = folder.parentFolderId;
   return parent ? String(parent) : null;
 }
 
-export function childFolders(
-  folders: PathTopicFolder[],
+export function childFolders<T extends PathFolderRef>(
+  folders: T[],
   parentId: string | null,
-): PathTopicFolder[] {
+): T[] {
   return folders
     .filter((folder) => folderParentId(folder) === parentId)
     .sort((a, b) => {
       const oa = typeof a.sortOrder === "number" ? a.sortOrder : 0;
       const ob = typeof b.sortOrder === "number" ? b.sortOrder : 0;
       if (oa !== ob) return oa - ob;
-      return a.name.localeCompare(b.name, undefined, { numeric: true });
+      return (a.name ?? "").localeCompare(b.name ?? "", undefined, { numeric: true });
     });
 }
 

@@ -49,7 +49,7 @@ export function CorrectedSheetPreview({ previewUri, onRetake, onScanSheet, raw =
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#050A14' },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'flex-start',
   },
   header: {

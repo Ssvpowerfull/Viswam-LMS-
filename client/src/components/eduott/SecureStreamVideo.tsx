@@ -26,11 +26,12 @@ export const SecureStreamVideo = forwardRef<HTMLVideoElement, SecureStreamVideoP
         className={cn("relative", wrapperClassName)}
         onContextMenu={(e) => {
           e.preventDefault();
-          onContextMenu?.(e);
+
         }}
       >
         <video
           ref={ref}
+        onContextMenu={onContextMenu}
           {...props}
           controlsList="nodownload noremoteplayback"
           disablePictureInPicture

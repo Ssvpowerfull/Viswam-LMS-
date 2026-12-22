@@ -80,6 +80,7 @@ export async function saveSchoolOttRestrictions(
 export type SchoolOttQuota = {
   monthKey: string;
   schoolMonthlyDownloadGB: number;
+  schoolAggregateBytesUsed?: number;
   schoolBytesUsed: number;
   schoolBytesRemaining: number;
   schoolBytesCap?: number;

@@ -16,7 +16,7 @@ type Props = {
   badge?: string;
   children: ReactNode;
   headerExtra?: ReactNode;
-  scrollProps?: ScrollViewProps;
+  scrollProps?: ScrollViewProps & React.RefAttributes<ScrollView>;
   showBack?: boolean;
   logoSize?: LogoSize;
 };

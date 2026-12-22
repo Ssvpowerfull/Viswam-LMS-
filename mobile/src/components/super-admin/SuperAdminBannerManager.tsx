@@ -287,7 +287,7 @@ export function SuperAdminBannerManager() {
 
       <SaPanel title={editingId ? 'Edit banner' : 'New banner'}>
         <View style={styles.previewWrap}>
-          <LinearGradient colors={previewColors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.preview}>
+          <LinearGradient colors={[previewColors[0], previewColors[1], ...previewColors.slice(2)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.preview}>
             {previewImageSrc ? (
               <Image source={{ uri: previewImageSrc }} style={styles.previewImage} resizeMode="cover" />
             ) : null}
@@ -442,7 +442,7 @@ export function SuperAdminBannerManager() {
               style={styles.gradientChip}
               onPress={() => setForm((f) => ({ ...f, gradientColors: preset.colors }))}
             >
-              <LinearGradient colors={preset.colors} style={styles.gradientSwatch} />
+              <LinearGradient colors={[preset.colors[0], preset.colors[1], ...preset.colors.slice(2)]} style={styles.gradientSwatch} />
               <Text style={styles.gradientLabel}>{preset.label}</Text>
             </Pressable>
           ))}
@@ -491,7 +491,7 @@ export function SuperAdminBannerManager() {
 }
 
 const styles = StyleSheet.create({
-  scroll: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing['2xl'] },
+  scroll: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl },
   lead: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
   row: {
     flexDirection: 'row',
@@ -522,12 +522,12 @@ const styles = StyleSheet.create({
   previewWrap: { borderRadius: radius.lg, overflow: 'hidden', marginBottom: spacing.md },
   preview: { minHeight: 140, padding: spacing.lg, justifyContent: 'flex-end', overflow: 'hidden' },
   previewImage: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     width: '100%',
     height: '100%',
   },
   previewScrim: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
   previewEyebrow: { color: 'rgba(255,255,255,0.85)', fontSize: 11, fontWeight: '700', marginBottom: 4 },

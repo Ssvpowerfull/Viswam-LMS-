@@ -40,7 +40,7 @@ export function getUserIdFromAuthTokenSync(token?: string | null): string {
     if (typeof atob === 'function') {
       json = atob(b64);
     } else if (typeof globalThis !== 'undefined' && typeof (globalThis as { Buffer?: { from: (s: string, enc: string) => { toString: (enc: string) => string } } }).Buffer?.from === 'function') {
-      json = (globalThis as { Buffer: { from: (s: string, enc: string) => { toString: (enc: string) => string } } }).Buffer.from(b64, 'base64').toString('utf8');
+      json = (globalThis as unknown as { Buffer: { from: (s: string, enc: string) => { toString: (enc: string) => string } } }).Buffer.from(b64, 'base64').toString('utf8');
     } else {
       return '';
     }

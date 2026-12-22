@@ -266,7 +266,7 @@ const ClassDashboard = ({
       
       // Use the data directly from backend (already grouped by class)
       console.log('Classes data received:', data);
-      console.log('Classes with classNumber and assignedSubjects:', data.map(c => ({ 
+      console.log('Classes with classNumber and assignedSubjects:', data.map((c: Class) => ({
         id: c.id,
         name: c.name, 
         classNumber: c.classNumber,
@@ -280,7 +280,7 @@ const ClassDashboard = ({
       // Set mock data for development
       setClasses([
         {
-          id: '10A',
+          id: '10A', classNumber: '10',
           name: 'Class 10A',
           description: 'Grade 10 Section A',
           subject: 'General',
@@ -293,7 +293,7 @@ const ClassDashboard = ({
           createdAt: new Date().toISOString()
         },
         {
-          id: '12B',
+          id: '12B', classNumber: '12',
           name: 'Class 12B',
           description: 'Grade 12 Section B',
           subject: 'General',

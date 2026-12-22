@@ -15,7 +15,15 @@ import {
   Lightbulb,
   BookOpen
 } from "lucide-react";
-import type { TestAttempt } from "@shared/schema";
+type ScoreBreakdown = { correct: number; total: number };
+export type TestAttempt = {
+  id: string; completedAt: string; score: number; totalQuestions: number;
+  timeSpent: number; responses?: unknown[];
+  analysis?: {
+    subjectWise: (ScoreBreakdown & { subjectId: string })[];
+    topicWise: (ScoreBreakdown & { topicId: string })[];
+  };
+};
 
 interface TestAnalysisProps {
   attempt: TestAttempt;

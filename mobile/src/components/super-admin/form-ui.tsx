@@ -89,7 +89,7 @@ export function SaField({
   placeholder?: string;
   secureTextEntry?: boolean;
   multiline?: boolean;
-  keyboardType?: 'default' | 'email-address' | 'numeric';
+  keyboardType?: 'default' | 'email-address' | 'numeric' | 'phone-pad' | 'number-pad';
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
 }) {
   return (
@@ -222,7 +222,7 @@ export function SaDateField({
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <View style={styles.dateOverlay}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setOpen(false)} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
           <View style={styles.dateSheet}>
             <View style={styles.dateSheetHeader}>
               <Text style={styles.dateSheetTitle}>{label}</Text>
@@ -304,7 +304,7 @@ export function SaButton({
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'outline' | 'danger';
+  variant?: 'primary' | 'secondary' | 'outline' | 'danger';
   disabled?: boolean;
   loading?: boolean;
 }) {

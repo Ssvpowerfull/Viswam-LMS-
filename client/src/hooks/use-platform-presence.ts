@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { API_BASE_URL } from '@/lib/api-config';
-import { getToken } from '@/lib/auth-utils';
+import { getAuthToken as getToken } from '@/lib/auth-utils';
 import { sendPresenceHeartbeat, type PresenceActivity } from '@/lib/platform-presence';
 
 const INTERVAL_MS = 30_000;

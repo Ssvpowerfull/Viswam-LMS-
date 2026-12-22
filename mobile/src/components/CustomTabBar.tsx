@@ -37,7 +37,7 @@ const USE_BLUR = Platform.OS === 'ios';
 
 export type CustomTabBarCenter = 'abacus' | 'viswam' | 'none';
 
-export type CustomTabBarProps = BottomTabBarProps & {
+export type CustomTabBarProps = BottomTabBarProps & Pick<Parameters<typeof activateBottomTab>[0], 'emitter' | 'navigateToTab'> & {
   center?: CustomTabBarCenter;
 };
 

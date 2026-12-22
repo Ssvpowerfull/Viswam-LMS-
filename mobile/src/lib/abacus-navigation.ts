@@ -1,4 +1,4 @@
-import type { Router } from 'expo-router';
+type Router = ReturnType<typeof import('expo-router').useRouter>;
 import type { Href } from 'expo-router';
 
 import type { AuthUser } from '@/src/lib/api';

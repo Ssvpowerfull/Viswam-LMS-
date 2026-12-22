@@ -59,7 +59,7 @@ export function OttFilterDropdown({ label, value, options, onChange, variant = '
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <View style={styles.backdrop}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setOpen(false)} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
           <View style={[styles.sheet, { maxHeight: sheetMaxHeight, paddingBottom: bottomPad }]}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle}>{label}</Text>

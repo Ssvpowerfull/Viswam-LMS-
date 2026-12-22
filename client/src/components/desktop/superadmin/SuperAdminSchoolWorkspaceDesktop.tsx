@@ -101,7 +101,7 @@ import {
   matchAbacusTeacherByLmsLogin,
   normalizeAbacusLoginId,
 } from '@/lib/abacus-api';
-import type { AbacusCategory } from '@/lib/abacus-types';
+import type { AbacusCategory } from '@/lib/abacus-api';
 import { useToast } from '@/hooks/use-toast';
 
 type TabId = 'classes' | 'students' | 'teachers';

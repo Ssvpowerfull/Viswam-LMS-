@@ -361,6 +361,9 @@ export async function resetSuperAdminSchoolOttQuota(
 }
 
 export type TeacherOttVideo = {
+  id?: string;
+  classLabel?: string;
+  durationSeconds?: number;
   _id: string;
   title: string;
   chapter?: string;
@@ -438,6 +441,7 @@ export async function requestTeacherOttDownload(contentId: string): Promise<{
     alreadyDownloaded?: boolean;
     downloadUrl?: string;
     bytes?: number;
+    title?: string;
   };
 }> {
   const res = await fetch(`${API_BASE_URL}/api/teacher/ott/downloads/request`, {

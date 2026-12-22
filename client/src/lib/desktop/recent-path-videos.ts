@@ -66,7 +66,7 @@ export async function fetchRecentPathVideosForRole(
       .slice(0, 12)
       .map((row) => ({
         id: String(row._id),
-        title: row.title,
+        title: row.title ?? '',
         subjectName: subjectName(row),
         productCode: row.productCode,
       }));

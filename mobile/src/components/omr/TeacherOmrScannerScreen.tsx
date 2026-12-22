@@ -14,7 +14,6 @@ import {
   Text,
   TextInput,
   View,
-  type TextInputInstance,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -181,7 +180,7 @@ function RollDigitStrip({
     return Array.from({ length: count }, (_, i) => chars[i] ?? '');
   };
   const [boxes, setBoxes] = useState<string[]>(seed);
-  const refs = useRef<Array<TextInputInstance | null>>([]);
+  const refs = useRef<Array<React.ComponentRef<typeof TextInput> | null>>([]);
 
   useEffect(() => {
     setBoxes((prev) => {

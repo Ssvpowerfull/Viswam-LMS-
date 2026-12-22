@@ -224,7 +224,7 @@ function CanvasPdfPages({
         pdf = await pdfjs.getDocument({
           data: copyArrayBuffer(pdfData),
           useSystemFonts: true,
-          isEvalSupported: false,
+          ...{ isEvalSupported: false },
         }).promise;
         if (cancelled) return;
         for (let pageNum = 1; pageNum <= pdf.numPages; pageNum += 1) {

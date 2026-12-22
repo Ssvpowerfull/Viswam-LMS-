@@ -525,6 +525,7 @@ export type ExamAdvancedAnalytics = {
     totalTimeTaken: number;
   };
   visuals?: {
+    outcomePie?: { name: string; value: number }[];
     subjectPerformanceBars?: Array<{ subject: string; accuracy: number; avgTime: number }>;
   };
   recommendation?: {

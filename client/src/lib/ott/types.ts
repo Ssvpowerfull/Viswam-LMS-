@@ -1,4 +1,8 @@
 export type OttVideo = {
+  hasQuiz?: boolean;
+  hasNotes?: boolean;
+  hasAttachments?: boolean;
+  hasDiscussion?: boolean;
   id: string;
   title: string;
   description?: string;

@@ -63,6 +63,65 @@ def _iter_bubble_points(template: dict, sections: tuple = ('hdr', 'q')):
                 yield opt['x'], opt['y'], zone
 
 
+def refine_answer_column(gray, predicted):
+    """Fit printed rows independently of ink intensity. Reject incomplete grids."""
+    points = np.asarray(predicted, dtype=float)
+    if points.ndim != 3 or points.shape[1:] != (4, 2) or len(points) < 8:
+        return None
+    pitch = float(np.median(np.diff(points[:, :, 0], axis=1)))
+    step = float(np.median(np.diff(points[:, :, 1], axis=0)))
+    if pitch < 20 or not .75 * pitch < step < 1.3 * pitch:
+        return None
+    margin = int(pitch * 1.2)
+    x, y = np.maximum(0, points.min(axis=(0, 1)).astype(int) - margin)
+    right, bottom = points.max(axis=(0, 1)).astype(int) + margin
+    roi = gray[y:bottom, x:right]
+    if not roi.size:
+        return None
+    mask = cv2.adaptiveThreshold(roi, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+                                 cv2.THRESH_BINARY_INV, int(.75 * pitch) | 1, 5)
+    contours, _ = cv2.findContours(mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+    rings = []
+    for contour in contours:
+        left, top, w, h = cv2.boundingRect(contour)
+        if .40 * pitch < min(w, h) and max(w, h) < .69 * pitch and abs(w-h) < .12 * pitch:
+            rings.append((y + top + h/2, x + left + w/2))
+    # Inner and outer contours of a ring count as one. Require the entire
+    # sequence, so a missing row cannot shift all subsequent answers.
+    groups = []
+    for cy, cx in sorted(rings):
+        if not groups or cy - groups[-1][0][1] > .33 * step:
+            groups.append([])
+        groups[-1].append((cx, cy))
+    rows = []
+    for group in groups:
+        centers = []
+        for cx, cy in sorted(group):
+            if not centers or cx - centers[-1][0] > .35 * pitch:
+                centers.append((cx, cy))
+        if len(centers) >= 2:
+            rows.append(centers)
+    if len(rows) != len(points):
+        return None
+    full = [i for i, row in enumerate(rows) if len(row) == 4 and
+            np.all(np.abs(np.diff(np.asarray(row)[:, 0]) - pitch) < .18 * pitch)]
+    if len(full) < .55 * len(rows) or full[0] > 2 or full[-1] < len(rows)-3:
+        return None
+    # A curved page can drift by half a bubble spacing near either end.
+    basis = np.vander(np.linspace(-1, 1, len(rows)), 3)
+    observed = np.asarray([rows[i] for i in full]).reshape(len(full), 8)
+    fit = (basis @ np.linalg.lstsq(basis[full], observed, rcond=None)[0]).reshape(points.shape)
+    if np.max(np.abs(fit - points)) > .85 * pitch:
+        return None
+    for row, expected in zip(rows, fit):
+        distance = np.linalg.norm(np.asarray(row)[:, None] - expected, axis=2)
+        if len(set(np.argmin(distance, axis=1)[distance.min(axis=1) < .16 * pitch])) < 2:
+            return None
+    if np.max(np.abs(fit - points)) < .20 * pitch:
+        return None
+    return np.rint(fit).astype(int).tolist()
+
+
 def detect_ring_anchors(
     gray: np.ndarray,
     template: dict,

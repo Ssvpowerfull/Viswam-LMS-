@@ -12,6 +12,7 @@
   <description>SkillHour by Viswam Edutech — Viswam OTT for Samsung Smart TV</description>
   <author href="https://viswamedutech.com" email="support@viswamedutech.com">Viswam Edutech</author>
   <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
   <tizen:profile name="tv-samsung"/>
   <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto"/>
 </widget>

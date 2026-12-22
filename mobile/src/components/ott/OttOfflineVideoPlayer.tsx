@@ -14,6 +14,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { OttScreenProtectionBadge } from '@/src/components/ott/OttScreenProtectionBadge';
 import { OttCastButton } from '@/src/components/ott/OttCastButton';
 import { OttPlaybackControls } from '@/src/components/ott/OttPlaybackControls';
+import { OttOnTvOverlay } from '@/src/components/ott/OttOnTvOverlay';
+import { useOttCastHandoff } from '@/src/lib/ott-cast-handoff';
 import { Colors } from '@/constants/Colors';
 import { ViswamVideoPlayer } from '@/src/components/ViswamVideoPlayer';
 import type { ViswamNativeVideoHandle } from '@/src/components/ViswamNativeVideo';
@@ -22,7 +24,7 @@ import {
   toPlaybackUri,
   type OfflineOttFile,
 } from '@/src/lib/ott-offline';
-import { resolveOfflineCastMediaUrl, stopOfflineCastServer } from '@/src/lib/ott-offline-cast';
+import { releaseOfflineCastServer, resolveOfflineCastMediaUrl } from '@/src/lib/ott-offline-cast';
 import { ensureLandscapeOrientation, isDeviceLandscape } from '@/src/lib/app-orientation';
 import { useOttScreenProtection } from '@/src/hooks/useOttScreenProtection';
 import { shouldProtectOttScreen, isOttCastingAllowed } from '@/src/lib/ott-display-policy';
@@ -90,6 +92,20 @@ export function OttOfflineVideoPlayer({
   const seekRecoverAttemptsRef = useRef(0);
   const resumeAfterRecoverRef = useRef(0);
   const positionSecondsRef = useRef(0);
+  // NEW-CAST-01: while casting, the TV is the player and the controls drive it.
+  const castHandoff = useOttCastHandoff({
+    positionRef: positionSecondsRef,
+    pauseLocal: () => {
+      setShouldPlay(false);
+      videoRef.current?.pause();
+    },
+    resumeLocalAt: (seconds) => {
+      videoRef.current?.seekTo(seconds);
+      setShouldPlay(true);
+      videoRef.current?.play();
+    },
+  });
+  const tv = castHandoff.tv;
   const recoverResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playbackUri = toPlaybackUri(file.localUri);
   // Prefer the sidecar saved next to the video; fall back to the public URL
@@ -159,7 +175,8 @@ export function OttOfflineVideoPlayer({
 
     return () => {
       cancelled = true;
-      void stopOfflineCastServer();
+      // C-02: keeps serving while a TV still plays this file; stops when that cast ends.
+      void releaseOfflineCastServer();
     };
     // A refreshed library row must not shut down an active local Cast server.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -302,6 +319,11 @@ export function OttOfflineVideoPlayer({
               }
             }}
             onPlayingChange={(playing) => {
+              // One player at a time: the TV has the video.
+              if (playing && castHandoff.castingRef.current) {
+                videoRef.current?.pause();
+                return;
+              }
               setIsPlaying(playing);
               noteModuleUsagePlayback(playing);
               if (playing) {
@@ -327,6 +349,8 @@ export function OttOfflineVideoPlayer({
             onError={handlePlaybackError}
           />
 
+          {tv && !loadError && !ended ? <OttOnTvOverlay name={tv.name} /> : null}
+
           {!loadError && !ended ? (
             <SubtitleOverlay
               cues={subtitleCues}
@@ -339,16 +363,19 @@ export function OttOfflineVideoPlayer({
           {!loadError && !ended ? (
             <OttPlaybackControls
               title={file.title}
-              playing={isPlaying}
-              positionSeconds={positionSeconds}
-              durationSeconds={durationSeconds}
+              playing={tv ? tv.playing : isPlaying}
+              positionSeconds={tv ? tv.position : positionSeconds}
+              durationSeconds={tv ? tv.duration || durationSeconds : durationSeconds}
               resetKey={`${file.contentId}-${replayKey}`}
               onClose={onClose}
               subtitlesAvailable={subtitleCues.length > 0}
               subtitlesEnabled={subtitlesEnabled}
               onToggleSubtitles={() => setSubtitlesEnabled(!subtitlesEnabled)}
               onTogglePlay={() => {
-                if (isPlaying) {
+                if (tv) {
+                  if (tv.playing) tv.pause();
+                  else tv.play();
+                } else if (isPlaying) {
                   setShouldPlay(false);
                   videoRef.current?.pause();
                 } else {
@@ -356,7 +383,7 @@ export function OttOfflineVideoPlayer({
                   videoRef.current?.play();
                 }
               }}
-              onSeek={(seconds) => videoRef.current?.seekTo(seconds)}
+              onSeek={(seconds) => (tv ? tv.seek(seconds) : videoRef.current?.seekTo(seconds))}
               topRight={
                 castingAllowed ? (
                   <OttCastButton
@@ -365,6 +392,8 @@ export function OttOfflineVideoPlayer({
                     castPreparing={castPreparing}
                     mediaUrl={castMediaUrl}
                     title={file.title}
+                    getStartTime={castHandoff.getStartTime}
+                    onTvState={castHandoff.onTvState}
                   />
                 ) : null
               }

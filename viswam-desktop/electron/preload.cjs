@@ -41,6 +41,23 @@ contextBridge.exposeInMainWorld('viswamDesktop', {
     ipcRenderer.invoke('viswam:save-binary-file', defaultFilename, base64Content, mimeType),
   fetchBinaryFromUrl: (downloadUrl) =>
     ipcRenderer.invoke('viswam:fetch-binary-from-url', downloadUrl),
+  /** S-03: Google Cast to a TV on the same Wi‑Fi. Devices are referenced by id only. */
+  cast: {
+    cancel: () => ipcRenderer.invoke('viswam-cast:cancel'),
+    onFound: (cb) => {
+      const handler = (_, device) => cb(device);
+      ipcRenderer.on('viswam-cast:found', handler);
+      return () => ipcRenderer.removeListener('viswam-cast:found', handler);
+    },
+    discover: () => ipcRenderer.invoke('viswam-cast:discover'),
+    start: (deviceId, media) => ipcRenderer.invoke('viswam-cast:start', deviceId, media),
+    control: (action, value) => ipcRenderer.invoke('viswam-cast:control', action, value),
+    onStatus: (callback) => {
+      const handler = (_event, data) => callback(data);
+      ipcRenderer.on('viswam-cast:status', handler);
+      return () => ipcRenderer.removeListener('viswam-cast:status', handler);
+    },
+  },
   ottOffline: {
     list: (scope) => ipcRenderer.invoke('viswam-ott:list', scope),
     get: (scope, contentId) => ipcRenderer.invoke('viswam-ott:get', scope, contentId),

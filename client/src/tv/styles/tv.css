@@ -11,6 +11,8 @@
 
 .skillhour-tv .tv-focusable:focus,
 .skillhour-tv .tv-focusable--focused {
+  outline: 3px solid var(--tv-focus, #34d399);
+  outline-offset: 2px;
   transform: scale(1.04);
   z-index: 2;
 }

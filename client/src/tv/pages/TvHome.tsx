@@ -9,7 +9,7 @@ import { fetchTvOttCatalog, groupVideosBySubject, resolveTvOttRole } from '../li
 export default function TvHome() {
   const [, setLocation] = useLocation();
   const [subjects, setSubjects] = useState<string[]>([]);
-  const { containerRef, focusFirst } = useTvFocus({ columns: 3 });
+  const { containerRef, focusFirst } = useTvFocus();
 
   useEffect(() => {
     const role = resolveTvOttRole();

@@ -22,7 +22,7 @@ export default function TvDownloads() {
   const [loading, setLoading] = useState(true);
   const [player, setPlayer] = useState<{ title: string; url: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const { containerRef, focusFirst } = useTvFocus({ columns: 3 });
+  const { containerRef, focusFirst } = useTvFocus();
 
   const load = useCallback(async (r: TvOttRole) => {
     setLoading(true);

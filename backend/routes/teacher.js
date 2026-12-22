@@ -177,6 +177,7 @@ router.post('/ott/downloads/request', requestTeacherOttDownloadHandler);
 router.get('/ott/downloads/serve/:contentId', serveTeacherOttDownloadHandler);
 router.post('/ott/downloads/confirm', confirmTeacherOttDownloadHandler);
 router.post('/ott/stream/request', requestTeacherOttStreamHandler);
+router.post('/ott/stream/refresh', requestTeacherOttStreamHandler);
 router.post('/ott/stream/start', confirmTeacherOttStreamStartHandler);
 router.get('/ott/progress', async (req, res) => {
   try {

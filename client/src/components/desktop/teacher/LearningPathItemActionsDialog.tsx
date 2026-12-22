@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
+import { pickDesktopCastUrls } from "@/lib/desktop-cast";
 import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
 import { FullscreenVideoDialog } from "@/components/shared/FullscreenMediaDialogs";
 import { FULLSCREEN_DOCUMENT_DIALOG } from "@/lib/fullscreen-dialog-class";
@@ -586,6 +587,7 @@ export function LearningPathItemActionsDialog({
       </Dialog>
 
       <OttStreamPlayerModal
+        castUrls={pickDesktopCastUrls(streaming)}
         open={!!streaming}
         title={streaming?.title || row.title || "Video"}
         playbackUrl={streaming?.playbackUrl || null}

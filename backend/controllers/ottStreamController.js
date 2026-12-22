@@ -5,10 +5,13 @@ import {
   confirmStreamStarted,
 } from '../services/ottStreamService.js';
 
+/** S-02: the same handler serves /stream/request and /stream/refresh. */
+const isStreamRefresh = (req) => req.path.endsWith('/stream/refresh');
+
 export async function requestStudentOttStreamHandler(req, res) {
   try {
     const { contentId } = req.body;
-    const data = await requestStudentStream(req.userId, contentId);
+    const data = await requestStudentStream(req.userId, contentId, { refresh: isStreamRefresh(req) });
     res.json({ success: true, data });
   } catch (err) {
     const status = err.status || 400;
@@ -42,7 +45,7 @@ export async function confirmStudentOttStreamStartHandler(req, res) {
 export async function requestTeacherOttStreamHandler(req, res) {
   try {
     const { contentId } = req.body;
-    const data = await requestTeacherStream(req.teacherId, contentId);
+    const data = await requestTeacherStream(req.teacherId, contentId, { refresh: isStreamRefresh(req) });
     res.json({ success: true, data });
   } catch (err) {
     const status = err.status || 400;
@@ -77,7 +80,7 @@ export async function requestAdminOttStreamHandler(req, res) {
   try {
     const adminId = req.adminId || req.userId;
     const { contentId } = req.body;
-    const data = await requestAdminStream(adminId, contentId);
+    const data = await requestAdminStream(adminId, contentId, { refresh: isStreamRefresh(req) });
     res.json({ success: true, data });
   } catch (err) {
     const status = err.status || 400;

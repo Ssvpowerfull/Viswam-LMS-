@@ -60,9 +60,7 @@ class DocumentDetector:
     def detect_live(self, bgr: np.ndarray) -> Detection:
         """Cheap pass for the live camera loop, called several times a
         second while the teacher frames the sheet."""
-        # A background contour or clipped page touching the frame must not
-        # outrank the complete sheet inside it. Manual capture remains available.
-        return self._run(bgr, LIVE_WORK_WIDTH, allow_edge_touch=False)
+        return self._run(bgr, LIVE_WORK_WIDTH, allow_edge_touch=True)
 
     # -- internals ---------------------------------------------------
 
@@ -113,6 +111,8 @@ class DocumentDetector:
         frame_area = float(w * h)
         best_quad: Quad | None = None
         best_score = 0.0
+        edge_quad: Quad | None = None
+        edge_score = 0.0
         best_partial_points = 0
 
         for c in sorted(contours, key=cv2.contourArea, reverse=True)[:8]:
@@ -130,19 +130,23 @@ class DocumentDetector:
             # A clipped sheet can still form a convincing rectangle. Require
             # visible background around every edge before calling it complete —
             # except live framing, where filling the preview is normal.
-            if not allow_edge_touch:
-                margin = max(3, min(w, h) * 0.015)
-                if (quad[:, 0].min() <= margin or quad[:, 1].min() <= margin
-                        or quad[:, 0].max() >= w - margin or quad[:, 1].max() >= h - margin):
-                    best_partial_points = max(best_partial_points, 3)
-                    continue
+            margin = max(3, min(w, h) * 0.015)
+            # Two corners along the same frame edge indicate a clipped side.
+            # A single near-corner still needs the downstream OMR grid check.
+            edge_count = max(np.count_nonzero(edge) for edge in (
+                quad[:, 0] <= margin, quad[:, 1] <= margin,
+                quad[:, 0] >= w - margin, quad[:, 1] >= h - margin,
+            ))
+            if edge_count > 1 or (edge_count and not allow_edge_touch):
+                best_partial_points = max(best_partial_points, 3)
+                continue
             if not is_roughly_rectangular(quad):
                 best_partial_points = max(best_partial_points, 3)
                 continue
             lengths = [float(np.linalg.norm(quad[(i + 1) % 4] - quad[i])) for i in range(4)]
             # Interior angles alone miss severe foreshortening on a tall
             # trapezoid. Tiny far-edge bubbles cannot be recovered by a warp.
-            max_aspect = 1.85 if allow_edge_touch else 1.6
+            max_aspect = 1.6
             if any(max(lengths[i], lengths[i + 2]) / max(1.0, min(lengths[i], lengths[i + 2])) > max_aspect
                    for i in (0, 1)):
                 best_partial_points = max(best_partial_points, 3)
@@ -152,14 +156,20 @@ class DocumentDetector:
             mask = np.zeros((h, w), dtype=np.uint8)
             cv2.fillConvexPoly(mask, np.round(quad).astype(np.int32), 255)
             mean_bright = float(cv2.mean(gray, mask=mask)[0])
-            if mean_bright < (95.0 if allow_edge_touch else 70.0):
+            if mean_bright < 70.0:
                 best_partial_points = max(best_partial_points, 3)
                 continue
             score = area_frac * (0.35 + 0.65 * (mean_bright / 255.0))
-            if score > best_score:
+            if edge_count:
+                if score > edge_score:
+                    edge_score, edge_quad = score, quad
+            elif score > best_score:
                 best_score = score
                 best_quad = quad
 
+        # Prefer the original complete page over a larger desk contour.
+        if best_quad is None and edge_quad is not None:
+            best_score, best_quad = edge_score, edge_quad
         if best_quad is None:
             return None, 0.0, best_partial_points
         confidence = float(np.clip(best_score / self.max_area_fraction, 0.0, 1.0))

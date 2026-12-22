@@ -33,7 +33,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#000',
   },
   mediaLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#000',
   },
   media: {

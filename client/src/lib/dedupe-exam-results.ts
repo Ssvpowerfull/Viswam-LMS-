@@ -61,7 +61,7 @@ export function dedupeStudentExamResults(
       continue;
     }
     const fp = perfKey(r);
-    const t = new Date(r?.completedAt || 0).getTime();
+    const t = new Date((r as { completedAt?: string } | null)?.completedAt || 0).getTime();
     const nearDup = out.some((x) => {
       const xe = getExamIdFromResult(x);
       if (xe !== eid) return false;

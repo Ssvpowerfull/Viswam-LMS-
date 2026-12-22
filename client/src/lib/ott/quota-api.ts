@@ -7,6 +7,10 @@ export const DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB = 10;
 export type OttDeliveryMode = "download" | "stream" | "hybrid";
 
 export type OttStreamPayload = {
+  /** Direct media URLs a TV can load (server-picked castUrl first). */
+  castUrl?: string | null;
+  mp4Url?: string | null;
+  mp4Urls?: string[] | null;
   contentId: string;
   title: string;
   playbackUrl: string;
@@ -67,6 +71,8 @@ export type SchoolOttQuota = {
   downloadsEnabled?: boolean;
   streamingEnabled?: boolean;
   ottMode?: "download" | "stream" | "hybrid";
+  /** School setting; casting is blocked while it is on. */
+  screenProtectionEnabled?: boolean;
   maxVideoViews?: number | null;
   delivery?: {
     mode?: "download" | "stream" | "hybrid";
@@ -361,6 +367,9 @@ export async function resetSuperAdminSchoolOttQuota(
 }
 
 export type TeacherOttVideo = {
+  id?: string;
+  classLabel?: string;
+  durationSeconds?: number;
   _id: string;
   title: string;
   chapter?: string;
@@ -438,6 +447,7 @@ export async function requestTeacherOttDownload(contentId: string): Promise<{
     alreadyDownloaded?: boolean;
     downloadUrl?: string;
     bytes?: number;
+    title?: string;
   };
 }> {
   const res = await fetch(`${API_BASE_URL}/api/teacher/ott/downloads/request`, {
@@ -524,6 +534,23 @@ export async function requestStudentOttStream(contentId: string): Promise<{
   code?: string;
 }> {
   const res = await fetch(`${API_BASE_URL}/api/student/ott/stream/request`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ contentId }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, message: json.message, code: json.code || json.error };
+  }
+  return { ok: true, data: json.data };
+}
+
+/** S-02: re-signs the links of a view started in the last 8 h; never counts or checks a view. */
+export async function refreshOttStream(
+  audience: "student" | "teacher" | "admin",
+  contentId: string,
+): Promise<{ ok: boolean; data?: OttStreamPayload; message?: string; code?: string }> {
+  const res = await fetch(`${API_BASE_URL}/api/${audience}/ott/stream/refresh`, {
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify({ contentId }),

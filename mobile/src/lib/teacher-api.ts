@@ -46,7 +46,6 @@ export type TeacherLearningSubject = {
     youtubeUrl?: string;
     type?: string;
     contentType?: string;
-    contentChannel?: string;
     chapter?: string;
     module?: string;
     size?: number;

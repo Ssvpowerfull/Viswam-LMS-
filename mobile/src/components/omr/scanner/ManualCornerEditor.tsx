@@ -117,8 +117,8 @@ export function ManualCornerEditor({ photoUri, seedFrom, imageWidth, imageHeight
 }
 
 const styles = StyleSheet.create({
-  root: { ...StyleSheet.absoluteFillObject, backgroundColor: '#050A14', zIndex: 30 },
-  svgLayer: { ...StyleSheet.absoluteFillObject },
+  root: { ...StyleSheet.absoluteFill, backgroundColor: '#050A14', zIndex: 30 },
+  svgLayer: { ...StyleSheet.absoluteFill },
   footer: {
     position: 'absolute',
     left: 0,

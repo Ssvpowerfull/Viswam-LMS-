@@ -93,8 +93,8 @@ export function SuperAdminDailyDoseManager() {
     }
   };
 
-  const downloadTemplate = () => {
-    const url = `${API_BASE_URL}/api/super-admin/daily-dose/csv-template?type=${tab}&token=${encodeURIComponent(getToken() || '')}`;
+  const downloadTemplate = async () => {
+    const url = `${API_BASE_URL}/api/super-admin/daily-dose/csv-template?type=${tab}&token=${encodeURIComponent((await getToken()) || '')}`;
     void Linking.openURL(url);
   };
 
@@ -107,14 +107,13 @@ export function SuperAdminDailyDoseManager() {
       const res = await uploadMultipartFile(
         `/api/super-admin/daily-dose/upload-csv?type=${tab}`,
         file,
-        'file',
       );
-      const json = await res.json().catch(() => ({}));
+      const json = res.data;
       if (!res.ok || !json.success) {
-        setMsg(json.message || 'CSV upload failed');
+        setMsg(String(json.message || 'CSV upload failed'));
         return;
       }
-      setMsg(json.message || 'CSV imported');
+      setMsg(String(json.message || 'CSV imported'));
       void load();
     } catch {
       setMsg('CSV upload failed');
@@ -223,7 +222,7 @@ export function SuperAdminDailyDoseManager() {
         )}
 
         <SaButton label={saving ? 'Saving…' : 'Save'} onPress={() => void save()} loading={saving} />
-        <SaMessage text={msg} type={msg.includes('Could') ? 'error' : 'success'} />
+        <SaMessage text={msg} type={msg.includes('Could') ? 'error' : 'ok'} />
       </SaPanel>
 
       <SaPanel title="Next 15 days">

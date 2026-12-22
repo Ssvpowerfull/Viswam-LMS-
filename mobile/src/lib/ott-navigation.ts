@@ -1,4 +1,4 @@
-import type { Router } from 'expo-router';
+type Router = ReturnType<typeof import('expo-router').useRouter>;
 import { ottShowDownload, ottShowStream, resolveOttMode, type OttAudience, type OttQuotaStatus } from '@/src/lib/ott-api';
 
 export type OttDeepLinkAction = 'auto' | 'open' | 'download' | 'stream';

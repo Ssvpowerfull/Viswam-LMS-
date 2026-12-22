@@ -53,6 +53,26 @@ def boundary_mark_evidence(gray, cx, cy, radius, max_extent=None):
     return 'none'
 
 
+def _needs_review(bubble, radius, selected, strongest):
+    """Reject conflicting evidence without promoting a stray stroke to an answer."""
+    shape = bubble.get('shape') or {}
+    if not shape:
+        return False
+    reasons = bubble.get('shapeReasons') or []
+    if not selected:
+        return (not strongest and 'dot-or-speck-mark' in reasons and shape.get('coreCoverage', 0) > .9
+                and shape.get('areaRatio', 0) > .25 and bubble.get('fillRatio', 0) > .7)
+    if 'hollow-core-not-filled' in reasons or 'tick-or-slash-mark' in reasons:
+        return True
+    # A small stroke can win the local ink search beside genuine solid fills.
+    # Keep such a mixed row out of automatic grading, even if the stroke is round.
+    if (strongest >= 1 and bubble.get('boundaryMark') == 'none'
+            and shape.get('areaRatio', 1) < .4 * strongest):
+        return True
+    return (shape.get('solidity', 1) < .7 or
+            (shape.get('coreCoverage', 1) < .6 and shape.get('positionOffsetPx', 0) > .35 * radius))
+
+
 def reconcile_boundary_marks(gray, centers, radius, decision):
     """Apply identical geometry/ink criteria to every question and every option."""
     if not centers:
@@ -60,10 +80,16 @@ def reconcile_boundary_marks(gray, centers, radius, decision):
     distances = [np.hypot(ax-bx, ay-by) for i, (_, ax, ay) in enumerate(centers) for _, bx, by in centers[i+1:]]
     max_extent = min(distances) * .44 if distances else radius * 1.8
     filled, review = [], []
+    strongest = max(((decision['bubbles'].get(label, {}).get('shape') or {}).get('areaRatio', 0)
+                     for label in decision.get('marked') or []), default=0)
     for label, cx, cy in centers:
         evidence = boundary_mark_evidence(gray, cx, cy, radius, max_extent)
         decision['bubbles'].setdefault(label, {})['boundaryMark'] = evidence
-        if evidence == 'filled':
+        selected = evidence == 'filled' or label in (decision.get('marked') or [])
+        if _needs_review(decision['bubbles'][label], radius, selected, strongest):
+            decision['bubbles'][label]['boundaryMark'] = 'review'
+            review.append(label)
+        elif evidence == 'filled':
             filled.append(label)
         elif evidence == 'review':
             review.append(label)

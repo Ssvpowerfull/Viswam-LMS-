@@ -249,7 +249,26 @@ async function assertStudentStreamAccess(student, content) {
   return { restrictions, delivery };
 }
 
-export async function requestStudentStream(userId, contentId) {
+/** S-02: a refreshed link may extend a view already in progress, never start a new one. */
+export const STREAM_REFRESH_WINDOW_MS = 8 * 60 * 60 * 1000;
+
+export function assertStreamRefreshAllowed(viewRow, now = Date.now()) {
+  const started = viewRow?.lastViewedAt ? new Date(viewRow.lastViewedAt).getTime() : NaN;
+  if (!Number.isFinite(started) || now - started > STREAM_REFRESH_WINDOW_MS) {
+    const err = new Error('This viewing session has ended. Start the video again to continue.');
+    err.status = 403;
+    err.code = 'STREAM_REFRESH_NOT_ALLOWED';
+    throw err;
+  }
+}
+
+/** Request = view-limit check for a new view; refresh = re-sign the link for a view already started. */
+function assertStreamAllowed(viewRow, refresh) {
+  if (refresh) assertStreamRefreshAllowed(viewRow);
+  else assertViewLimitNotReached(viewRow);
+}
+
+export async function requestStudentStream(userId, contentId, { refresh = false } = {}) {
   const student = await User.findById(userId).populate('assignedAdmin', 'schoolId board').lean();
   if (!student || student.role !== 'student') {
     throw Object.assign(new Error('Student only'), { status: 403 });
@@ -264,7 +283,7 @@ export async function requestStudentStream(userId, contentId) {
   }
 
   const viewRow = await getViewRecord(userId, school._id, contentId, delivery.maxVideoViews);
-  assertViewLimitNotReached(viewRow);
+  assertStreamAllowed(viewRow, refresh);
 
   const playback = await buildPlaybackForContent(content);
 
@@ -334,7 +353,7 @@ export async function confirmStreamStarted(userId, contentId, { role = 'student'
   };
 }
 
-export async function requestAdminStream(adminId, contentId) {
+export async function requestAdminStream(adminId, contentId, { refresh = false } = {}) {
   const restrictions = await getOttRestrictionsForAdmin(adminId);
   const delivery = getOttDeliverySettings(restrictions);
   if (!delivery.streamingEnabled) {
@@ -349,7 +368,7 @@ export async function requestAdminStream(adminId, contentId) {
 
   const school = await resolveSchoolForAdminId(adminId);
   const viewRow = await getViewRecord(adminId, school._id, contentId, delivery.maxVideoViews);
-  assertViewLimitNotReached(viewRow);
+  assertStreamAllowed(viewRow, refresh);
 
   const playback = await buildPlaybackForContent(content);
   return {
@@ -365,7 +384,7 @@ export async function requestAdminStream(adminId, contentId) {
   };
 }
 
-export async function requestTeacherStream(teacherId, contentId) {
+export async function requestTeacherStream(teacherId, contentId, { refresh = false } = {}) {
   const teacher = await Teacher.findById(teacherId).select('adminId').lean();
   if (!teacher?.adminId) {
     throw Object.assign(new Error('Teacher school not linked'), { status: 403 });
@@ -389,7 +408,7 @@ export async function requestTeacherStream(teacherId, contentId) {
 
   const school = await resolveSchoolForAdminId(teacher.adminId);
   const viewRow = await getViewRecord(teacherId, school._id, contentId, delivery.maxVideoViews);
-  assertViewLimitNotReached(viewRow);
+  assertStreamAllowed(viewRow, refresh);
 
   const playback = await buildPlaybackForContent(content);
   return {

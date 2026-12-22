@@ -238,6 +238,7 @@ export type AbacusPortalProfile = {
     category: string;
     level: string;
     rank: number;
+    accessSummary?: string;
     role: string;
   };
   students?: Array<{

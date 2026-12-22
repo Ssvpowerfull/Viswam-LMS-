@@ -51,7 +51,7 @@ export function normalizePathTopicFolders(value: unknown): PathTopicFolder[] {
         isActive: folder.isActive === false ? false : true,
       } satisfies PathTopicFolder;
     })
-    .filter((folder): folder is PathTopicFolder => Boolean(folder));
+    .filter(folder => folder != null);
 }
 
 export async function fetchPathTopicFolders(

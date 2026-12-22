@@ -223,6 +223,7 @@ router.get('/ott/downloads', async (req, res) => {
   }
 });
 router.post('/ott/stream/request', requestAdminOttStreamHandler);
+router.post('/ott/stream/refresh', requestAdminOttStreamHandler);
 router.post('/ott/stream/start', confirmAdminOttStreamStartHandler);
 router.get('/ott/progress', async (req, res) => {
   try {

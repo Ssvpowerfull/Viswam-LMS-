@@ -1,4 +1,4 @@
-import { Linking, PermissionsAndroid, Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 
 /**
  * Android Cast discovery needs runtime Wi‑Fi permissions:
@@ -46,25 +46,6 @@ async function requestOttCastPermissions(): Promise<boolean> {
       buttonNegative: 'Not now',
     });
     return result === PermissionsAndroid.RESULTS.GRANTED;
-  } catch {
-    return false;
-  }
-}
-
-/** Opens Android’s system Cast / Smart View screen (Miracast and many school TVs). */
-export async function openSystemCastSettings(): Promise<boolean> {
-  if (Platform.OS !== 'android') return false;
-  try {
-    if (typeof Linking.sendIntent === 'function') {
-      await Linking.sendIntent('android.settings.CAST_SETTINGS');
-      return true;
-    }
-  } catch {
-    /* fall through */
-  }
-  try {
-    await Linking.openSettings();
-    return true;
   } catch {
     return false;
   }

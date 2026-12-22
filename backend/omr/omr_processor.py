@@ -50,6 +50,21 @@ def live_mark_signature(gray, template, alignment):
     return ''.join(marks)
 
 
+def _preview_alignment(gray, template):
+    # A perspective warp can leave the header outside the initial search.
+    # Retry a partial lock once, below half the answer pitch. Never combine
+    # evidence from different fits or relax the header and grid checks.
+    for search in (16, 24):
+        field, evidence = build_alignment(gray, template, search=search)
+        grid = int(evidence.get('inliers') or 0) >= 40
+        header = int(evidence.get('programFieldAnchors') or 0) >= 2
+        if field is None or not (grid or header):
+            break
+        if grid and header:
+            return field
+    return None
+
+
 class OmrProcessor:
     def __init__(self):
         self.document_detector = DocumentDetector()
@@ -81,10 +96,8 @@ class OmrProcessor:
             cw, ch = template_size(self.live_template)
             corrected = warp_to_document(img, detection.quad, cw, ch)
             gray = ink_emphasis_gray(corrected)
-            alignment, evidence = build_alignment(gray, self.live_template)
-            recognized = (alignment is not None
-                          and int(evidence.get('inliers') or 0) >= 40
-                          and int(evidence.get('programFieldAnchors') or 0) >= 2)
+            alignment = _preview_alignment(gray, self.live_template)
+            recognized = alignment is not None
             if recognized:
                 signature = live_mark_signature(gray, self.live_template, alignment)
             else:

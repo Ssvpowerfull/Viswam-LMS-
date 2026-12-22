@@ -10,7 +10,7 @@ type Role = 'student' | 'teacher';
 function practiceHrefForMode(role: Role, mode: string): string {
   const routes = role === 'teacher' ? LMS_ABACUS_ROUTES.teacher : LMS_ABACUS_ROUTES.student;
   if (mode === 'physical-practice') return routes.practicePhysical;
-  if (mode === 'assessment' && role === 'student') return routes.practiceAssessment;
+  if (mode === 'assessment' && role === 'student') return LMS_ABACUS_ROUTES.student.practiceAssessment;
   return routes.practiceDigital;
 }
 

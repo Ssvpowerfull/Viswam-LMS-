@@ -7,7 +7,7 @@ export type AbacusCatalogSlice = { name: string; levels: string[] };
 export type AbacusVideoSlotSource = {
   abacusCategory?: string;
   abacusLevel?: string;
-  classNumber?: string;
+  classNumber?: string | number;
   subject?: { name?: string } | string;
   subjectName?: string;
 };

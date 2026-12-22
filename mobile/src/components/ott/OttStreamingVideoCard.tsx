@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
   thumbImage: { width: '100%', height: '100%' },
   thumbFallback: { flex: 1 },
   thumbScrim: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   playBadge: {
     position: 'absolute',

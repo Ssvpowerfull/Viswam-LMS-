@@ -44,7 +44,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
-  const resolvedMode = resolveMode(preference, systemScheme);
+  const resolvedMode = resolveMode(preference, systemScheme === 'unspecified' ? null : systemScheme);
   const theme = useMemo(() => createTheme(resolvedMode), [resolvedMode]);
 
   const setPreference = useCallback((pref: ThemePreference) => {

@@ -1,3 +1,4 @@
+import { castChoices } from '@/src/lib/ott-cloud-cast';
 import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
 import { Alert, Dimensions, Platform, StyleSheet, View } from 'react-native';
 import { useEffect, useRef } from 'react';
@@ -11,10 +12,13 @@ import GoogleCast, {
   useDevices,
   useRemoteMediaClient,
 } from 'react-native-google-cast';
-import { OttCastMediaLoader } from '@/src/components/ott/OttCastMediaLoader';
+import { OttCastMediaLoader, OttCastTvBridge, type CastUrls } from '@/src/components/ott/OttCastMediaLoader';
+import type { CastTvListener } from '@/src/lib/ott-cast-handoff';
 import { ensureOttCastDiscovery, refreshOttCastDiscovery } from '@/src/lib/ott-cast-discovery';
 import { isCastableStreamUrl, isGoogleCastNativeAvailable } from '@/src/lib/ott-cast-media';
 import { ensureOttCastPermissions } from '@/src/lib/ott-cast-permissions';
+import { useOttDlnaCast } from '@/src/components/ott/useOttDlnaCast';
+import type { DlnaTv } from '@/src/lib/dlna/dlna-session';
 
 type Props = {
   visible?: boolean;
@@ -28,6 +32,11 @@ type Props = {
   offlineDownload?: boolean;
   /** True while resolving a castable URL for an offline file. */
   castPreparing?: boolean;
+  /** S-02: fresh signed links for the view in progress (stream playback only). */
+  refreshUrls?: () => Promise<CastUrls | null>;
+  /** NEW-CAST-01: phone position for the TV to start at, and TV state back to the player. */
+  getStartTime?: () => number;
+  onTvState?: CastTvListener;
 };
 
 function castHelpMessage(
@@ -51,7 +60,10 @@ function castHelpMessage(
   return (
     'Phone and TV must be on the same Wi‑Fi (not guest / isolated Wi‑Fi). ' +
     'Allow Nearby devices when asked. ' +
-    'Only Chromecast / Google Cast TVs appear in this list (not Samsung Smart View / Screen Mirror).'
+    (Platform.OS === 'android'
+      ? 'Chromecast / Google TV and smart TVs (Samsung, LG and others) on the same Wi‑Fi appear here. '
+      : 'Only Chromecast / Google Cast TVs appear in this list. Samsung and LG: open the SkillHour TV app on the TV instead. ') +
+    'Any other TV: plug in a Chromecast or Google TV stick.'
   );
 }
 
@@ -107,6 +119,9 @@ function GoogleCastControl({
   posterUrl,
   offlineDownload,
   castPreparing,
+  refreshUrls,
+  getStartTime,
+  onTvState,
 }: {
   castUrl: string | null;
   fallbackUrl?: string | null;
@@ -114,9 +129,46 @@ function GoogleCastControl({
   posterUrl?: string;
   offlineDownload: boolean;
   castPreparing: boolean;
+  refreshUrls?: () => Promise<CastUrls | null>;
+  getStartTime?: () => number;
+  onTvState?: CastTvListener;
 }) {
   const castState = useCastState();
   const devices = useDevices();
+  const dlna = useOttDlnaCast({ mediaUrl: castUrl, fallbackUrl, title, posterUrl, refreshUrls, getStartTime, onTvState });
+
+  useEffect(() => {
+    if (!onTvState) return;
+    const manager = GoogleCast.getSessionManager();
+    const starting = manager.onSessionStarting(() => onTvState(null, null, 'connecting'));
+    const failed = manager.onSessionStartFailed(() => onTvState(null, null, 'cancelled'));
+    const ended = manager.onSessionEnded(() => onTvState(null, null, 'cancelled'));
+    return () => { starting.remove(); failed.remove(); ended.remove(); };
+  }, [onTvState]);
+
+  const castToDlna = (tv: DlnaTv) => {
+    dlna.castTo(tv).catch((error: unknown) => {
+      Alert.alert(
+        'Cast to TV',
+        `Could not play on ${tv.name}. Check that the TV is on and on the same Wi‑Fi, then try again.` +
+          (error instanceof Error && error.message ? `\n\n${error.message}` : ''),
+      );
+    });
+  };
+
+  /** Smart TVs (DLNA) plus the Chromecast list; Android alerts fit three buttons. */
+  const offerTvs = (tvs: DlnaTv[], offset = 0) => {
+    // Cloud registration stays disabled under the single-login policy.
+    const choices = castChoices(tvs, []);
+    const more = choices.length - offset > 2;
+    const buttons: { text: string; onPress: () => void }[] = [];
+    for (const item of choices.slice(offset, offset + (more ? 1 : 2))) {
+      if ('local' in item) buttons.push({ text: item.name, onPress: () => castToDlna(item.local) });
+    }
+    if (more) buttons.push({ text: 'More TVs', onPress: () => offerTvs(tvs, offset + 1) });
+    buttons.push({ text: 'Chromecast list', onPress: () => void GoogleCast.showCastDialog().catch(() => undefined) });
+    Alert.alert('Cast to TV', 'Choose your TV.', buttons, { cancelable: true });
+  };
 
   useEffect(() => {
     void (async () => {
@@ -131,9 +183,36 @@ function GoogleCastControl({
   }, []);
 
   const openCastPicker = async () => {
+    if (dlna.activeName) {
+      Alert.alert(`Playing on ${dlna.activeName}`, 'Stop playing on the TV and continue on this phone?', [
+        { text: 'Keep playing', style: 'cancel' },
+        ...(dlna.volume == null ? [] : [{
+          text: 'TV volume',
+          onPress: () => Alert.alert('TV volume', Math.round((dlna.volume ?? 0) * 100) + '%', [
+            { text: 'Lower', onPress: () => dlna.adjustVolume(-0.05) },
+            { text: 'Raise', onPress: () => dlna.adjustVolume(0.05) },
+            { text: 'Cancel', style: 'cancel' },
+          ]),
+        }]),
+        { text: 'Stop casting', style: 'destructive', onPress: dlna.stop },
+      ]);
+      return;
+    }
+    const nearby = dlna.canCast ? dlna.currentTvs() : null;
     const granted = await ensureOttCastPermissions();
-    await refreshOttCastDiscovery();
+    const googleReady = refreshOttCastDiscovery().catch(() => undefined);
 
+    if (nearby) {
+      // A TV with Chromecast built in is cast through Chromecast, not listed twice.
+      const castIps = new Set(devices.map((d) => d.ipAddress));
+      const smartTvs = (await nearby).filter((tv) => !castIps.has(tv.host));
+      if (smartTvs.length) {
+        offerTvs(smartTvs);
+        return;
+      }
+    }
+
+    await googleReady;
     if (!granted && Platform.OS === 'android') {
       Alert.alert(
         'Cast to TV',
@@ -172,7 +251,7 @@ function GoogleCastControl({
       noChromecast
         ? 'No Chromecast / Google Cast device found on this Wi‑Fi yet.\n\n' +
             'Connect a Chromecast or Google TV to the same Wi‑Fi, allow Nearby devices, then try again.\n\n' +
-            'Note: Samsung Smart View / Screen Mirror is not used here — only Chromecast-style Cast.'
+            'Samsung, LG and other smart TVs: switch the TV on, join the same Wi‑Fi, then tap Cast again. Screen mirroring shows a black screen for protected videos.'
         : 'Could not open the Chromecast device list. Check Wi‑Fi and Nearby devices permission, then try again.',
     );
   };
@@ -185,7 +264,10 @@ function GoogleCastControl({
         title={title}
         posterUrl={posterUrl}
         offlineDownload={offlineDownload}
+        refreshUrls={refreshUrls}
+        getStartTime={getStartTime}
       />
+      {onTvState ? <OttCastTvBridge onTvState={onTvState} getStartTime={getStartTime} /> : null}
       <CastSessionNoMediaHint
         hasStream={Boolean(castUrl)}
         offlineDownload={offlineDownload}
@@ -194,12 +276,17 @@ function GoogleCastControl({
       <View style={styles.castBtnShell}>
         {/* Keep MediaRouteButton mounted + sized so Android attaches it for showCastDialog. */}
         <CastButton style={styles.googleCastBtn} tintColor="#ffffff" />
-        <Pressable
-          style={styles.castHitOverlay}
-          accessibilityRole="button"
-          accessibilityLabel="Cast to TV"
-          onPress={() => void openCastPicker()}
-        />
+        {/* C-01: on iOS 14+ the first Cast use must be a tap on the native button (it triggers the Local
+            Network prompt); a cover over it makes showCastDialog fail silently. Android needs the cover to
+            ask for Nearby-devices permission before the picker. */}
+        {Platform.OS === 'android' ? (
+          <Pressable
+            style={styles.castHitOverlay}
+            accessibilityRole="button"
+            accessibilityLabel="Cast to TV"
+            onPress={() => void openCastPicker()}
+          />
+        ) : null}
       </View>
     </>
   );
@@ -219,6 +306,9 @@ export function OttCastButton({
   posterUrl,
   offlineDownload = false,
   castPreparing = false,
+  refreshUrls,
+  getStartTime,
+  onTvState,
 }: Props) {
   const insets = useSafeAreaInsets();
 
@@ -264,6 +354,9 @@ export function OttCastButton({
       posterUrl={posterUrl}
       offlineDownload={offlineDownload}
       castPreparing={castPreparing}
+      refreshUrls={refreshUrls}
+      getStartTime={getStartTime}
+      onTvState={onTvState}
     />
   ) : (
     <Pressable

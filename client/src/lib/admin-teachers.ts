@@ -57,7 +57,7 @@ export function summarizeTeacherAssignments(
   return {
     products,
     totalClasses,
-    productsLabel: teacherProductsLabel(teacher, productCatalog),
+    productsLabel: teacherProductsLabel(teacher, productCatalog?.map(p => ({ code: p.code ?? "", name: p.name ?? "" }))),
   };
 }
 

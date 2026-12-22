@@ -116,6 +116,8 @@ export function isChapterLocked(
 
 export function filterIncompleteVideosForTodaysTasks(
   incompleteVideos: {
+    createdAt?: string;
+    date?: string;
     type?: string;
     chapter?: string;
     subject?: { _id?: string; id?: string } | string;
@@ -225,7 +227,7 @@ export function buildTodaysTasksContentList(
 
 export function nextChapterCompletedDates(
   subjectId: string,
-  allVideos: { type?: string; chapter?: string; subject?: unknown; subjectId?: string }[],
+  allVideos: Parameters<typeof filterIncompleteVideosForTodaysTasks>[0],
   completedIds: Set<string>,
   currentDates: ChapterCompletedDates
 ): ChapterCompletedDates | null {

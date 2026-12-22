@@ -786,7 +786,7 @@ export function buildSchoolAdminProductScope(
       productCode: a.productCode,
       productName:
         prod?.name || matchPlatformProductCatalog(a.productCode, prod?.name || a.productCode)?.name || a.productCode,
-      structureType: isLevel ? "level_based" : "class_based",
+      structureType: isLevel ? "level_based" as const : "class_based" as const,
       posterUrl: posterRaw || undefined,
       updatedAt,
       slots,

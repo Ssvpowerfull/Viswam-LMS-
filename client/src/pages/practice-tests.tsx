@@ -26,7 +26,12 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { PracticeTest, Question, TestAttempt } from "@shared/schema";
+import type { TestAttempt } from "@/components/test-analysis";
+type PracticeTest = {
+  id: string; title: string; description?: string; examType: string;
+  difficulty: string; duration: number; totalQuestions: number;
+};
+type Question = { id: string; difficulty: string; questionText: string; options: string[] };
 
 // Mock user ID - in a real app, this would come from authentication
 const MOCK_USER_ID = "user-1";

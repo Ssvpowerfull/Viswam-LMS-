@@ -256,9 +256,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.navy,
   },
-  cover: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
+  cover: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
   cardShade: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(7,16,30,0.58)',
   },
   cardContent: {

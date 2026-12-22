@@ -1744,7 +1744,7 @@ export function SuperAdminOmrManager() {
 
       <Modal visible={!!editDraft} transparent animationType="slide" onRequestClose={() => setEditDraft(null)}>
         <View style={styles.modalBackdrop}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setEditDraft(null)} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditDraft(null)} />
           <View style={styles.modalSheet}>
             <Text style={styles.modalTitle}>Edit Q{editDraft?.number}</Text>
             <SaField

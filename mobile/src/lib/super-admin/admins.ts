@@ -106,7 +106,7 @@ export async function createSchoolAdmin(payload: Record<string, unknown>): Promi
 export async function updateSchoolAdmin(
   id: string,
   payload: Record<string, unknown>,
-): Promise<{ ok: boolean; message?: string }> {
+): ReturnType<typeof createSchoolAdmin> {
   const res = await saFetch(`/api/super-admin/admins/${id}`, {
     method: 'PUT',
     body: JSON.stringify(payload),

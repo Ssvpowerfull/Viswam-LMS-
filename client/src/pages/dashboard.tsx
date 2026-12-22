@@ -626,7 +626,7 @@ function DashboardWeb() {
               id: subjectId,
               name,
               progress,
-              trend: (progress >= 70 ? 'up' : progress >= 50 ? 'neutral' : 'down') as const,
+              trend: (progress >= 70 ? 'up' : progress >= 50 ? 'neutral' : 'down') as 'up' | 'neutral' | 'down',
               currentTopic: `${name} - Learning path`,
               color: colors[idx % colors.length],
             };

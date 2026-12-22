@@ -1,0 +1,16 @@
+# SkillHour release verification
+- Isolated branch fix/omr-casting-dpad, base origin/main 243fa815ea2c527e92d7409ea79e90038c326b3b.
+- f309ed2 isolates approved type and build fixes. Existing main checkout unchanged.
+- client and mobile tsc --noEmit --incremental false --pretty false exited 0, no diagnostics.
+- Client build 27.81s, TV build 4.46s. Backend node --check index.js passed, npm run build reports No build step required.
+- Temporary loopback MongoDB and backend returned GET /api/health 200. No production DB or credentials used.
+- 54/54 local sender, discovery, DLNA, focus, refresh and simulated relay tests passed. OMR badge 3/3.
+- 71 passed in 60.36s. Two original private inputs restored locally only. No fixture skips or altered assertions.
+- Photos 21 and 30 identified by handwriting and bubbled rolls, copied into ignored backend/scripts/omr/_test_fixtures/user_sheets/.
+- Direct scan 31/31 succeeded with complete roll numbers. Photo 03 matched 80/80 manually labeled responses and roll. Other 30 lack verified answer labels.
+- Final live preview 18 ready, 10 low-quality (04,05,13,14,16,17,19,25,27,32), 3 partial-corners (02,15,22).
+- Full scan and preview readiness are separate. Capture requires the grid and quality checks. No grading edits.
+- Railway production GET /api/health/omr HTTP 200, pythonOk true at 2026-12-22T08:23:50.610Z. No OMR log matches in the previous 24h. No photos sent.
+- No hardware acceptance, live cloud relay activation, production changes or deployments.
+- Staged feature scan: 66 files, zero binaries or excluded paths. Five keyword matches were two comments, two runtime relay path lines and one test title.
+- Android Expo offline export passed (2260 modules). Warm worker 31/31 processed with complete rolls and 80 answer rows each.

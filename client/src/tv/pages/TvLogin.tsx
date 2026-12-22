@@ -14,7 +14,7 @@ export default function TvLogin() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { containerRef, focusFirst } = useTvFocus({ columns: 1 });
+  const { containerRef, focusFirst } = useTvFocus();
 
   useEffect(() => {
     document.documentElement.classList.add('skillhour-tv');

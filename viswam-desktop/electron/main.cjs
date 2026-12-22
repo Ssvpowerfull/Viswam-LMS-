@@ -3,6 +3,8 @@ const fs = require('fs');
 const http = require('http');
 const { app, BrowserWindow, Menu, shell, dialog, session, ipcMain } = require('electron');
 const ottOffline = require('./ott-offline.cjs');
+const { registerCastIpc, createRememberingDiscovery, discoverCastDevices, combineTvDiscovery } = require('./cast-sender.cjs');
+const { discoverDlnaRenderers } = require('./dlna-sender.cjs');
 
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
@@ -89,6 +91,7 @@ function loadConfig() {
   };
 }
 
+let castIpc = null;
 let mainWindow = null;
 let staticServer = null;
 let staticServerUrl = null;
@@ -354,6 +357,7 @@ function createWindow(cfg) {
   void mainWindow.loadURL(startUrl);
 
   mainWindow.on('closed', () => {
+    void castIpc?.stopAll();
     mainWindow = null;
   });
 }
@@ -800,6 +804,22 @@ if (!gotLock) {
 
     await ensureOttPlaybackServer();
     registerOttOfflineIpc();
+    castIpc = registerCastIpc({
+      ipcMain,
+      trusted(event) {
+        const wc = mainWindow?.webContents;
+        const frame = event.senderFrame;
+        return !!wc && !wc.isDestroyed() && event.sender === wc && !!frame && frame === wc.mainFrame &&
+          new URL(frame.url).origin === new URL(resolveStartUrl(cfg)).origin;
+      },
+      discover: combineTvDiscovery(
+        createRememberingDiscovery({
+          discover: discoverCastDevices,
+          file: path.join(app.getPath('userData'), 'cast-tvs.json'),
+        }),
+        discoverDlnaRenderers,
+      ),
+    });
 
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, callback) => {
       callback(true);
@@ -843,6 +863,8 @@ if (!gotLock) {
   });
 
   app.on('window-all-closed', () => {
+    // Closing the app ends the TV session too (V-S02: once the app is closed, playback is done).
+    void castIpc?.stopAll();
     if (staticServer) {
       staticServer.close();
       staticServer = null;

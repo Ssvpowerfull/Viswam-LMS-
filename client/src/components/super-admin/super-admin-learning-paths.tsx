@@ -164,7 +164,7 @@ export default function SuperAdminLearningPaths({
     );
     if (res.ok) {
       const j = await res.json();
-      const sorted = sortByCatalogOrder(j.data || []);
+      const sorted = sortByCatalogOrder<LinkRow>(j.data || []);
       setLinks(sorted);
       if (!productCode) writeUiCache(linksCacheKey, sorted);
       if (isSchoolAdmin && j.message && !(j.data || []).length) {

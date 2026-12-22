@@ -18,6 +18,8 @@ export function examSubjectKey(name: string): string {
 }
 
 export type ExamQuestion = {
+  chapter?: string;
+  difficulty?: string;
   _id: string;
   questionText?: string;
   questionImage?: string | null;

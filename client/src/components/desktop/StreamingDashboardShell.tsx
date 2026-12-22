@@ -32,6 +32,8 @@ export type DashSlide = {
 };
 
 export type DashTile = {
+  assigned?: boolean;
+  productCode?: string;
   key: string;
   name: string;
   subtitle: string;

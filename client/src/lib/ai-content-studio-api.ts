@@ -78,7 +78,6 @@ export type AiGenerationRecord = {
   tokensOutput?: number;
   ragChunkCount?: number;
   bookTextUsed?: boolean;
-  createdAt?: string;
   validation?: {
     valid?: boolean;
     issues?: string[];

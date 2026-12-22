@@ -24,7 +24,7 @@ export function tvTabBarBottomInset(_bottomInset = 0): number {
 /**
  * Bottom tab bar for Android TV - shows a clear D-pad focus ring (not just the active route).
  */
-export function TvRoleTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
+export function TvRoleTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps & Pick<Parameters<typeof activateBottomTab>[0], 'emitter' | 'navigateToTab'>) {
   const navigation = useNavigation();
   const [focusIndex, setFocusIndex] = useState(state.index);
 
@@ -70,10 +70,10 @@ export function TvRoleTabBar({ state, descriptors, emitter, navigateToTab }: Bot
                 onFocus={() => setFocusIndex(index)}
                 onBlur={() => setFocusIndex((prev) => (prev === index ? -1 : prev))}
                 onPress={onPress}
-                style={({ focused }) => [
+                style={() => [
                   styles.item,
                   isSelected && styles.itemSelected,
-                  (focused || isTvFocused) && styles.itemFocused,
+                  isTvFocused && styles.itemFocused,
                 ]}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: isSelected }}

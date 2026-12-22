@@ -297,7 +297,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.background,
+    backgroundColor: colors.bg,
   },
   subjectChipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
   subjectChipText: { fontSize: 12, fontWeight: '700', color: colors.text },

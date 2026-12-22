@@ -526,7 +526,7 @@ export async function fetchAdminProductWorkspace(opts?: { refresh?: boolean }): 
 function findWorkspaceProduct(
   workspace: AdminProductWorkspace | null,
   assignmentCode?: string,
-): AdminProductWorkspace['products'][number] | undefined {
+): NonNullable<AdminProductWorkspace['products']>[number] | undefined {
   const catalog = workspace?.products || [];
   const normalized = normProductCode(assignmentCode);
   const exact = catalog.find((p) => normProductCode(p.code) === normalized);

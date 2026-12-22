@@ -2,7 +2,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
-from omr.omr_processor import OmrProcessor
+from omr.omr_processor import OmrProcessor, _preview_alignment
 from omr.template_loader import read_image_any
 from omr.perspective_correction import warp_to_document
 
@@ -25,6 +25,29 @@ def detect(processor, tmp_path, image):
     path = tmp_path / 'frame.jpg'
     cv2.imwrite(str(path), image)
     return processor.detect_live(str(path))
+
+@pytest.mark.parametrize('fits, expected', [
+    ([(40, 2)], 0),                 # first fit is sufficient
+    ([(114, 1), (80, 6)], 1),      # header recovered on retry
+    ([(114, 1), (39, 6)], None),   # two weak fits cannot be combined
+    ([(35, 4), (90, 1)], None),
+    ([(25, 0)], None),             # no partial lock
+])
+def test_preview_requires_one_complete_fit(monkeypatch, fits, expected):
+    fields = [object() for _ in fits]
+    searches = []
+
+    def align(gray, template, search):
+        i = len(searches)
+        searches.append(search)
+        grid, header = fits[i]
+        return fields[i], {'inliers': grid, 'programFieldAnchors': header}
+
+    monkeypatch.setattr('omr.omr_processor.build_alignment', align)
+    result = _preview_alignment(None, None)
+    assert result is (None if expected is None else fields[expected])
+    assert searches == [16, 24][:len(fits)]
+
 
 def test_complete_omr_is_ready(processor, sheet, tmp_path):
     result = detect(processor, tmp_path, frame(sheet))

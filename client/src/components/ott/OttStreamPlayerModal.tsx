@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Cast } from "lucide-react";
 import playerjs, { type Player, type TimeUpdateData } from "player.js";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
@@ -14,6 +14,8 @@ import type { OttProgressAudience } from "@/lib/ott/watch-progress-api";
 import { parsePlayerTiming } from "@/lib/ott/player-timing";
 import { noteModuleUsagePlayback } from "@/hooks/use-module-usage-tracker";
 import { useDesktopScreenProtection } from "@/hooks/use-desktop-screen-protection";
+import { DesktopCastControl } from "@/components/ott/DesktopCastControl";
+import { CAST_HANDOFF_REWIND_S, getDesktopCastBridge, type CastUrls } from "@/lib/desktop-cast";
 
 type Props = {
   open: boolean;
@@ -21,12 +23,14 @@ type Props = {
   playbackUrl: string | null;
   onClose: () => void;
   onPlaybackStarted?: () => void;
-  /** Kept for API parity with mobile; screen protection is mobile-only (not EXE). */
+  /** Screen protection itself is mobile-only (not EXE); here it only turns Cast off, as on mobile. */
   screenProtectionEnabled?: boolean;
   /** Reports progress for both progressive video and Bunny embeds when supplied. */
   contentId?: string | null;
   audience?: OttProgressAudience | null;
   subjectId?: string;
+  /** S-03: TV-loadable URLs from the stream response; shows Cast in the Windows app when allowed. */
+  castUrls?: CastUrls | null;
 };
 
 const PLAYER_DIALOG_CLASS = FULLSCREEN_PLAYER_DIALOG;
@@ -57,6 +61,7 @@ export function OttStreamPlayerModal({
   contentId,
   audience,
   subjectId,
+  castUrls,
 }: Props) {
   const startedRef = useRef(false);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -65,10 +70,14 @@ export function OttStreamPlayerModal({
   const [ready, setReady] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
+  // NEW-CAST-01: while casting the TV is the player; this mirrors it and the controls drive it.
+  const [tv, setTv] = useState<{ name: string; position: number; duration: number | null; playing: boolean } | null>(null);
+  const castingRef = useRef(false);
+  const positionRef = useRef(0);
+  positionRef.current = position;
   const onPlaybackStartedRef = useRef(onPlaybackStarted);
   // Always clear — school screen protection must not blank EXE windows.
   useDesktopScreenProtection(false);
-  void screenProtectionEnabled;
   useEffect(() => {
     onPlaybackStartedRef.current = onPlaybackStarted;
   }, [onPlaybackStarted]);
@@ -104,6 +113,8 @@ export function OttStreamPlayerModal({
     setReady(false);
     setPosition(0);
     setDuration(0);
+    setTv(null);
+    castingRef.current = false;
   }, [open, playbackUrl]);
 
   useEffect(() => {
@@ -128,6 +139,11 @@ export function OttStreamPlayerModal({
     };
     const handlePlay = () => {
       if (disposed) return;
+      // One player at a time: the TV has the video.
+      if (castingRef.current) {
+        player.pause();
+        return;
+      }
       setPlaying(true);
       setReady(true);
       noteModuleUsagePlayback(true);
@@ -233,6 +249,81 @@ export function OttStreamPlayerModal({
     setDuration(Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0);
   };
 
+  // Same policy as mobile: no casting when the school protects the screen; super-admin previews don't cast.
+  const pauseLocal = () => {
+    bunnyPlayerRef.current?.pause();
+    videoRef.current?.pause();
+  };
+
+  const resumeLocalAt = (seconds: number | null) => {
+    if (seconds == null) return;
+    const target = Math.max(0, seconds - CAST_HANDOFF_REWIND_S);
+    const video = videoRef.current;
+    if (video) {
+      video.currentTime = target;
+      void video.play().catch(() => undefined);
+    } else if (bunnyPlayerRef.current) {
+      bunnyPlayerRef.current.setCurrentTime(target);
+      bunnyPlayerRef.current.play();
+    }
+    setPosition(target);
+  };
+
+  const getStartTime = useCallback(() => positionRef.current, []);
+  const onTvProgress = useCallback(
+    (next: { position: number; duration: number | null; playing: boolean }) =>
+      setTv((cur) => (cur ? { ...cur, ...next } : cur)),
+    [],
+  );
+
+  const castBridge = getDesktopCastBridge();
+  const tvSeek = (seconds: number) => {
+    if (!tv) return;
+    const max = tv.duration || duration;
+    const target = Math.max(0, max > 0 ? Math.min(max, seconds) : seconds);
+    setTv({ ...tv, position: target });
+    void castBridge?.control("seek", target);
+  };
+  const tvToggle = () => {
+    if (!tv) return;
+    setTv({ ...tv, playing: !tv.playing });
+    void castBridge?.control(tv.playing ? "pause" : "play");
+  };
+
+  const castAudience = audience === "student" || audience === "teacher" || audience === "admin" ? audience : null;
+  const castControl = castUrls && castAudience && contentId && !screenProtectionEnabled && getDesktopCastBridge() ? (
+    <DesktopCastControl
+      urls={castUrls}
+      title={title}
+      contentId={contentId}
+      audience={castAudience}
+      holdLocal={() => {
+        const resume = videoRef.current ? !videoRef.current.paused : playing;
+        castingRef.current = true;
+        pauseLocal();
+        return () => {
+          castingRef.current = false;
+          if (!resume) return;
+          if (videoRef.current) void videoRef.current.play().catch(() => setPlaying(false));
+          else bunnyPlayerRef.current?.play();
+        };
+      }}
+      onCastStarted={(name) => {
+        castingRef.current = true;
+        pauseLocal();
+        setTv({ name, position: positionRef.current, duration: duration || null, playing: false });
+        notifyStart();
+      }}
+      getStartTime={getStartTime}
+      onTvProgress={onTvProgress}
+      onCastEnded={(last) => {
+        castingRef.current = false;
+        setTv(null);
+        resumeLocalAt(last);
+      }}
+    />
+  ) : null;
+
   return (
     <Dialog
       open={open}
@@ -246,11 +337,23 @@ export function OttStreamPlayerModal({
     >
       <DialogContent className={PLAYER_DIALOG_CLASS} aria-describedby={undefined}
         onPointerDownOutside={(event) => event.preventDefault()}>
-        <PlayerChrome title={title} onClose={onClose} controls={playbackUrl && !loadError &&
+        <PlayerChrome title={title} onClose={onClose} headerRight={castControl} controls={playbackUrl && !loadError &&
           (isBunnyStreamEmbedPlaybackUrl(playbackUrl) || isProgressiveVideoPlaybackUrl(playbackUrl)) ? (
-            <OttPlaybackControls playing={playing} ready={ready} position={position} duration={duration}
-              onToggle={togglePlayback} onSkip={skip} onSeek={seekTo} />
+            tv ? (
+              <OttPlaybackControls playing={tv.playing} ready position={tv.position} duration={tv.duration || duration}
+                onToggle={tvToggle} onSkip={(s) => tvSeek(tv.position + s)} onSeek={tvSeek} />
+            ) : (
+              <OttPlaybackControls playing={playing} ready={ready} position={position} duration={duration}
+                onToggle={togglePlayback} onSkip={skip} onSeek={seekTo} />
+            )
           ) : undefined}>
+          {tv ? (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/85 text-center text-white">
+              <Cast className="h-12 w-12" aria-hidden />
+              <p className="text-lg font-semibold">Playing on {tv.name}</p>
+              <p className="text-sm text-white/70">Use the controls below to play, pause or skip on the TV.</p>
+            </div>
+          ) : null}
           {playbackUrl ? (
             loadError ? (
               <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-white/80">
@@ -285,7 +388,11 @@ export function OttStreamPlayerModal({
                   autoPlay
                   playsInline
                   onContextMenu={(e) => e.preventDefault()}
-                  onPlay={() => {
+                  onPlay={(event) => {
+                    if (castingRef.current) {
+                      event.currentTarget.pause();
+                      return;
+                    }
                     setPlaying(true);
                     noteModuleUsagePlayback(true);
                     notifyStart();

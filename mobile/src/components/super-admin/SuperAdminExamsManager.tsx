@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cardText: { flex: 1, gap: 4 },
   cardTitle: { fontWeight: '800', color: colors.text, fontSize: 15 },
-  cardMeta: { fontSize: 12, color: colors.textSecondary },
+  cardMeta: { fontSize: 12, color: colors.textMuted },
   cardActions: {
     flexDirection: 'row',
     justifyContent: 'space-between',

@@ -50,7 +50,7 @@ export default function TvOttBrowse() {
   const showDownload = tvDownloadsEnabled(quota, mode);
 
   const columns = 4;
-  const { containerRef, focusFirst } = useTvFocus({ columns });
+  const { containerRef, focusFirst } = useTvFocus();
 
   const refreshOfflineFlags = useCallback(async (r: TvOttRole, list: TeacherOttVideo[]) => {
     const ids = new Set<string>();

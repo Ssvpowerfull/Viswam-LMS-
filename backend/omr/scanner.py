@@ -18,6 +18,7 @@ import numpy as np
 
 from . import _engine as eng
 from .boundary_marks import reconcile_boundary_marks
+from .grid_align import refine_answer_column
 from .aruco import detect_aruco_corners
 from .bubble_shape import (
     annotate_answer_shapes,
@@ -1359,13 +1360,27 @@ def scan(
     # bubble_metrics_fast_located()'s docstring.
     progress(60, 'OMR regions aligned; measuring bubbles')
     question_anchors: dict[int, list[tuple[str, int, int]]] = {}
+    registered = {}
+    if not canonical_input:
+        for first, last in ANSWER_COLUMNS:
+            column = sorted((q for q in questions_to_scan if first <= q['number'] <= last),
+                            key=lambda q: q['number'])
+            if len(column) != last - first + 1 or any(len(q['options']) != 4 for q in column):
+                continue
+            predicted = [[px_questions(o['x'], o['y'], q['number']) for o in q['options']]
+                         for q in column]
+            fitted = refine_answer_column(gray, predicted)
+            if fitted is not None:
+                registered.update(zip(range(first, last + 1), fitted))
+                warnings.append(f'answer-column-refined:{first}-{last}')
     for q in questions_to_scan:
         opts = []
         qnum = q['number']
         centers = []
         anchors = []
-        for opt in q['options']:
-            cx, cy = px_questions(opt['x'], opt['y'], qnum=qnum)
+        for index, opt in enumerate(q['options']):
+            cx, cy = (registered[qnum][index] if qnum in registered
+                      else px_questions(opt['x'], opt['y'], qnum=qnum))
             centers.append((opt['label'], int(cx), int(cy)))
             if ink_search:
                 fill_ratio, darkness, local_contrast, ax, ay = bubble_metrics_fast_located(
@@ -2239,7 +2254,10 @@ def scan(
             skipped.append(qnum)
 
     # Optional YOLO refine for uncertain only
-    yolo_updates = refine_uncertain_bubbles(warped, template, uncertain, decisions)
+    refinable = [q for q in uncertain if not any(
+        b.get('boundaryMark') == 'review' for b in decisions[q]['bubbles'].values()
+    )]
+    yolo_updates = refine_uncertain_bubbles(warped, template, refinable, decisions)
     if yolo_updates:
         for qnum, decision in yolo_updates.items():
             decisions[qnum] = decision

@@ -2160,14 +2160,23 @@ const OmrAssessmentManagement = forwardRef<OmrAssessmentManagementHandle>(
             <HardDrive className="h-4 w-4 text-slate-500" />
             <span>
               OMR storage:{' '}
-              <span className="font-semibold tabular-nums">
-                {omrStorage ? `${omrStorage.totalGb} GB` : '—'}
+              <span
+                className="font-semibold tabular-nums"
+                title={omrStorage && Number.isFinite(omrStorage.totalGb)
+                  ? `Total local scan files: ${omrStorage.totalGb.toFixed(2)} GB`
+                  : undefined}
+              >
+                {omrStorage?.submittedSheetsWithPhotos === 0
+                  ? '0.00 GB'
+                  : omrStorage && Number.isFinite(omrStorage.totalGb)
+                    ? `${omrStorage.totalGb.toFixed(2)} GB`
+                    : 'Unavailable'}
               </span>
-              {omrStorage ? (
+              {omrStorage && (
                 <span className="ml-1 text-xs text-slate-500">
                   ({omrStorage.submittedSheetsWithPhotos} submitted with photos)
                 </span>
-              ) : null}
+              )}
             </span>
             <Button
               variant="outline"

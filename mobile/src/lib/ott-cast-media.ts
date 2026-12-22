@@ -1,9 +1,10 @@
-import { NativeModules } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import { shouldAttachPlaybackAuthHeaders } from '@/src/lib/ott-stream-playback';
 
 /** True when the app was built with react-native-google-cast (not Expo Go). */
 export function isGoogleCastNativeAvailable(): boolean {
-  return Boolean(NativeModules.RNGCCastContext);
+  // FT-01: a TV build (Android TV / Fire TV) never uses Cast; Fire TV has no Google Play services at all.
+  return !Platform.isTV && Boolean(NativeModules.RNGCCastContext);
 }
 
 /** LMS proxy URLs the phone can play but a Cast receiver cannot (no app JWT headers). */

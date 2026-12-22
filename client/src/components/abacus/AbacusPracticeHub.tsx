@@ -16,7 +16,7 @@ export function AbacusPracticeHub({ role }: { role: Role }) {
     role === 'teacher'
       ? [
           {
-            href: routes.teacherTool,
+            href: LMS_ABACUS_ROUTES.teacher.teacherTool,
             title: TEACHER_TOOL_LABEL,
             subtitle: 'Interactive soroban & sample problems',
           },
@@ -43,7 +43,7 @@ export function AbacusPracticeHub({ role }: { role: Role }) {
             subtitle: 'Use your abacus, enter answers',
           },
           {
-            href: routes.practiceAssessment,
+            href: LMS_ABACUS_ROUTES.student.practiceAssessment,
             title: ASSIGNMENT_LABEL,
             subtitle: 'Assigned practice & tests',
           },

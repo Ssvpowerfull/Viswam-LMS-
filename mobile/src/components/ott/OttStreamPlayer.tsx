@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   BackHandler,
   Dimensions,
+  AppState,
   Platform,
   StatusBar,
   StyleSheet,
@@ -34,6 +35,7 @@ import { shouldProtectOttScreen, isOttCastingAllowed } from '@/src/lib/ott-displ
 import { useOttWatchProgress } from '@/src/hooks/useOttWatchProgress';
 import { noteModuleUsagePlayback } from '@/src/hooks/use-module-usage-tracker';
 import { refreshOttStream, type OttProgressAudience } from '@/src/lib/ott-api';
+import { signedLinkExpiresSoon } from '@/src/lib/ott-link-expiry';
 import { SubtitleOverlay, useSubtitleCues, useSubtitlePreference } from './SubtitleOverlay';
 import {
   buildBunnyEmbedHtml,
@@ -150,7 +152,36 @@ export function OttStreamPlayer({
   const [videoHeaders, setVideoHeaders] = useState<Record<string, string> | undefined>();
   const [loading, setLoading] = useState(true);
 
-  const embedUrl = isIframeEmbed(playbackUrl) ? playbackUrl : null;
+  const [livePlaybackUrl, setLivePlaybackUrl] = useState(playbackUrl);
+  const embedUrl = isIframeEmbed(livePlaybackUrl) ? livePlaybackUrl : null;
+  useEffect(() => {
+    setLivePlaybackUrl(playbackUrl);
+  }, [playbackUrl]);
+  useEffect(() => {
+    if (!contentId || !audience || audience === 'super-admin') return;
+    const sessionStarted = Date.now();
+    let failures = 0;
+    const tick = () => {
+      const due = signedLinkExpiresSoon(livePlaybackUrl) || Date.now() - sessionStarted >= 8 * 60 * 60 * 1000;
+      if (!due) return;
+      void refreshOttStream(contentId, audience).then((result) => {
+        if (result.ok && result.payload.playbackUrl) {
+          failures = 0;
+          setLivePlaybackUrl(result.payload.playbackUrl);
+        } else if (++failures >= 3 || Date.now() - sessionStarted >= 8 * 60 * 60 * 1000) {
+          onClose();
+        }
+      });
+    };
+    const timer = setInterval(tick, 30_000);
+    const wake = AppState.addEventListener('change', (state) => {
+      if (state === 'active') tick();
+    });
+    return () => {
+      clearInterval(timer);
+      wake.remove();
+    };
+  }, [audience, contentId, livePlaybackUrl, onClose]);
   const embedHtml = useMemo(
     () => (embedUrl ? buildBunnyEmbedHtml(embedUrl) : null),
     [embedUrl],
@@ -493,10 +524,10 @@ export function OttStreamPlayer({
         onError={handlePlaybackError}
       />
     );
-  } else if (playbackUrl && isNativePlayableStreamUrl(playbackUrl)) {
+  } else if (livePlaybackUrl && isNativePlayableStreamUrl(livePlaybackUrl)) {
     media = (
       <WebView
-        source={{ uri: playbackUrl }}
+        source={{ uri: livePlaybackUrl }}
         injectedJavaScript={WEB_VIDEO_PROGRESS_SCRIPT}
         onMessage={(event) => handlePlaybackMessage(event.nativeEvent.data)}
         style={styles.media}
@@ -588,6 +619,8 @@ export function OttStreamPlayer({
                     posterUrl={posterUrl || undefined}
                     getStartTime={castHandoff.getStartTime}
                     onTvState={castHandoff.onTvState}
+                    audience={audience === 'teacher' || audience === 'admin' ? audience : 'student'}
+                    contentId={contentId}
                   />
                 ) : null
               }
@@ -609,6 +642,9 @@ export function OttStreamPlayer({
             refreshUrls={refreshCastUrls}
             posterUrl={posterUrl || undefined}
             getStartTime={castHandoff.getStartTime}
+            onTvState={castHandoff.onTvState}
+            audience={audience === 'teacher' || audience === 'admin' ? audience : 'student'}
+            contentId={contentId}
           />
           <VideoPlayerTopChrome title={title} onClose={onClose} compact />
         </>

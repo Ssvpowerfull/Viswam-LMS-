@@ -16,6 +16,8 @@ import { noteModuleUsagePlayback } from "@/hooks/use-module-usage-tracker";
 import { useDesktopScreenProtection } from "@/hooks/use-desktop-screen-protection";
 import { DesktopCastControl } from "@/components/ott/DesktopCastControl";
 import { CAST_HANDOFF_REWIND_S, getDesktopCastBridge, type CastUrls } from "@/lib/desktop-cast";
+import { isOttCastingAllowed, resolveAllowCasting } from "@/lib/ott-cast-policy";
+import { createStreamRenewal } from "@/lib/ott-stream-renewal";
 
 type Props = {
   open: boolean;
@@ -23,8 +25,10 @@ type Props = {
   playbackUrl: string | null;
   onClose: () => void;
   onPlaybackStarted?: () => void;
-  /** Screen protection itself is mobile-only (not EXE); here it only turns Cast off, as on mobile. */
+  /** Screen protection itself is mobile-only (not EXE). */
   screenProtectionEnabled?: boolean;
+  /** Independent casting permission. Omit to keep the previous protection-off Cast rule. */
+  allowCastingEnabled?: boolean;
   /** Reports progress for both progressive video and Bunny embeds when supplied. */
   contentId?: string | null;
   audience?: OttProgressAudience | null;
@@ -58,6 +62,7 @@ export function OttStreamPlayerModal({
   onClose,
   onPlaybackStarted,
   screenProtectionEnabled = false,
+  allowCastingEnabled,
   contentId,
   audience,
   subjectId,
@@ -72,6 +77,7 @@ export function OttStreamPlayerModal({
   const [duration, setDuration] = useState(0);
   // NEW-CAST-01: while casting the TV is the player; this mirrors it and the controls drive it.
   const [tv, setTv] = useState<{ name: string; position: number; duration: number | null; playing: boolean } | null>(null);
+  const [liveUrl, setLiveUrl] = useState(playbackUrl);
   const castingRef = useRef(false);
   const positionRef = useRef(0);
   positionRef.current = position;
@@ -94,10 +100,10 @@ export function OttStreamPlayerModal({
   const [loadError, setLoadError] = useState<string | null>(null);
   const progress = useOttWatchProgress({ audience, contentId, title, subjectId });
   const bunnyPlaybackUrl = useMemo(
-    () => (playbackUrl && isBunnyStreamEmbedPlaybackUrl(playbackUrl)
-      ? enableBunnyPlayerApi(playbackUrl)
-      : playbackUrl),
-    [playbackUrl],
+    () => (liveUrl && isBunnyStreamEmbedPlaybackUrl(liveUrl)
+      ? enableBunnyPlayerApi(liveUrl)
+      : liveUrl),
+    [liveUrl],
   );
 
   const notifyStart = useCallback(() => {
@@ -115,7 +121,49 @@ export function OttStreamPlayerModal({
     setDuration(0);
     setTv(null);
     castingRef.current = false;
+    setLiveUrl(playbackUrl);
   }, [open, playbackUrl]);
+
+  useEffect(() => {
+    if (!open || !contentId || !audience || audience === "super-admin" || !liveUrl) return;
+    const renewal = createStreamRenewal(audience, contentId);
+    const sessionStarted = Date.now();
+    renewal.schedule(
+      liveUrl,
+      (next) => {
+        const video = videoRef.current;
+        const position = video?.currentTime || positionRef.current;
+        const paused = video ? video.paused : !playing;
+        setLiveUrl(next);
+        window.setTimeout(() => {
+          if (!videoRef.current) return;
+          videoRef.current.currentTime = position;
+          if (!paused) void videoRef.current.play().catch(() => undefined);
+        }, 0);
+        renewal.schedule(next, () => undefined, onClose);
+      },
+      onClose,
+    );
+    const reauth = window.setInterval(() => {
+      if (Date.now() - sessionStarted < 8 * 60 * 60 * 1000) return;
+      void renewal.renew().then((next) => {
+        if (!next) onClose();
+      });
+    }, 60_000);
+    const wake = () => {
+      if (document.visibilityState === "visible") {
+        void renewal.renew().then((next) => {
+          if (next) setLiveUrl(next);
+        });
+      }
+    };
+    document.addEventListener("visibilitychange", wake);
+    return () => {
+      renewal.stop();
+      window.clearInterval(reauth);
+      document.removeEventListener("visibilitychange", wake);
+    };
+  }, [audience, contentId, liveUrl, onClose, open, playing]);
 
   useEffect(() => {
     const iframe = bunnyIframe;
@@ -291,7 +339,8 @@ export function OttStreamPlayerModal({
   };
 
   const castAudience = audience === "student" || audience === "teacher" || audience === "admin" ? audience : null;
-  const castControl = castUrls && castAudience && contentId && !screenProtectionEnabled && getDesktopCastBridge() ? (
+  const castingAllowed = isOttCastingAllowed(resolveAllowCasting(allowCastingEnabled, screenProtectionEnabled), screenProtectionEnabled);
+  const castControl = castUrls && castAudience && contentId && castingAllowed ? (
     <DesktopCastControl
       urls={castUrls}
       title={title}
@@ -337,8 +386,8 @@ export function OttStreamPlayerModal({
     >
       <DialogContent className={PLAYER_DIALOG_CLASS} aria-describedby={undefined}
         onPointerDownOutside={(event) => event.preventDefault()}>
-        <PlayerChrome title={title} onClose={onClose} headerRight={castControl} controls={playbackUrl && !loadError &&
-          (isBunnyStreamEmbedPlaybackUrl(playbackUrl) || isProgressiveVideoPlaybackUrl(playbackUrl)) ? (
+        <PlayerChrome title={title} onClose={onClose} headerRight={castControl} controls={liveUrl && !loadError &&
+          (isBunnyStreamEmbedPlaybackUrl(liveUrl) || isProgressiveVideoPlaybackUrl(liveUrl)) ? (
             tv ? (
               <OttPlaybackControls playing={tv.playing} ready position={tv.position} duration={tv.duration || duration}
                 onToggle={tvToggle} onSkip={(s) => tvSeek(tv.position + s)} onSeek={tvSeek} />
@@ -354,7 +403,7 @@ export function OttStreamPlayerModal({
               <p className="text-sm text-white/70">Use the controls below to play, pause or skip on the TV.</p>
             </div>
           ) : null}
-          {playbackUrl ? (
+          {liveUrl ? (
             loadError ? (
               <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-white/80">
                 <AlertCircle className="h-10 w-10 text-red-400" aria-hidden />
@@ -363,7 +412,7 @@ export function OttStreamPlayerModal({
                   Try Sync to cloud in the catalog, then preview again.
                 </p>
               </div>
-            ) : isBunnyStreamEmbedPlaybackUrl(playbackUrl) ? (
+            ) : isBunnyStreamEmbedPlaybackUrl(liveUrl) ? (
               <Stage>
                 <iframe
                   ref={attachBunnyIframe}
@@ -375,12 +424,12 @@ export function OttStreamPlayerModal({
                   allowFullScreen
                 />
               </Stage>
-            ) : isProgressiveVideoPlaybackUrl(playbackUrl) ? (
+            ) : isProgressiveVideoPlaybackUrl(liveUrl) ? (
               <Stage>
                 <video
                   ref={videoRef}
-                  key={contentId || playbackUrl}
-                  src={playbackUrl}
+                  key={contentId || liveUrl}
+                  src={liveUrl}
                   className="absolute inset-0 h-full w-full bg-black object-contain"
                   controls
                   controlsList="nodownload noplaybackrate"

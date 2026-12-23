@@ -9,8 +9,13 @@ test('S-02: refresh is allowed for a view started inside the window, even on the
   assert.doesNotThrow(() => assertStreamRefreshAllowed(lastView, now));
 });
 
-test('S-02: refresh is refused with no started view or an old one', () => {
-  for (const row of [null, { totalViews: 0, lastViewedAt: null }, { lastViewedAt: new Date(now - STREAM_REFRESH_WINDOW_MS - 1) }]) {
+test('S-02: refresh is refused when no view has started', () => {
+  for (const row of [null, { totalViews: 0, lastViewedAt: null }]) {
     assert.throws(() => assertStreamRefreshAllowed(row, now), (e) => e.status === 403 && e.code === 'STREAM_REFRESH_NOT_ALLOWED');
   }
+});
+
+test('S-02: a view older than eight hours may refresh after access is revalidated', () => {
+  const row = { totalViews: 2, maxViews: 2, lastViewedAt: new Date(now - STREAM_REFRESH_WINDOW_MS - 1) };
+  assert.deepEqual(assertStreamRefreshAllowed(row, now), { revalidate: true });
 });

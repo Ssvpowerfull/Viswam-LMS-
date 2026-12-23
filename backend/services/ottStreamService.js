@@ -252,14 +252,22 @@ async function assertStudentStreamAccess(student, content) {
 /** S-02: a refreshed link may extend a view already in progress, never start a new one. */
 export const STREAM_REFRESH_WINDOW_MS = 8 * 60 * 60 * 1000;
 
+export function streamSessionNeedsRevalidation(viewRow, now = Date.now()) {
+  const started = viewRow?.lastViewedAt ? new Date(viewRow.lastViewedAt).getTime() : NaN;
+  return Number.isFinite(started) && now - started > STREAM_REFRESH_WINDOW_MS;
+}
+
 export function assertStreamRefreshAllowed(viewRow, now = Date.now()) {
   const started = viewRow?.lastViewedAt ? new Date(viewRow.lastViewedAt).getTime() : NaN;
-  if (!Number.isFinite(started) || now - started > STREAM_REFRESH_WINDOW_MS) {
+  if (!Number.isFinite(started)) {
     const err = new Error('This viewing session has ended. Start the video again to continue.');
     err.status = 403;
     err.code = 'STREAM_REFRESH_NOT_ALLOWED';
     throw err;
   }
+  // After eight hours the existing stream access checks revalidate the session.
+  // Refresh still never starts a new view or increments the view count.
+  return { revalidate: streamSessionNeedsRevalidation(viewRow, now) };
 }
 
 /** Request = view-limit check for a new view; refresh = re-sign the link for a view already started. */

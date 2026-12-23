@@ -52,16 +52,21 @@ def live_mark_signature(gray, template, alignment):
 
 def _preview_alignment(gray, template):
     # A perspective warp can leave the header outside the initial search.
-    # Retry a partial lock once, below half the answer pitch. Never combine
-    # evidence from different fits or relax the header and grid checks.
+    # Retry a partial lock once, below half the answer pitch. If the first fit
+    # matches neither the grid nor the header, allow one bounded recovery fit.
+    # Never combine evidence from different fits or relax the acceptance checks.
+    recovered = False
     for search in (16, 24):
         field, evidence = build_alignment(gray, template, search=search)
         grid = int(evidence.get('inliers') or 0) >= 40
         header = int(evidence.get('programFieldAnchors') or 0) >= 2
-        if field is None or not (grid or header):
-            break
-        if grid and header:
+        if grid and header and field is not None:
             return field
+        if field is None or not (grid or header):
+            if recovered:
+                break
+            recovered = True
+            continue
     return None
 
 

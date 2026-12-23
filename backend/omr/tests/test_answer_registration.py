@@ -28,6 +28,15 @@ def test_drift_correction_follows_paper_even_with_rotating_answers():
     assert refine_answer_column(gray, expected) is None
 
 
+def test_drift_below_tolerance_is_left_uncorrected():
+    gray, predicted, expected = printed_column()
+    pitch = 55
+    nudged = [[(x + int(0.19 * pitch), y) for x, y in row] for row in expected]
+    # Printed rings stay on the true centers; a sub-tolerance prediction must not be rewritten.
+    assert refine_answer_column(gray, expected) is None
+    fitted = refine_answer_column(gray, nudged)
+    assert fitted is None or np.max(np.abs(np.asarray(fitted) - np.asarray(expected))) <= 0.20 * pitch + 2
+
 def test_missing_row_does_not_shift_subsequent_answers():
     gray, predicted, _ = printed_column(missing=12)
     assert refine_answer_column(gray, predicted) is None

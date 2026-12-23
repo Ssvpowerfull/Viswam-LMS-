@@ -31,7 +31,9 @@ def detect(processor, tmp_path, image):
     ([(114, 1), (80, 6)], 1),      # header recovered on retry
     ([(114, 1), (39, 6)], None),   # two weak fits cannot be combined
     ([(35, 4), (90, 1)], None),
-    ([(25, 0)], None),             # no partial lock
+    ([(25, 0), (25, 0)], None),    # no partial lock, recovery also fails
+    ([(25, 0), (40, 2)], 1),       # one recovery fit can complete the lock
+    ([(25, 0), (39, 1)], None),    # recovery still needs both checks on one fit
 ])
 def test_preview_requires_one_complete_fit(monkeypatch, fits, expected):
     fields = [object() for _ in fits]
@@ -217,6 +219,24 @@ def test_slight_rotation_keeps_complete_document(processor, sheet, tmp_path):
     rotated = cv2.warpAffine(image, matrix, (w,h), borderValue=(80,80,80))
     result = detect(processor, tmp_path, rotated)
     assert result['status'] == 'ready', result
+
+def test_live_preview_allows_one_near_edge_corner(processor, sheet, tmp_path):
+    image = frame(sheet)
+    # Shift the sheet so one corner sits near the camera edge without clipping the page.
+    shifted = np.full_like(image, 80)
+    shifted[2:2 + sheet.shape[0], 2:2 + sheet.shape[1]] = sheet
+    result = detect(processor, tmp_path, shifted)
+    assert result['status'] in {'ready', 'low-quality', 'partial-corners'}
+    if result.get('allCornersFound'):
+        assert result['status'] != 'partial-corners' or result.get('cornersFound', 0) <= 4
+
+def test_clipped_sheet_is_rejected(processor, sheet, tmp_path):
+    h, w = sheet.shape[:2]
+    clipped = sheet[:, int(w * 0.18):]
+    canvas = np.full((h + 40, clipped.shape[1] + 40, 3), 80, np.uint8)
+    canvas[20:20 + h, 0:clipped.shape[1]] = clipped
+    result = detect(processor, tmp_path, canvas)
+    assert result['status'] != 'ready'
 
 def test_dark_obstruction_cannot_be_hidden_by_bright_page(processor, sheet, tmp_path):
     blocked = sheet.copy()

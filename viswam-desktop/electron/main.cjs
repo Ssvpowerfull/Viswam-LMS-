@@ -4,6 +4,7 @@ const http = require('http');
 const { app, BrowserWindow, Menu, shell, dialog, session, ipcMain } = require('electron');
 const ottOffline = require('./ott-offline.cjs');
 const { registerCastIpc, createRememberingDiscovery, discoverCastDevices, combineTvDiscovery } = require('./cast-sender.cjs');
+const { createOfflineCastServer } = require('./ott-offline-cast.cjs');
 const { discoverDlnaRenderers } = require('./dlna-sender.cjs');
 
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
@@ -635,6 +636,18 @@ function registerOttOfflineIpc() {
     return buildOttPlaybackHttpUrl(found.scope, contentId);
   });
 
+  ipcMain.handle('viswam-ott:cast-url', async (_event, scope, contentId) => {
+    const found = resolveOttPlaybackFile(scope || 'teacher', contentId);
+    if (!found?.localPath) return null;
+    const started = await offlineCastServer.start({ filePath: found.localPath });
+    return started.url;
+  });
+
+  ipcMain.handle('viswam-ott:cast-stop', () => {
+    offlineCastServer.close();
+    return true;
+  });
+
   ipcMain.handle('viswam-ott:delete', (_event, scope, contentId) => {
     ottOffline.deleteOffline(userData(), scope || 'teacher', contentId);
     return true;
@@ -744,6 +757,8 @@ function serveLocalFileWithRange(req, res, filePath) {
   });
   fs.createReadStream(filePath).pipe(res);
 }
+
+const offlineCastServer = createOfflineCastServer();
 
 function ensureOttPlaybackServer() {
   if (ottPlaybackServerReady) return ottPlaybackServerReady;
@@ -865,6 +880,7 @@ if (!gotLock) {
   app.on('window-all-closed', () => {
     // Closing the app ends the TV session too (V-S02: once the app is closed, playback is done).
     void castIpc?.stopAll();
+    offlineCastServer.close();
     if (staticServer) {
       staticServer.close();
       staticServer = null;

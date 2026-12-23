@@ -46,6 +46,8 @@ export type DesktopOttOffline = {
     ) => Promise<DesktopOfflineOttFile>;
     cancel: (scope: string, contentId: string) => Promise<boolean>;
     getPlaybackUrl: (scope: string, contentId: string) => Promise<string | null>;
+    startCast?: (scope: string, contentId: string) => Promise<string | null>;
+    stopCast?: () => Promise<boolean>;
     getStorageStats: (scope?: string) => Promise<{ count: number; bytes: number }>;
     delete: (scope: string, contentId: string) => Promise<boolean>;
     onProgress: (callback: (data: OttDownloadProgress) => void) => () => void;
@@ -124,6 +126,20 @@ export async function cancelDesktopOttDownload(
 ): Promise<void> {
   if (!isDesktopOttAvailable()) return;
   await window.viswamDesktop!.ottOffline!.cancel(normalizeDesktopOfflineScope(scope), contentId);
+}
+
+export async function startDesktopOfflineCast(
+  contentId: string,
+  scope: OttDesktopScope = "teacher",
+): Promise<string | null> {
+  if (!isDesktopOttAvailable()) return null;
+  const startCast = window.viswamDesktop!.ottOffline!.startCast;
+  if (!startCast) return null;
+  return startCast(normalizeDesktopOfflineScope(scope), contentId);
+}
+
+export async function stopDesktopOfflineCast(): Promise<void> {
+  await window.viswamDesktop?.ottOffline?.stopCast?.();
 }
 
 export async function getDesktopOttPlaybackUrl(

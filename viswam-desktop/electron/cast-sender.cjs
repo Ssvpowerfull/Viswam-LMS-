@@ -378,6 +378,21 @@ function isHttpsUrl(value) {
   }
 }
 
+function isPrivateLanHttpUrl(value) {
+  try {
+    const url = new URL(String(value));
+    if (url.protocol !== 'http:' || url.username || url.password) return false;
+    const host = url.hostname;
+    return host.startsWith('192.168.') || host.startsWith('10.') || /^172\.(1[6-9]|2\d|3[0-1])\./.test(host);
+  } catch {
+    return false;
+  }
+}
+
+function isCastMediaUrl(value) {
+  return isHttpsUrl(value) || isPrivateLanHttpUrl(value);
+}
+
 /** True if a Cast TV accepts a TLS connection on host:port within `timeoutMs`. */
 function canReachCastDevice({ host, port }, { timeoutMs = 2500, connect = tls.connect } = {}) {
   return new Promise((resolve) => {
@@ -501,7 +516,7 @@ function registerCastIpc({
     // The TV fetches the picture itself; an odd one is dropped rather than failing the cast.
     const posterUrl = isHttpsUrl(media?.posterUrl) ? String(media.posterUrl) : null;
     if (!device) return { ok: false, code: 'UNKNOWN_DEVICE' };
-    if (!isHttpsUrl(url) || (fallbackUrl && !isHttpsUrl(fallbackUrl))) return { ok: false, code: 'BAD_MEDIA_URL' };
+    if (!isCastMediaUrl(url) || (fallbackUrl && !isCastMediaUrl(fallbackUrl))) return { ok: false, code: 'BAD_MEDIA_URL' };
 
     cancel();
     await stopActive();

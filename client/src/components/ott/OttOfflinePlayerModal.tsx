@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FULLSCREEN_PLAYER_DIALOG } from "@/lib/fullscreen-dialog-class";
@@ -6,6 +6,9 @@ import { PlayerChrome } from "@/components/ott/PlayerChrome";
 import { useOttWatchProgress } from "@/hooks/use-ott-watch-progress";
 import type { OttProgressAudience } from "@/lib/ott/watch-progress-api";
 import { useDesktopScreenProtection } from "@/hooks/use-desktop-screen-protection";
+import { DesktopCastControl } from "@/components/ott/DesktopCastControl";
+import { getDesktopCastBridge } from "@/lib/desktop-cast";
+import { startDesktopOfflineCast, stopDesktopOfflineCast } from "@/lib/desktop-ott-offline";
 
 type Props = {
   open: boolean;
@@ -18,6 +21,7 @@ type Props = {
   subjectId?: string;
   /** Kept for API parity with mobile; screen protection is mobile-only (not EXE). */
   screenProtectionEnabled?: boolean;
+  allowCastingEnabled?: boolean;
 };
 
 const PLAYER_DIALOG_CLASS = FULLSCREEN_PLAYER_DIALOG;
@@ -36,11 +40,23 @@ export function OttOfflinePlayerModal({
   audience,
   subjectId,
   screenProtectionEnabled = false,
+  allowCastingEnabled = false,
 }: Props) {
   const startedRef = useRef(false);
   // Always clear — school screen protection must not blank EXE windows.
   useDesktopScreenProtection(false);
   void screenProtectionEnabled;
+  const [castUrl, setCastUrl] = useState<string | null>(null);
+  const videoTime = useRef(0);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const castAudience = audience === "student" || audience === "teacher" || audience === "admin" ? audience : null;
+
+  useEffect(() => {
+    if (!open) {
+      setCastUrl(null);
+      void stopDesktopOfflineCast();
+    }
+  }, [open]);
 
   return (
     <Dialog
@@ -48,12 +64,43 @@ export function OttOfflinePlayerModal({
       onOpenChange={(v) => {
         if (!v) {
           startedRef.current = false;
+          void stopDesktopOfflineCast();
           onClose();
         }
       }}
     >
       <DialogContent className={PLAYER_DIALOG_CLASS}>
-        <PlayerChrome title={title} onClose={onClose}>
+        <PlayerChrome
+          title={title}
+          onClose={onClose}
+          headerRight={
+            castAudience && contentId && allowCastingEnabled && getDesktopCastBridge() ? (
+              <DesktopCastControl
+                urls={{ url: castUrl || "", fallbackUrl: null }}
+                title={title}
+                contentId={contentId}
+                audience={castAudience}
+                prepareCast={async () => {
+                  const url = await startDesktopOfflineCast(contentId, castAudience);
+                  setCastUrl(url);
+                  return url ? { url, fallbackUrl: null } : null;
+                }}
+                holdLocal={() => {
+                  const video = videoRef.current;
+                  const wasPaused = video?.paused ?? true;
+                  video?.pause();
+                  return () => {
+                    if (!wasPaused) void video?.play().catch(() => undefined);
+                  };
+                }}
+                onCastStarted={() => undefined}
+                getStartTime={() => videoTime.current}
+                onTvProgress={() => undefined}
+                onCastEnded={() => undefined}
+              />
+            ) : null
+          }
+        >
           {playbackUrl ? (
             <OfflineVideo
               key={contentId || playbackUrl}
@@ -62,6 +109,10 @@ export function OttOfflinePlayerModal({
               contentId={contentId}
               audience={audience}
               subjectId={subjectId}
+              videoRef={videoRef}
+              onTime={(seconds) => {
+                videoTime.current = seconds;
+              }}
             />
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-white/70">
@@ -80,12 +131,16 @@ function OfflineVideo({
   contentId,
   audience,
   subjectId,
+  videoRef,
+  onTime,
 }: {
   playbackUrl: string;
   title: string;
   contentId?: string | null;
   audience?: OttProgressAudience | null;
   subjectId?: string;
+  videoRef: { current: HTMLVideoElement | null };
+  onTime: (seconds: number) => void;
 }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const progress = useOttWatchProgress({ audience, contentId, title, subjectId, playbackMode: "download" });
@@ -103,6 +158,7 @@ function OfflineVideo({
   return (
     <Stage>
       <video
+        ref={videoRef}
         key={playbackUrl}
         controls
         controlsList="nodownload noplaybackrate"
@@ -112,7 +168,10 @@ function OfflineVideo({
         preload="auto"
         className="absolute inset-0 h-full w-full bg-black object-contain"
         onContextMenu={(e) => e.preventDefault()}
-        onTimeUpdate={progress.onTimeUpdate}
+        onTimeUpdate={(event) => {
+          onTime(event.currentTarget.currentTime);
+          progress.onTimeUpdate(event);
+        }}
         onPlay={progress.onPlay}
         onPause={progress.onPause}
         onEnded={progress.onEnded}

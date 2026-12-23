@@ -74,6 +74,9 @@ contextBridge.exposeInMainWorld('viswamDesktop', {
     cancel: (scope, contentId) => ipcRenderer.invoke('viswam-ott:cancel', scope, contentId),
     getPlaybackUrl: (scope, contentId) =>
       ipcRenderer.invoke('viswam-ott:playback-url', scope, contentId),
+    startCast: (scope, contentId) =>
+      ipcRenderer.invoke('viswam-ott:cast-url', scope, contentId),
+    stopCast: () => ipcRenderer.invoke('viswam-ott:cast-stop'),
     getStorageStats: (scope) => ipcRenderer.invoke('viswam-ott:storage-stats', scope),
     delete: (scope, contentId) => ipcRenderer.invoke('viswam-ott:delete', scope, contentId),
     onProgress: (callback) => {

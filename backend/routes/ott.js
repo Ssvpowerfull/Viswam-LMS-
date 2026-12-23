@@ -21,6 +21,7 @@ import {
   requestStudentOttStreamHandler,
   confirmStudentOttStreamStartHandler,
 } from '../controllers/ottStreamController.js';
+import { authorizeStudentOttCastHandler } from '../controllers/ottCastController.js';
 import { getStudentOttUsageHandler } from '../controllers/ottUsageController.js';
 import User from '../models/User.js';
 
@@ -140,6 +141,9 @@ router.get('/downloads/serve/:contentId', async (req, res) => {
     });
   }
 });
+
+/** POST /api/student/ott/cast/authorize — school casting permission for this account and video */
+router.post('/cast/authorize', authorizeStudentOttCastHandler);
 
 /** POST /api/student/ott/stream/request — Bunny Stream playback URL (no view increment) */
 router.post('/stream/request', requestStudentOttStreamHandler);

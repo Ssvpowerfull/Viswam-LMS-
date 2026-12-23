@@ -539,7 +539,17 @@ export function OttSchoolAccessPanel({
                     }
                   : r,
               ),
-            "Mobile only. ON: blocks screenshots/recording on phone (Cast hidden). OFF: allows Cast / Smart View. Does not affect EXE.",
+            "Mobile only. ON: blocks screenshots/recording on phone. Does not affect EXE.",
+          )}
+
+          {switchRow(
+            "Allow casting",
+            restrictions.features?.allowCasting === true,
+            (allowCasting) =>
+              setRestrictions((r) =>
+                r ? { ...r, features: { ...r.features, allowCasting }, allowCastingEnabled: allowCasting } : r,
+              ),
+            "Lets students and teachers cast authorized videos. Independent of screen protection.",
           )}
 
           <SaSectionTitle>OTT delivery mode</SaSectionTitle>

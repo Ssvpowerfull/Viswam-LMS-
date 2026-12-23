@@ -44,6 +44,7 @@ import {
   type OttStreamPayload,
   viewLimitToast,
 } from "@/lib/ott/quota-api";
+import { resolveAllowCasting } from "@/lib/ott-cast-policy";
 import {
   downloadDesktopOfflineOtt,
   getDesktopOttPlaybackUrl,
@@ -594,6 +595,10 @@ export function LearningPathItemActionsDialog({
         contentId={streaming ? streaming.contentId || contentId : null}
         audience={ottAudience}
         screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
+        allowCastingEnabled={resolveAllowCasting(
+          quota?.allowCastingEnabled,
+          quota?.screenProtectionEnabled !== false,
+        )}
         onClose={() => setStreaming(null)}
       />
 
@@ -614,6 +619,10 @@ export function LearningPathItemActionsDialog({
         contentId={offlinePlayer ? contentId : null}
         audience={ottAudience}
         screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
+        allowCastingEnabled={resolveAllowCasting(
+          quota?.allowCastingEnabled,
+          quota?.screenProtectionEnabled !== false,
+        )}
         onClose={() => setOfflinePlayer(null)}
       />
 

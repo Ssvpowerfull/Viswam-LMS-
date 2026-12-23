@@ -17,6 +17,7 @@ import { OttUsagePanel } from "@/components/ott/OttUsagePanel";
 import { OttOfflinePlayerModal } from "@/components/ott/OttOfflinePlayerModal";
 import { OttStreamPlayerModal } from "@/components/ott/OttStreamPlayerModal";
 import { pickDesktopCastUrls } from "@/lib/desktop-cast";
+import { resolveAllowCasting } from "@/lib/ott-cast-policy";
 import { OttActiveDownloadsBanner } from "@/components/ott/OttActiveDownloadsBanner";
 import { formatFileSize } from "@/lib/format-bytes";
 import {
@@ -575,6 +576,10 @@ export function StudentOttPanel() {
         screenProtectionEnabled={
           (quota as { screenProtectionEnabled?: boolean } | null)?.screenProtectionEnabled !== false
         }
+        allowCastingEnabled={resolveAllowCasting(
+          (quota as { allowCastingEnabled?: boolean } | null)?.allowCastingEnabled,
+          (quota as { screenProtectionEnabled?: boolean } | null)?.screenProtectionEnabled !== false,
+        )}
       />
       <OttStreamPlayerModal
         castUrls={pickDesktopCastUrls(streaming)}
@@ -584,6 +589,10 @@ export function StudentOttPanel() {
         screenProtectionEnabled={
           (quota as { screenProtectionEnabled?: boolean } | null)?.screenProtectionEnabled !== false
         }
+        allowCastingEnabled={resolveAllowCasting(
+          (quota as { allowCastingEnabled?: boolean } | null)?.allowCastingEnabled,
+          (quota as { screenProtectionEnabled?: boolean } | null)?.screenProtectionEnabled !== false,
+        )}
         onClose={() => setStreaming(null)}
         contentId={streaming?.contentId}
         audience="student"

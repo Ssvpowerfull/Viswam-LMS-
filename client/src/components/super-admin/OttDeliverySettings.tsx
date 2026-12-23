@@ -154,7 +154,17 @@ export function OttDeliverySettings({ restrictions, onChange, variant = "web" }:
               features: { ...restrictions.features, screenProtection: c },
               screenProtectionEnabled: c,
             }),
-          { hint: "Mobile only. ON: blocks screenshots/recording on phone (Cast hidden). OFF: allows Cast / Smart View. Does not affect EXE." },
+          { hint: "Mobile only. ON: blocks screenshots/recording on phone. Does not affect EXE." },
+        )}
+        {toggleRow(
+          "Allow casting",
+          restrictions.features?.allowCasting === true,
+          (c) =>
+            patch({
+              features: { ...restrictions.features, allowCasting: c },
+              allowCastingEnabled: c,
+            }),
+          { hint: "Lets students and teachers cast authorized videos. Independent of screen protection." },
         )}
       </div>
     );
@@ -242,7 +252,17 @@ export function OttDeliverySettings({ restrictions, onChange, variant = "web" }:
               features: { ...restrictions.features, screenProtection: c },
               screenProtectionEnabled: c,
             }),
-          { hint: "Mobile only. ON: blocks screenshots/recording on phone (Cast hidden). OFF: allows Cast / Smart View. Does not affect EXE." },
+          { hint: "Mobile only. ON: blocks screenshots/recording on phone. Does not affect EXE." },
+        )}
+        {toggleRow(
+          "Allow casting",
+          restrictions.features?.allowCasting === true,
+          (c) =>
+            patch({
+              features: { ...restrictions.features, allowCasting: c },
+              allowCastingEnabled: c,
+            }),
+          { hint: "Lets students and teachers cast authorized videos. Independent of screen protection." },
         )}
       </div>
     </div>

@@ -22,9 +22,11 @@ import {
 import {
   fetchAdminOttDownloads,
   fetchAdminSchoolOttQuota,
+  fetchStudentOttQuota,
   fetchTeacherOttDownloads,
   fetchTeacherOttQuota,
 } from "@/lib/ott/quota-api";
+import { resolveAllowCasting } from "@/lib/ott-cast-policy";
 import { normalizeOttAccountId, type OttOfflineRole } from "@/lib/ott-offline-scope";
 import { OttMobileOnlyGate } from "@/components/viswam-ott/OttMobileOnlyGate";
 import { useToast } from "@/hooks/use-toast";
@@ -95,6 +97,7 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
     null,
   );
   const [screenProtectionOn, setScreenProtectionOn] = useState(true);
+  const [castingAllowed, setCastingAllowed] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
@@ -132,7 +135,11 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
         ]);
         server = downloads;
         setServerDownloadCount(server.length);
-        if (quota) setScreenProtectionOn(quota.screenProtectionEnabled !== false);
+        if (quota) {
+          const protectionOn = quota.screenProtectionEnabled !== false;
+          setScreenProtectionOn(protectionOn);
+          setCastingAllowed(resolveAllowCasting(quota.allowCastingEnabled, protectionOn));
+        }
       } else if (role === "admin") {
         const [downloads, quota] = await Promise.all([
           fetchAdminOttDownloads(),
@@ -140,9 +147,19 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
         ]);
         server = downloads;
         setServerDownloadCount(server.length);
-        if (quota) setScreenProtectionOn(quota.screenProtectionEnabled !== false);
+        if (quota) {
+          const protectionOn = quota.screenProtectionEnabled !== false;
+          setScreenProtectionOn(protectionOn);
+          setCastingAllowed(resolveAllowCasting(quota.allowCastingEnabled, protectionOn));
+        }
       } else {
         setServerDownloadCount(0);
+        const quota = await fetchStudentOttQuota();
+        if (quota) {
+          const protectionOn = quota.screenProtectionEnabled !== false;
+          setScreenProtectionOn(protectionOn);
+          setCastingAllowed(resolveAllowCasting(quota.allowCastingEnabled, protectionOn));
+        }
       }
       const titleById = new Map<string, string>();
       for (const row of server) {
@@ -635,6 +652,7 @@ export function DesktopDownloadsLibrary({ role, browseOttHref }: Props) {
         contentId={player?.contentId}
         audience={role}
         screenProtectionEnabled={screenProtectionOn}
+        allowCastingEnabled={castingAllowed}
       />
     </VdPage>
   );

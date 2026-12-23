@@ -57,6 +57,7 @@ import { OttMobileDownloadBanner } from '@/components/ott/OttMobileDownloadBanne
 import { OttOfflinePlayerModal } from '@/components/ott/OttOfflinePlayerModal';
 import { OttStreamPlayerModal } from '@/components/ott/OttStreamPlayerModal';
 import { pickDesktopCastUrls } from '@/lib/desktop-cast';
+import { resolveAllowCasting } from '@/lib/ott-cast-policy';
 import { OttActiveDownloadsBanner } from '@/components/ott/OttActiveDownloadsBanner';
 import {
   fetchAdminSchoolOttQuota,
@@ -1084,6 +1085,10 @@ export default function AdminEduOTT() {
           (schoolQuota as { screenProtectionEnabled?: boolean } | null)?.screenProtectionEnabled !==
           false
         }
+        allowCastingEnabled={resolveAllowCasting(
+          (schoolQuota as { allowCastingEnabled?: boolean } | null)?.allowCastingEnabled,
+          (schoolQuota as { screenProtectionEnabled?: boolean } | null)?.screenProtectionEnabled !== false,
+        )}
       />
       <OttStreamPlayerModal
         castUrls={pickDesktopCastUrls(streaming)}
@@ -1094,6 +1099,10 @@ export default function AdminEduOTT() {
           (schoolQuota as { screenProtectionEnabled?: boolean } | null)?.screenProtectionEnabled !==
           false
         }
+        allowCastingEnabled={resolveAllowCasting(
+          (schoolQuota as { allowCastingEnabled?: boolean } | null)?.allowCastingEnabled,
+          (schoolQuota as { screenProtectionEnabled?: boolean } | null)?.screenProtectionEnabled !== false,
+        )}
         onClose={() => setStreaming(null)}
         contentId={streaming?.contentId}
         audience="admin"

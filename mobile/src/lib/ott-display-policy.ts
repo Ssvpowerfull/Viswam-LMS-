@@ -1,14 +1,12 @@
 /**
- * Screen protection and Cast are mutually exclusive.
- * - Protection ON  → block screenshots/recording (FLAG_SECURE); hide Cast.
- * - Protection OFF → allow screenshots; Cast / Smart View can work.
- * `allowCasting` must not override the school’s protection setting.
+ * Screen protection and casting are independent.
+ * FLAG_SECURE follows screen protection even while authorized media casting is active.
  */
 export function shouldProtectOttScreen(screenProtectionEnabled: boolean, _allowCasting = false): boolean {
   return screenProtectionEnabled;
 }
 
-/** Cast UI only when the player supports it and screen protection is off. */
-export function isOttCastingAllowed(allowCasting: boolean, screenProtectionEnabled: boolean): boolean {
-  return Boolean(allowCasting) && !screenProtectionEnabled;
+/** Cast when the school allows it. Screen protection does not hide authorized casting. */
+export function isOttCastingAllowed(allowCasting: boolean, _screenProtectionEnabled = false): boolean {
+  return Boolean(allowCasting);
 }

@@ -25,6 +25,7 @@ import {
   type OttQuotaStatus,
   type OttStreamPayload,
 } from '@/src/lib/ott-api';
+import { resolveAllowCasting } from '@/src/lib/ott-cast-policy';
 import { confirmOttDownloadForQuota } from '@/src/lib/ott-quota-sync';
 import {
   downloadOttToDevice,
@@ -608,7 +609,10 @@ export function PathsOttVideoDetail({
             castUrl={streaming.castUrl}
             subtitleUrl={streaming.subtitleUrl}
             screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
-            allowCasting
+            allowCasting={resolveAllowCasting(
+              quota?.allowCastingEnabled,
+              quota?.screenProtectionEnabled !== false,
+            )}
             audience={audience}
             contentId={contentId}
             subjectId={typeof row.subject === 'object' ? row.subject?._id : undefined}
@@ -626,7 +630,10 @@ export function PathsOttVideoDetail({
             file={playing}
             onClose={() => setPlaying(null)}
             screenProtectionEnabled={quota?.screenProtectionEnabled !== false}
-            allowCasting
+            allowCasting={resolveAllowCasting(
+              quota?.allowCastingEnabled,
+              quota?.screenProtectionEnabled !== false,
+            )}
             audience={audience}
             subjectId={typeof row.subject === 'object' ? row.subject?._id : undefined}
           />

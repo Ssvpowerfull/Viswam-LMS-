@@ -47,10 +47,13 @@ export type OttRestrictionsPayload = {
     downloads?: boolean;
     hdStreaming?: boolean;
     analytics?: boolean;
-    /** Block screenshots, recording, and screen cast in mobile OTT */
+    /** Block screenshots and recording in mobile OTT */
     screenProtection?: boolean;
+    /** Independent school casting permission */
+    allowCasting?: boolean;
   };
   screenProtectionEnabled?: boolean;
+  allowCastingEnabled?: boolean;
   streaming?: { maxQuality?: string };
   contentAccess?: OttContentAccess;
   rules?: OttRestrictionRule[];

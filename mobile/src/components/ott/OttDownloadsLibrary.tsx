@@ -40,6 +40,7 @@ import {
   resolveOttOfflineScope,
 } from '@/src/lib/ott-offline-scope';
 import { fetchOttQuota, type OttAudience } from '@/src/lib/ott-api';
+import { resolveAllowCasting } from '@/src/lib/ott-cast-policy';
 import { openPathsBrowse } from '@/src/lib/paths-navigation';
 import { Colors } from '@/constants/Colors';
 import { Layout, Styles, Typography } from '@/constants/Styles';
@@ -111,6 +112,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
   const [playing, setPlaying] = useState<OfflineOttFile | null>(null);
   /** Cached from quota when online; defaults ON when offline (fail-closed). */
   const [screenProtectionOn, setScreenProtectionOn] = useState(true);
+  const [castingAllowed, setCastingAllowed] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [downloadProgress, setDownloadProgress] = useState<
@@ -180,7 +182,9 @@ export function OttDownloadsLibrary({ audience }: Props) {
     if (!reachable) return;
     const q = await fetchOttQuota(audience).catch(() => null);
     if (q) {
-      setScreenProtectionOn(q.screenProtectionEnabled !== false);
+      const protectionOn = q.screenProtectionEnabled !== false;
+      setScreenProtectionOn(protectionOn);
+      setCastingAllowed(resolveAllowCasting(q.allowCastingEnabled, protectionOn));
     }
   }, [audience]);
 
@@ -890,7 +894,7 @@ export function OttDownloadsLibrary({ audience }: Props) {
             file={playing}
             onClose={closePlayback}
             screenProtectionEnabled={screenProtectionOn}
-            allowCasting
+            allowCasting={castingAllowed}
             audience={audience}
           />
         ) : null}

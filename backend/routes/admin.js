@@ -109,6 +109,7 @@ import {
   requestAdminOttStreamHandler,
   confirmAdminOttStreamStartHandler,
 } from '../controllers/ottStreamController.js';
+import { authorizeAdminOttCastHandler } from '../controllers/ottCastController.js';
 
 const router = express.Router();
 
@@ -222,6 +223,7 @@ router.get('/ott/downloads', async (req, res) => {
     res.status(500).json({ success: false, message: err.message || 'Failed to load downloads' });
   }
 });
+router.post('/ott/cast/authorize', authorizeAdminOttCastHandler);
 router.post('/ott/stream/request', requestAdminOttStreamHandler);
 router.post('/ott/stream/refresh', requestAdminOttStreamHandler);
 router.post('/ott/stream/start', confirmAdminOttStreamStartHandler);

@@ -44,6 +44,7 @@ import {
   type OttQuotaStatus,
   type OttStreamPayload,
 } from '@/src/lib/ott-api';
+import { resolveAllowCasting } from '@/src/lib/ott-cast-policy';
 import {
   confirmOttDownloadForQuota,
   syncOfflineFilesToAccountQuota,
@@ -203,14 +204,15 @@ export function OttNativeApp({
   }, [singleVideoFocus, initialContentId]);
 
   const screenProtectionOn = quota?.screenProtectionEnabled !== false;
+  const castingAllowed = resolveAllowCasting(quota?.allowCastingEnabled, screenProtectionOn);
   // Each player owns display protection and honors allowCasting. A second
   // protection owner here would blank mirroring even when the player allows it.
   useEffect(() => {
-    if (screenProtectionOn) return;
+    if (!castingAllowed) return;
     void import('@/src/lib/ott-cast-discovery')
       .then((m) => m.ensureOttCastDiscovery())
       .catch(() => undefined);
-  }, [screenProtectionOn]);
+  }, [castingAllowed]);
 
   const closeOfflinePlayback = useCallback(() => {
     void restorePortraitAfterPlayback();
@@ -1230,7 +1232,7 @@ export function OttNativeApp({
             file={playing}
             onClose={closeOfflinePlayback}
             screenProtectionEnabled={screenProtectionOn}
-            allowCasting
+            allowCasting={castingAllowed}
             audience={audience}
           />
         ) : null}
@@ -1246,7 +1248,7 @@ export function OttNativeApp({
             castUrl={streaming.castUrl}
             subtitleUrl={streaming.subtitleUrl}
             screenProtectionEnabled={screenProtectionOn}
-            allowCasting
+            allowCasting={castingAllowed}
             audience={audience}
             contentId={streaming.contentId}
             onClose={closeStreamPlayback}

@@ -41,6 +41,7 @@ import {
   requestTeacherOttStreamHandler,
   confirmTeacherOttStreamStartHandler,
 } from '../controllers/ottStreamController.js';
+import { authorizeTeacherOttCastHandler } from '../controllers/ottCastController.js';
 import { getTeacherOttUsageHandler } from '../controllers/ottUsageController.js';
 import {
   listTeacherOmrAssessments,
@@ -176,6 +177,7 @@ router.get('/ott/desktop-app', getDesktopAppDownloadHandler);
 router.post('/ott/downloads/request', requestTeacherOttDownloadHandler);
 router.get('/ott/downloads/serve/:contentId', serveTeacherOttDownloadHandler);
 router.post('/ott/downloads/confirm', confirmTeacherOttDownloadHandler);
+router.post('/ott/cast/authorize', authorizeTeacherOttCastHandler);
 router.post('/ott/stream/request', requestTeacherOttStreamHandler);
 router.post('/ott/stream/refresh', requestTeacherOttStreamHandler);
 router.post('/ott/stream/start', confirmTeacherOttStreamStartHandler);

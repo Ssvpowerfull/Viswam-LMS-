@@ -1194,7 +1194,7 @@ export default function SuperAdminOttStudio() {
                   <div>
                     <span className="text-sm text-slate-700">Screen protection</span>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Mobile only. ON: blocks screenshots/recording on phone (Cast hidden). OFF: allows Cast / Smart View. Does not affect EXE.
+                      Mobile only. ON: blocks screenshots/recording on phone. Does not affect EXE.
                     </p>
                   </div>
                   <Switch
@@ -1206,6 +1206,28 @@ export default function SuperAdminOttStudio() {
                               ...r,
                               features: { ...r.features, screenProtection: c },
                               screenProtectionEnabled: c,
+                            }
+                          : r,
+                      )
+                    }
+                  />
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2">
+                  <div>
+                    <span className="text-sm text-slate-700">Allow casting</span>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Lets students and teachers cast authorized videos. Independent of screen protection.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={restrictions.features?.allowCasting === true}
+                    onCheckedChange={(c) =>
+                      setRestrictions((r) =>
+                        r
+                          ? {
+                              ...r,
+                              features: { ...r.features, allowCasting: c },
+                              allowCastingEnabled: c,
                             }
                           : r,
                       )

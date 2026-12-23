@@ -229,7 +229,7 @@ export function SuperAdminOttAccessManager() {
             <View style={styles.switchTextCol}>
               <Text style={styles.switchLabel}>Screen protection</Text>
               <Text style={styles.switchHint}>
-                Mobile only. ON: blocks screenshots/recording on phone (Cast hidden). OFF: allows Cast / Smart View. Does not affect EXE.
+                Mobile only. ON: blocks screenshots/recording on phone. Does not affect EXE.
               </Text>
             </View>
             <Switch
@@ -241,6 +241,29 @@ export function SuperAdminOttAccessManager() {
                         ...r,
                         features: { ...r.features, screenProtection },
                         screenProtectionEnabled: screenProtection,
+                      }
+                    : r,
+                )
+              }
+              trackColor={{ false: colors.border, true: colors.emerald }}
+            />
+          </View>
+          <View style={styles.switchRow}>
+            <View style={styles.switchTextCol}>
+              <Text style={styles.switchLabel}>Allow casting</Text>
+              <Text style={styles.switchHint}>
+                Lets students and teachers cast authorized videos. Independent of screen protection.
+              </Text>
+            </View>
+            <Switch
+              value={restrictions.features?.allowCasting === true}
+              onValueChange={(allowCasting) =>
+                setRestrictions((r) =>
+                  r
+                    ? {
+                        ...r,
+                        features: { ...r.features, allowCasting },
+                        allowCastingEnabled: allowCasting,
                       }
                     : r,
                 )

@@ -394,6 +394,8 @@ export function OttOfflineVideoPlayer({
                     title={file.title}
                     getStartTime={castHandoff.getStartTime}
                     onTvState={castHandoff.onTvState}
+                    audience={audience === 'teacher' || audience === 'admin' ? audience : 'student'}
+                    contentId={file.contentId}
                   />
                 ) : null
               }

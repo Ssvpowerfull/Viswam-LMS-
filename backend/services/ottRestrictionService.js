@@ -1,4 +1,5 @@
 import { DEFAULT_SCHOOL_MONTHLY_DOWNLOAD_GB } from '../constants/ottDefaults.js';
+import { assertCastingAllowed, isScreenProtectionEnabled, resolveAllowCasting } from './ottCastPolicy.js';
 import { getOttPlanPreset } from '../constants/ottPlans.js';
 import {
   DEFAULT_OTT_DELIVERY_MODE,
@@ -62,10 +63,12 @@ export function mergeOttRestrictions(school) {
       ...preset.features,
       ...(stored.features || {}),
       downloads: downloadsEnabled,
-      /** Block screenshots, screen recording, and casting in mobile OTT (default on). */
-      screenProtection: stored.features?.screenProtection !== false,
+      /** Block screenshots and screen recording (default on). Independent of casting. */
+      screenProtection: isScreenProtectionEnabled(stored.features),
+      allowCasting: resolveAllowCasting(stored.features),
     },
-    screenProtectionEnabled: stored.features?.screenProtection !== false,
+    screenProtectionEnabled: isScreenProtectionEnabled(stored.features),
+    allowCastingEnabled: resolveAllowCasting(stored.features),
     streaming: { ...preset.streaming, ...(stored.streaming || {}) },
     delivery: {
       ...(stored.delivery || {}),
@@ -129,6 +132,10 @@ export function assertSchoolOttAccess(restrictions, action = 'stream') {
     if (r.status === 'throttled') {
       return { ...r, throttled: true, effectiveMaxQuality: '480p' };
     }
+  }
+  if (action === 'cast') {
+    assertSchoolOttAccess(r, 'stream');
+    assertCastingAllowed(r);
   }
   return {
     ...r,

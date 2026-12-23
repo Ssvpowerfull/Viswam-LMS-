@@ -34,8 +34,10 @@ export type OttRestrictionsPayload = {
     hdStreaming?: boolean;
     analytics?: boolean;
     screenProtection?: boolean;
+    allowCasting?: boolean;
   };
   screenProtectionEnabled?: boolean;
+  allowCastingEnabled?: boolean;
   delivery?: { webStreaming?: boolean; mobileDownloads?: boolean };
   limits?: {
     schoolMonthlyDownloadGB?: number;

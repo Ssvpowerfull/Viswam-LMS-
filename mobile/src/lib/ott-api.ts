@@ -49,8 +49,9 @@ export type OttQuotaStatus = {
   canDownloadMore: boolean;
   downloadsEnabled: boolean;
   streamingEnabled?: boolean;
-  /** Block screenshots, recording, and screen cast in OTT (school policy). */
+  /** Block screenshots and recording in OTT (school policy). */
   screenProtectionEnabled?: boolean;
+  allowCastingEnabled?: boolean;
   ottMode?: OttDeliveryMode;
   maxVideoViews?: number | null;
   delivery?: {
@@ -603,6 +604,31 @@ export async function fetchOttUsage(
   );
   const body = res.data as { data?: OttUsageReport };
   return res.ok && body?.data ? body.data : null;
+}
+
+export async function authorizeOttCast(
+  audience: OttAudience = 'student',
+  contentId?: string | null,
+): Promise<{ ok: boolean; message?: string; code?: string }> {
+  const path =
+    audience === 'admin'
+      ? '/api/admin/ott/cast/authorize'
+      : audience === 'teacher'
+        ? '/api/teacher/ott/cast/authorize'
+        : '/api/student/ott/cast/authorize';
+  const res = await apiFetch<{ success?: boolean; data?: { allowCastingEnabled?: boolean }; message?: string; code?: string }>(
+    path,
+    { method: 'POST', body: JSON.stringify({ contentId: contentId || undefined }) },
+  );
+  const body = res.data as { data?: { allowCastingEnabled?: boolean }; message?: string; code?: string };
+  if (!res.ok || body?.data?.allowCastingEnabled !== true) {
+    return {
+      ok: false,
+      message: body?.message || 'Casting is not enabled for your school.',
+      code: body?.code || 'CASTING_DISABLED',
+    };
+  }
+  return { ok: true };
 }
 
 export async function fetchOttQuota(

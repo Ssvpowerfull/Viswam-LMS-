@@ -71,8 +71,10 @@ export type SchoolOttQuota = {
   downloadsEnabled?: boolean;
   streamingEnabled?: boolean;
   ottMode?: "download" | "stream" | "hybrid";
-  /** School setting; casting is blocked while it is on. */
+  /** School setting; blocks screenshots and recording on supported devices. */
   screenProtectionEnabled?: boolean;
+  /** Independent school casting permission. Missing values keep the previous protection-off rule. */
+  allowCastingEnabled?: boolean;
   maxVideoViews?: number | null;
   delivery?: {
     mode?: "download" | "stream" | "hybrid";
@@ -543,6 +545,26 @@ export async function requestStudentOttStream(contentId: string): Promise<{
     return { ok: false, message: json.message, code: json.code || json.error };
   }
   return { ok: true, data: json.data };
+}
+
+export async function authorizeOttCast(
+  audience: "student" | "teacher" | "admin",
+  contentId?: string | null,
+): Promise<{ ok: boolean; message?: string; code?: string }> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/${audience}/ott/cast/authorize`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ contentId: contentId || undefined }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json?.data?.allowCastingEnabled !== true) {
+      return { ok: false, message: json.message || "Casting is not enabled for your school.", code: json.code || json.error };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, message: "Casting is not enabled for your school.", code: "CASTING_DISABLED" };
+  }
 }
 
 /** S-02: re-signs the links of a view started in the last 8 h; never counts or checks a view. */

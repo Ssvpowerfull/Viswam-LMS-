@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { Route, Router, Switch } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
 import { detectTvPlatform } from './platform';
+import { TvCastReceiver } from './components/TvCastReceiver';
 import './styles/tv.css';
 
 const isStandaloneTvBuild = import.meta.env.VITE_TV_BUILD === 'true';
@@ -37,8 +38,14 @@ export default function TvApp() {
     </Suspense>
   );
 
+  const shell = (
+    <>
+      {routes}
+      <TvCastReceiver />
+    </>
+  );
   if (isStandaloneTvBuild) {
-    return <Router hook={useHashLocation}>{routes}</Router>;
+    return <Router hook={useHashLocation}>{shell}</Router>;
   }
-  return routes;
+  return shell;
 }

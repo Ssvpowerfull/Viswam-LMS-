@@ -36,11 +36,38 @@ export async function isActiveSession(decoded) {
   if (role === 'super-admin') return true;
 
   const accountKey = accountKeyForRole(role, userId, decoded?.productLine);
-  const row = await AuthSession.findOne({ accountKey }).select('sessionId').lean();
+  const row = await AuthSession.findOne({ accountKey }).select('sessionId receiverSessionId').lean();
   if (!row?.sessionId) return true;
 
   const sessionId = decoded?.sessionId;
   if (!sessionId) return false;
 
-  return String(row.sessionId) === String(sessionId);
+  if (String(row.sessionId) === String(sessionId)) return true;
+  return Boolean(row.receiverSessionId) && String(row.receiverSessionId) === String(sessionId);
+}
+
+/** TV receiver login keeps the existing phone/desktop session alive. */
+export async function issueReceiverSession(role, userId, productLine) {
+  const accountKey = accountKeyForRole(role, userId, productLine);
+  const receiverSessionId = crypto.randomUUID();
+  const existing = await AuthSession.findOne({ accountKey }).select('sessionId').lean();
+  if (!existing) {
+    await AuthSession.create({
+      accountKey,
+      sessionId: `pending-${crypto.randomUUID()}`,
+      receiverSessionId,
+      updatedAt: new Date(),
+    });
+  } else {
+    await AuthSession.updateOne(
+      { accountKey },
+      { $set: { receiverSessionId, updatedAt: new Date() } },
+    );
+  }
+  return receiverSessionId;
+}
+
+export async function clearReceiverSession(role, userId, productLine) {
+  const accountKey = accountKeyForRole(role, userId, productLine);
+  await AuthSession.updateOne({ accountKey }, { $set: { receiverSessionId: '', updatedAt: new Date() } });
 }

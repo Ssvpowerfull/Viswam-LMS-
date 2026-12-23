@@ -33,7 +33,7 @@ export default function TvLogin() {
       const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password }),
+        body: JSON.stringify({ username: username.trim(), password, receiver: true }),
       });
       const json = await response.json().catch(() => ({}));
       if (!response.ok) {

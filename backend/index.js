@@ -44,6 +44,8 @@ import internalRoutes from './routes/internal.js';
 import adminRoutes from './routes/admin.js';
 import teacherRoutes from './routes/teacher.js';
 import studentRoutes from './routes/student.js';
+import ottRelayRoutes from './routes/ottRelay.js';
+import { attachOttRelay } from './services/ottRelayHost.js';
 import streamRoutes from './routes/streams.js';
 import practiceProgressRoutes from './routes/practice-progress.js';
 import dashboardRoutes from './routes/dashboards.js';
@@ -789,6 +791,12 @@ app.post('/api/auth/logout', (req, res) => {
         const decoded = jwt.verify(raw, process.env.JWT_SECRET || 'your-secret-key');
         const { endAllModuleUsageSessionsForUser } = await import('./services/moduleUsageService.js');
         await endAllModuleUsageSessionsForUser(decoded.userId || decoded.id, 'logout');
+        const { disconnectRelayUser } = await import('./services/ottRelayHost.js');
+        disconnectRelayUser(decoded.userId || decoded.id);
+        if (decoded.receiver === true) {
+          const { clearReceiverSession } = await import('./services/sessionAuthService.js');
+          await clearReceiverSession(decoded.role, decoded.userId || decoded.id, decoded.productLine);
+        }
       } catch {
         /* token expired/invalid — the sweeper expires the lease instead */
       }
@@ -1315,6 +1323,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/teacher', teacherRoutes);
 // Student routes before generic /api mount so other routers cannot shadow /api/student/*
 app.use('/api/student', studentRoutes);
+app.use('/api/ott', ottRelayRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/module-usage', moduleUsageRoutes);
 app.use('/api', streamRoutes);
@@ -6246,6 +6255,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server accessible at http://0.0.0.0:${PORT}`);
   console.log(`Environment: ${nodeEnvEffective}`);
 });
+attachOttRelay(server);
 // Large OTT video uploads can take a long time on slow networks.
 server.timeout = 2 * 60 * 60 * 1000;
 if (typeof server.requestTimeout === 'number') {

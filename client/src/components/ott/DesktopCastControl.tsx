@@ -12,7 +12,8 @@ import {
   type DesktopCastBridge,
   type DesktopCastDevice,
 } from "@/lib/desktop-cast";
-import { refreshOttStream } from "@/lib/ott/quota-api";
+import { authorizeOttCast, refreshOttStream } from "@/lib/ott/quota-api";
+import { connectRelay, listRegisteredCastDevices } from "@/lib/ott-cloud-relay";
 
 type Phase = "idle" | "scanning" | "picking" | "starting" | "casting" | "error";
 
@@ -23,6 +24,8 @@ type Props = {
   audience: "student" | "teacher" | "admin";
   /** Called once the TV has accepted the video: count the view and pause the local player. */
   holdLocal: () => () => void;
+  /** Offline Windows cast starts the temporary LAN endpoint only after Cast is pressed. */
+  prepareCast?: () => Promise<CastUrls | null>;
   onCastStarted: (deviceName: string) => void;
   /** NEW-CAST-01: the local player's position; the TV starts there. */
   getStartTime: () => number;
@@ -44,6 +47,7 @@ export function DesktopCastControl({
   contentId,
   audience,
   holdLocal,
+  prepareCast,
   onCastStarted,
   getStartTime,
   onTvProgress,
@@ -67,10 +71,38 @@ export function DesktopCastControl({
   const onCastStartedRef = useRef(onCastStarted);
   const callbacksRef = useRef({ getStartTime, onTvProgress, onCastEnded });
   const clockRef = useRef<TvClock | null>(null);
+  const cloudRef = useRef<ReturnType<typeof connectRelay> | null>(null);
+  const cloudDeviceRef = useRef<string | null>(null);
 
   useEffect(() => {
     urlsRef.current = urls;
   }, [urls]);
+  useEffect(() => {
+    if (phase !== "casting") return;
+    const timer = window.setInterval(() => {
+      if (!needsCastRefresh(urlsRef.current)) return;
+      void refreshOttStream(audience, contentId).then(async (fresh) => {
+        const picked = fresh?.ok ? pickDesktopCastUrls(fresh.data) : null;
+        if (!picked) return;
+        urlsRef.current = picked;
+        if (cloudRef.current && cloudDeviceRef.current) {
+          cloudRef.current.send({ type: "REFRESH_SIGNED_URL", deviceId: cloudDeviceRef.current });
+          return;
+        }
+        const position = clockRef.current ? tvPositionNow(clockRef.current) : 0;
+        const paused = playerState === "PAUSED";
+        await bridge?.start(device?.id || "", {
+          url: picked.url,
+          fallbackUrl: picked.fallbackUrl,
+          title,
+          startTime: position,
+          posterUrl: picked.posterUrl || null,
+        });
+        if (paused) await bridge?.control("pause");
+      });
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [audience, bridge, contentId, device?.id, phase, playerState, title]);
   useEffect(() => {
     onCastStartedRef.current = onCastStarted;
     callbacksRef.current = { getStartTime, onTvProgress, onCastEnded };
@@ -78,6 +110,13 @@ export function DesktopCastControl({
 
   // Every way casting ends goes through here, so the local player always gets the TV's last spot.
   const endCasting = useCallback(() => {
+    if (cloudRef.current) {
+      cloudRef.current.send({ type: "STOP", deviceId: cloudDeviceRef.current });
+      cloudRef.current.close();
+      cloudRef.current = null;
+      cloudDeviceRef.current = null;
+    }
+    void window.viswamDesktop?.ottOffline?.stopCast?.();
     if (!castingRef.current) return;
     castingRef.current = false;
     const clock = clockRef.current;
@@ -91,10 +130,11 @@ export function DesktopCastControl({
       restore.current?.();
       restore.current = null;
       if (code !== "TV_ERROR") endCasting();
+      if (prepareCast) void window.viswamDesktop?.ottOffline?.stopCast?.();
       setErrorCode(code);
       setPhase("error");
     },
-    [endCasting],
+    [endCasting, prepareCast],
   );
 
   useEffect(() => {
@@ -158,7 +198,8 @@ export function DesktopCastControl({
   const cancelScan = useCallback(() => {
     scanning.current = false;
     void bridge?.cancel?.();
-  }, [bridge]);
+    if (prepareCast) void window.viswamDesktop?.ottOffline?.stopCast?.();
+  }, [bridge, prepareCast]);
   useEffect(() => {
     const off = bridge?.onFound?.(next => {
       if (!scanning.current) return;
@@ -168,27 +209,65 @@ export function DesktopCastControl({
     return () => { off?.(); cancelScan(); };
   }, [bridge, cancelScan]);
   const scan = useCallback(async () => {
-    if (!bridge) return;
     setNote(null);
     setErrorCode(null);
+    const allowed = await authorizeOttCast(audience, contentId);
+    if (!allowed.ok) return fail("CASTING_DISABLED");
+    if (prepareCast) {
+      const prepared = await prepareCast().catch(() => null);
+      if (!prepared?.url) return fail("LOAD_FAILED");
+      urlsRef.current = prepared;
+    }
     setPhase("scanning");
     scanning.current = true;
     setDevices([]);
-    const res = await bridge.discover().catch(() => null);
+    const lanOnly = urlsRef.current.url.startsWith("http://");
+    const registered = lanOnly ? [] : await listRegisteredCastDevices().catch(() => []);
+    const res = bridge ? await bridge.discover().catch(() => null) : { ok: true, devices: [] };
     if (!scanning.current || res?.code === "CANCELLED") return;
     scanning.current = false;
-    if (!res) return fail("DISCOVERY_FAILED");
-    if (!res.ok) return fail("DISCOVERY_FAILED");
-    // Single-login policy: no registered receivers until server authorization is available.
-    const found = mergeCastDevices(res.devices || [], []);
+    if ((!res || !res.ok) && registered.length === 0) return fail("DISCOVERY_FAILED");
+    const found = mergeCastDevices(res?.devices || [], registered);
     if (found.length === 0) return fail("NO_DEVICES");
     setDevices(found);
     setPhase("picking");
-  }, [bridge, fail]);
+  }, [audience, bridge, contentId, fail, prepareCast]);
 
   const castTo = useCallback(
     async (target: DesktopCastDevice) => {
-      if (!bridge) return;
+      const allowed = await authorizeOttCast(audience, contentId);
+      if (!allowed.ok) return fail("CASTING_DISABLED");
+      if (target.id.startsWith("cloud:")) {
+        scanning.current = false;
+        setDevice(target);
+        setErrorCode(null);
+        setPhase("starting");
+        restore.current = holdLocal();
+        const deviceId = target.id.slice("cloud:".length);
+        cloudRef.current?.close();
+        const session = connectRelay("sender", `sender-${crypto.randomUUID()}`, "SkillHour");
+        cloudRef.current = session;
+        cloudDeviceRef.current = deviceId;
+        session.onMessage((message) => {
+          if (message.type !== "STATE" || message.deviceId !== deviceId) return;
+          const position = Number(message.position) || 0;
+          const duration = Number(message.duration) || null;
+          clockRef.current = { currentTime: position, at: Date.now(), playing: message.playing === true, duration };
+          callbacksRef.current.onTvProgress({ position, duration, playing: message.playing === true });
+          setPlayerState(message.playing === true ? "PLAYING" : "PAUSED");
+          if (message.stopped === true) endCasting();
+        });
+        const startTime = Math.max(0, callbacksRef.current.getStartTime() - CAST_HANDOFF_REWIND_S);
+        window.setTimeout(() => {
+          if (!session.send({ type: "LOAD_MEDIA", deviceId, contentId, position: startTime })) fail("CONNECT_FAILED");
+        }, 400);
+        restore.current = null;
+        castingRef.current = true;
+        setPhase("casting");
+        onCastStartedRef.current(target.name);
+        return;
+      }
+      if (!bridge) return fail("CONNECT_FAILED");
       scanning.current = false;
       setDevice(target);
       setErrorCode(null);
@@ -237,8 +316,28 @@ export function DesktopCastControl({
     setPhase("idle");
     await bridge?.control("stop");
   }, [bridge, endCasting]);
+  useEffect(() => {
+    if (phase !== "casting") return;
+    const timer = window.setInterval(() => {
+      void authorizeOttCast(audience, contentId).then((allowed) => {
+        if (!allowed.ok) void stop();
+      });
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [audience, contentId, phase, stop]);
 
   const control = useCallback(async (action: Parameters<DesktopCastBridge["control"]>[0], value?: number | boolean) => {
+    if (cloudRef.current && cloudDeviceRef.current) {
+      const type = action === "play" ? "PLAY" : action === "pause" ? "PAUSE" : action === "seek" ? "SEEK" : action === "mute" ? "MUTE" : action === "volume" ? "VOLUME" : action === "stop" ? "STOP" : "GET_STATUS";
+      cloudRef.current.send({
+        type,
+        deviceId: cloudDeviceRef.current,
+        position: typeof value === "number" ? value : 0,
+        muted: value === true,
+        level: typeof value === "number" ? value : 1,
+      });
+      return;
+    }
     const result = await bridge?.control(action, value).catch(() => null);
     setNote(result?.ok ? null : "TV control unavailable. Try again.");
   }, [bridge]);

@@ -1,4 +1,5 @@
 import { castChoices } from '@/src/lib/ott-cloud-cast';
+import { connectRelay, listRegisteredCastDevices } from '@/src/lib/ott-cloud-relay';
 import { TvFocusablePressable as Pressable } from '@/src/components/tv/TvFocusablePressable';
 import { Alert, Dimensions, Platform, StyleSheet, View } from 'react-native';
 import { useEffect, useRef } from 'react';
@@ -17,6 +18,8 @@ import type { CastTvListener } from '@/src/lib/ott-cast-handoff';
 import { ensureOttCastDiscovery, refreshOttCastDiscovery } from '@/src/lib/ott-cast-discovery';
 import { isCastableStreamUrl, isGoogleCastNativeAvailable } from '@/src/lib/ott-cast-media';
 import { ensureOttCastPermissions } from '@/src/lib/ott-cast-permissions';
+import { authorizeOttCast } from '@/src/lib/ott-api';
+import { signedLinkExpiresSoon } from '@/src/lib/ott-link-expiry';
 import { useOttDlnaCast } from '@/src/components/ott/useOttDlnaCast';
 import type { DlnaTv } from '@/src/lib/dlna/dlna-session';
 
@@ -37,6 +40,8 @@ type Props = {
   /** NEW-CAST-01: phone position for the TV to start at, and TV state back to the player. */
   getStartTime?: () => number;
   onTvState?: CastTvListener;
+  audience?: 'student' | 'teacher' | 'admin';
+  contentId?: string | null;
 };
 
 function castHelpMessage(
@@ -122,6 +127,8 @@ function GoogleCastControl({
   refreshUrls,
   getStartTime,
   onTvState,
+  audience = 'student',
+  contentId,
 }: {
   castUrl: string | null;
   fallbackUrl?: string | null;
@@ -132,6 +139,8 @@ function GoogleCastControl({
   refreshUrls?: () => Promise<CastUrls | null>;
   getStartTime?: () => number;
   onTvState?: CastTvListener;
+  audience?: 'student' | 'teacher' | 'admin';
+  contentId?: string | null;
 }) {
   const castState = useCastState();
   const devices = useDevices();
@@ -156,16 +165,80 @@ function GoogleCastControl({
     });
   };
 
-  /** Smart TVs (DLNA) plus the Chromecast list; Android alerts fit three buttons. */
-  const offerTvs = (tvs: DlnaTv[], offset = 0) => {
-    // Cloud registration stays disabled under the single-login policy.
-    const choices = castChoices(tvs, []);
+  const cloudRef = useRef<ReturnType<typeof connectRelay> | null>(null);
+  const cloudDeviceRef = useRef<string | null>(null);
+  const cloudNameRef = useRef<string | null>(null);
+  const cloudPositionRef = useRef(0);
+  const cloudTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopCloud = () => {
+    if (cloudTimerRef.current) clearInterval(cloudTimerRef.current);
+    cloudTimerRef.current = null;
+    const session = cloudRef.current;
+    const deviceId = cloudDeviceRef.current;
+    const active = Boolean(cloudNameRef.current);
+    if (session && deviceId) session.send({ type: 'STOP', deviceId });
+    session?.close();
+    cloudRef.current = null;
+    cloudDeviceRef.current = null;
+    cloudNameRef.current = null;
+    if (active) onTvState?.(null, cloudPositionRef.current);
+  };
+
+  const castToCloud = (deviceId: string, name: string) => {
+    stopCloud();
+    const session = connectRelay('sender', `sender-${Date.now()}`, 'SkillHour');
+    cloudRef.current = session;
+    cloudDeviceRef.current = deviceId;
+    cloudNameRef.current = name;
+    const startTime = Math.max(0, (getStartTime?.() || 0) - 5);
+    cloudPositionRef.current = startTime;
+    onTvState?.(null, null, 'connecting');
+    session.onMessage((message) => {
+      if (message.type !== 'STATE' || message.deviceId !== deviceId) return;
+      const position = Number(message.position) || 0;
+      cloudPositionRef.current = position;
+      onTvState?.({
+        name,
+        position,
+        duration: Number(message.duration) || 0,
+        playing: message.playing === true,
+        volume: Number(message.level),
+        setVolume: (level: number) => session.send({ type: 'VOLUME', deviceId, level, muted: false }),
+        play: () => session.send({ type: 'PLAY', deviceId }),
+        pause: () => session.send({ type: 'PAUSE', deviceId }),
+        seek: (seconds: number) => session.send({ type: 'SEEK', deviceId, position: seconds }),
+      });
+      if (message.stopped === true) stopCloud();
+    });
+    setTimeout(() => {
+      if (!contentId || !session.send({ type: 'LOAD_MEDIA', deviceId, contentId, position: startTime })) {
+        stopCloud();
+        Alert.alert('Cast to TV', `Could not reach ${name}. Open SkillHour TV on that device and sign in.`);
+      }
+    }, 400);
+    cloudTimerRef.current = setInterval(() => {
+      void authorizeOttCast(audience, contentId).then((allowed) => {
+        if (!allowed.ok) stopCloud();
+      });
+      if (castUrl && signedLinkExpiresSoon(castUrl)) {
+        session.send({ type: 'REFRESH_SIGNED_URL', deviceId });
+      }
+    }, 30_000);
+  };
+
+  useEffect(() => () => stopCloud(), []);
+
+  /** Smart TVs (DLNA), SkillHour TV receivers, plus the Chromecast list. */
+  const offerTvs = (tvs: DlnaTv[], offset = 0, registered: { deviceId: string; deviceName: string }[] = []) => {
+    const choices = castChoices(tvs, registered);
     const more = choices.length - offset > 2;
     const buttons: { text: string; onPress: () => void }[] = [];
     for (const item of choices.slice(offset, offset + (more ? 1 : 2))) {
       if ('local' in item) buttons.push({ text: item.name, onPress: () => castToDlna(item.local) });
+      else if ('cloud' in item) buttons.push({ text: item.name, onPress: () => castToCloud(item.cloud.deviceId, item.name) });
     }
-    if (more) buttons.push({ text: 'More TVs', onPress: () => offerTvs(tvs, offset + 1) });
+    if (more) buttons.push({ text: 'More TVs', onPress: () => offerTvs(tvs, offset + 1, registered) });
     buttons.push({ text: 'Chromecast list', onPress: () => void GoogleCast.showCastDialog().catch(() => undefined) });
     Alert.alert('Cast to TV', 'Choose your TV.', buttons, { cancelable: true });
   };
@@ -183,6 +256,18 @@ function GoogleCastControl({
   }, []);
 
   const openCastPicker = async () => {
+    const allowed = await authorizeOttCast(audience, contentId);
+    if (!allowed.ok) {
+      Alert.alert('Cast to TV', allowed.message || 'Casting is not enabled for your school.');
+      return;
+    }
+    if (cloudNameRef.current) {
+      Alert.alert(`Playing on ${cloudNameRef.current}`, 'Stop playing on the TV and continue on this phone?', [
+        { text: 'Keep playing', style: 'cancel' },
+        { text: 'Stop casting', style: 'destructive', onPress: stopCloud },
+      ]);
+      return;
+    }
     if (dlna.activeName) {
       Alert.alert(`Playing on ${dlna.activeName}`, 'Stop playing on the TV and continue on this phone?', [
         { text: 'Keep playing', style: 'cancel' },
@@ -206,13 +291,19 @@ function GoogleCastControl({
       // A TV with Chromecast built in is cast through Chromecast, not listed twice.
       const castIps = new Set(devices.map((d) => d.ipAddress));
       const smartTvs = (await nearby).filter((tv) => !castIps.has(tv.host));
-      if (smartTvs.length) {
-        offerTvs(smartTvs);
+      const registered = offlineDownload ? [] : await listRegisteredCastDevices().catch(() => []);
+      if (smartTvs.length || registered.length) {
+        offerTvs(smartTvs, 0, registered);
         return;
       }
     }
 
     await googleReady;
+    const registered = offlineDownload ? [] : await listRegisteredCastDevices().catch(() => []);
+    if (registered.length) {
+      offerTvs([], 0, registered);
+      return;
+    }
     if (!granted && Platform.OS === 'android') {
       Alert.alert(
         'Cast to TV',
@@ -309,6 +400,8 @@ export function OttCastButton({
   refreshUrls,
   getStartTime,
   onTvState,
+  audience = 'student',
+  contentId,
 }: Props) {
   const insets = useSafeAreaInsets();
 
@@ -357,6 +450,8 @@ export function OttCastButton({
       refreshUrls={refreshUrls}
       getStartTime={getStartTime}
       onTvState={onTvState}
+      audience={audience}
+      contentId={contentId}
     />
   ) : (
     <Pressable

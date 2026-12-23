@@ -112,6 +112,7 @@ export const DESKTOP_CAST_ERROR_TEXT: Record<string, string> = {
   LOAD_FAILED: "The TV couldn't start this video. Check that the TV and this PC are on the same Wi‑Fi.",
   TV_ERROR: 'The TV reported a playback error.',
   LINK_EXPIRED: "The video link expired and couldn't be renewed. Close the video and start it again.",
+  CASTING_DISABLED: "Casting is not enabled for your school.",
 };
 
 export function desktopCastErrorText(code: string): string {

@@ -8,7 +8,7 @@ import {
   resolveLoginIdFromBody,
   matchSuperAdminCredential,
 } from '../utils/loginIdentity.js';
-import { rotateActiveSession } from './sessionAuthService.js';
+import { issueReceiverSession, rotateActiveSession } from './sessionAuthService.js';
 import {
   attachPortalProductsToUserPayload,
   resolvePortalProductAccess,
@@ -40,10 +40,14 @@ const REFRESH_GRACE_MS = 90 * 24 * 60 * 60 * 1000;
 
 async function signAccountToken(payload, opts = {}) {
   const userId = payload.userId || payload.id;
-  const rotated = !opts.sessionId;
+  const receiver = opts.receiver === true;
+  const rotated = !opts.sessionId && !receiver;
   const sessionId =
     opts.sessionId ||
-    (await rotateActiveSession(payload.role, userId, payload.productLine));
+    (receiver
+      ? await issueReceiverSession(payload.role, userId, payload.productLine)
+      : await rotateActiveSession(payload.role, userId, payload.productLine));
+  if (receiver) payload = { ...payload, receiver: true };
   if (rotated) {
     // A fresh login supersedes older devices — stop their module usage clocks
     // so the superseded tab cannot keep billing time.
@@ -89,6 +93,7 @@ function superAdminUser(cred) {
  * Shared username + password login (super-admin, teacher, student, school admin).
  */
 export async function authenticateWithUsernamePassword(reqBody) {
+  const receiverLogin = reqBody?.receiver === true;
   const loginId = resolveLoginIdFromBody(reqBody);
   const password = String(reqBody?.password || '');
 
@@ -230,7 +235,7 @@ export async function authenticateWithUsernamePassword(reqBody) {
         adminId: schoolAdminId,
         schoolAdminId,
         availableProducts: { viswam: access.viswam, abacus: access.abacus },
-      });
+      }, { receiver: receiverLogin });
       return {
         status: 200,
         body: {
@@ -311,7 +316,7 @@ export async function authenticateWithUsernamePassword(reqBody) {
     email: user.email || '',
     role: user.role,
     availableProducts: { viswam: access.viswam, abacus: access.abacus },
-  });
+  }, { receiver: receiverLogin });
 
   return {
     status: 200,
@@ -400,8 +405,9 @@ export async function refreshAccessToken(bearerToken) {
       abacusSchoolId: decoded.abacusSchoolId,
       isSuperAdminOwner: decoded.isSuperAdminOwner,
       superAdminModules: decoded.superAdminModules,
+      receiver: decoded.receiver === true,
     },
-    { sessionId: decoded.sessionId },
+    { sessionId: decoded.sessionId, receiver: decoded.receiver === true },
   );
 
   return { status: 200, body: { success: true, token } };

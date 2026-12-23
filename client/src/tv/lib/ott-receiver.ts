@@ -3,7 +3,7 @@ type Command =
   | {type:'LOAD_MEDIA';contentId:string;position:number}
   | {type:'SEEK';position:number}
   | {type:'VOLUME';level:number;muted:boolean}
-  | {type:'PLAY'|'PAUSE'|'STOP'|'REFRESH_SIGNED_URL'};
+  | {type:'PLAY'|'PAUSE'|'STOP'|'REFRESH_SIGNED_URL'|'GET_STATUS'|'DISCONNECT'|'MUTE'; muted?: boolean};
 
 export function bindReceiver(
   video: HTMLVideoElement,
@@ -47,7 +47,9 @@ export function bindReceiver(
         case 'PAUSE': video.pause(); break;
         case 'SEEK': video.currentTime = Math.min(m.position,video.duration || Infinity); break;
         case 'VOLUME': video.volume = m.level; video.muted = m.muted; break;
-        case 'STOP': generation++; current = ''; video.pause(); video.removeAttribute('src'); video.load(); break;
+        case 'MUTE': video.muted = (m as {muted?: boolean}).muted === true; break;
+        case 'GET_STATUS': break;
+        case 'STOP': case 'DISCONNECT': generation++; current = ''; video.pause(); video.removeAttribute('src'); video.load(); break;
       }
       report();
     } catch { report(true); }

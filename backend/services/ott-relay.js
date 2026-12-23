@@ -14,7 +14,8 @@ function command(m) {
       break;
     case 'SEEK': if (seconds(m.position)) return {position:m.position}; break;
     case 'VOLUME': if (level(m.level) && typeof m.muted === 'boolean') return {level:m.level, muted:m.muted}; break;
-    case 'PLAY': case 'PAUSE': case 'STOP': case 'REFRESH_SIGNED_URL': return {};
+    case 'MUTE': if (typeof m.muted === 'boolean') return { muted: m.muted }; break;
+    case 'PLAY': case 'PAUSE': case 'STOP': case 'REFRESH_SIGNED_URL': case 'GET_STATUS': case 'DISCONNECT': return {};
   }
 }
 
@@ -88,9 +89,22 @@ export function createRelay(active) {
     }
   },15000);
   timer.unref();
-  return {issue, attach(server) {
+  function disconnectAccount(account) {
+    for (const s of wss.clients) {
+      if (s.account === account || s.identity?.userId === account) s.close(4001, 'logout');
+    }
+  }
+  function disconnectUser(userId) {
+    const id = String(userId || '');
+    if (!id) return;
+    for (const s of wss.clients) {
+      if (String(s.identity?.userId || '') === id) s.close(4001, 'logout');
+    }
+  }
+  return {issue, disconnectAccount, disconnectUser, attach(server) {
     server.on('upgrade',(req,socket,head) => {
-      if (req.url !== '/api/ott/relay') return socket.destroy();
+      const path = String(req.url || '').split('?')[0];
+      if (path !== '/api/ott/relay') return;
       wss.handleUpgrade(req,socket,head,s => wss.emit('connection',s,req));
     });
     server.once('close',()=>{clearInterval(timer);wss.close();});

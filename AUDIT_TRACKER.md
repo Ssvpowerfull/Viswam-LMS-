@@ -1,7 +1,14 @@
-# Gate 2 resolution
-- TYPE client 200 and mobile 93 diagnostics resolved. Both strict no-emit checks passed. See f309ed2.
-- OMR fixtures backend/omr/tests/test_document_capture.py:187 passed on both original photos. No grading or test changes.
-- OMR preview backend/omr/document_detector.py:136–172 prefers a fully framed sheet, then allows isolated near-edge corners only in live preview. Two corners against one edge remain blocked.
-- OMR UI client/src/components/super-admin/omr-assessment-management.tsx:2169 zero submitted sheets shows 0.00 GB. Local bytes remain in tooltip.
-- CAST client/src/components/ott/PlayerChrome.tsx:19 supports the Windows Cast action. Sender, refresh, simulated relay and focus checks passed.
-- Device smoke and remaining 30 independently labeled sheets pending. See MERGE_AUDIT.md.
+# Casting and OMR tracker
+
+| Item | Status |
+| --- | --- |
+| Independent Allow casting setting | Implemented in Super Admin OTT settings |
+| Backend cast authorize | Implemented; clients fail closed |
+| Screen protection during permitted casting | FLAG_SECURE and Electron protection stay on protection flag |
+| LAN Chromecast and Samsung DLNA | Existing path preserved; hardware pending |
+| Cloud relay | Attached locally; physical and proxy WebSocket pending |
+| Windows offline cast | Implemented; hardware pending |
+| Signed URL renewal | Implemented in desktop and mobile stream players and active cast |
+| OMR preview recovery | Implemented; 21/31 ready on OpenCV 5.1 |
+| OMR badge, drift, near-edge | Left at approved behavior |
+| Push | Waiting for approval |

@@ -1858,7 +1858,7 @@ export function TeacherOmrScannerScreen() {
                             <Text style={styles.sheetTitle}>Sheet {row.sheetNumber}</Text>
                             <Text style={styles.sheetSub}>{omrStudentLabel({ rollNumber: item.rollNumber, studentName })}</Text>
                             <Text
-                              style={[styles.sheetSub, showGapWarning && { color: colors.danger }]}
+                              style={[styles.sheetSub, showGapWarning && { color: colors.accent }]}
                             >
                               {new Date(item.capturedAt).toLocaleTimeString()} · {marked} answers
                               read
@@ -1948,7 +1948,7 @@ export function TeacherOmrScannerScreen() {
                           ) : null}
                           {showGapWarning ? (
                             <View style={styles.detailPill}>
-                              <Text style={[styles.detailPillText, { color: colors.danger }]}>
+                              <Text style={[styles.detailPillText, { color: colors.accent }]}>
                                 {blankCount} question{blankCount === 1 ? '' : 's'} read blank —
                                 check the sheet if they were actually answered
                               </Text>
@@ -1956,7 +1956,7 @@ export function TeacherOmrScannerScreen() {
                           ) : null}
                           {qualityWarning ? (
                             <View style={styles.detailPill}>
-                              <Text style={[styles.detailPillText, { color: colors.danger }]}>
+                              <Text style={[styles.detailPillText, { color: colors.accent }]}>
                                 {qualityWarning === 'possible-fold'
                                   ? 'Sheet may be folded — flatten and rescan if answers look off'
                                   : qualityWarning === 'uneven-shadow'
